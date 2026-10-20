@@ -287,6 +287,18 @@ class DirectCommitIntegrationTests(unittest.TestCase):
             commits.execute(self.root, self.main, {**proposal, "directEvidencePath": str(link)}, apply=True)
         self.assertEqual(self.git(self.repository, "diff", "--cached", "--name-only"), b"")
 
+    def test_file_move_keeps_both_approved_paths(self):
+        (self.repository / "a.txt").rename(self.repository / "moved.txt")
+        proposal = self.proposal(["a.txt", "moved.txt"])
+        self.assertEqual(commits.execute(self.root, self.main, proposal)["status"], "ready")
+        # A failed attempt may already have staged the move; its deleted source is no
+        # longer in the index, so retry must not try to add that missing path again.
+        self.git(self.repository, "add", "--", "a.txt", "moved.txt")
+        commits.execute(self.root, self.main, proposal, apply=True)
+        self.assertEqual(self.git(self.repository, "show", "HEAD:moved.txt"), b"before\n")
+        self.assertEqual(self.git(self.repository, "ls-tree", "--name-only", "HEAD"), b"moved.txt\n")
+        self.assertEqual(self.git(self.repository, "status", "--porcelain"), b"")
+
     def test_submodule_reference_commits_only_clean_approved_head(self):
         source = self.root / "source"
         source.mkdir()

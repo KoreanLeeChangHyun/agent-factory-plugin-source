@@ -203,7 +203,7 @@ def check_changes(repository, proposal, *, staged=False):
     diff = git(repository, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--", *existing) if existing else b""
     if hashlib.sha256(diff).hexdigest() != proposal["diffHash"]:
         fail("Approved diff changed")
-    index = set(git(repository, "diff", "--cached", "--name-only", "-z").decode().rstrip("\0").split("\0")) - {""}
+    index = set(git(repository, "diff", "--cached", "--name-only", "--no-renames", "-z").decode().rstrip("\0").split("\0")) - {""}
     if index - set(proposal["paths"]):
         fail("Unrelated staged changes must remain untouched")
     if staged:
@@ -224,7 +224,9 @@ def execute(root, main_state, proposal, *, apply=False):
         check_changes(repository, proposal)
         if not apply:
             return {"status": "ready", "repository": str(repository), "paths": proposal["paths"]}
-        additions = [path for path in proposal["paths"] if not operational_path(path)]
+        staged = set(git(repository, "diff", "--cached", "--name-only", "--no-renames", "-z")
+                     .decode().rstrip("\0").split("\0")) - {""}
+        additions = [path for path in proposal["paths"] if not operational_path(path) and path not in staged]
         if additions:
             git(repository, "add", "--", *additions)
         check_changes(repository, proposal, staged=True)
