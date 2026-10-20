@@ -184,7 +184,7 @@ class QueueWorkUnits(unittest.TestCase):
             workspaces.worktrees.git(root, 'add', 'a.txt')
             workspaces.worktrees.git(root, 'commit', '-m', text.strip())
         result = self.adapter.action('del-fixture', 'integrate', work={'status': 'completed', 'runId': 'fixture'},
-            receipt={'tests': {'run': True}, 'changedPaths': []}, authorization='fixture-exact-merge')
+            receipt={'tests': {'run': True}, 'changedPaths': ['a.txt']}, authorization='fixture-exact-merge')
         self.assertEqual(result['status'], 'conflict')
         self.assertEqual(result['files'], ['a.txt'])
         self.assertEqual((self.root / 'a.txt').read_text(), 'target\n')

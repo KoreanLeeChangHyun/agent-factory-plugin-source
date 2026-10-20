@@ -88,6 +88,16 @@ def requested_execution(runtime, args: argparse.Namespace) -> dict[str, Any]:
         except (ValueError, TypeError) as error:
             raise runtime.ContractError("agent_permissions_invalid", str(error)) from error
         options["agentPermissions"] = roles
+    models = getattr(args, "agent_models", None)
+    if models is not None:
+        from tasks import model_candidates
+        try:
+            # Like role permissions, role model settings are Human authority captured by the Human-facing host.
+            if os.environ.get(runtime.execution_policy.PARENT_STATE_ENV):
+                raise ValueError("Role model settings must originate at the Human-facing host")
+            options["agentModels"] = model_candidates.validate(json.loads(models))
+        except (ValueError, TypeError) as error:
+            raise runtime.ContractError("agent_models_invalid", str(error)) from error
     isolation = getattr(args, "work_isolation", None)
     if isolation is not None:
         # Like role permissions, the toggle is Human authority captured by the host.

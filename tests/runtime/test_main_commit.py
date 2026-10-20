@@ -1,8 +1,9 @@
-"""Receipt-bound commit protocol without executing a Git commit or an agent."""
+"""Commit protocol boundaries, including real direct-mode and submodule commits."""
 import runtime_test_home  # noqa: F401
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -199,6 +200,120 @@ class MainCommitTests(unittest.TestCase):
         for command in ("git add a.py", "git commit -m x", "git commit --no-verify -m x", "git commit --amend",
                         "git push", "git push --force", "git reset --hard", "git rebase main", "git branch -D main"):
             self.assertFalse(guard.allowed_command(command, config, str(self.root)), command)
+
+
+class DirectCommitIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.repository = self.root / "repo"
+        self.repository.mkdir()
+        self.init_repository(self.repository)
+        (self.repository / "a.txt").write_text("before\n")
+        self.git(self.repository, "add", "--", "a.txt")
+        self.git(self.repository, "commit", "-m", "baseline")
+        self.state_path = self.root / "state.json"
+        self.main = {"role": "main", "roleBoundaryPolicy": 1, "taskMode": "direct",
+                     "agentId": "main", "runId": "direct-run", "statePath": str(self.state_path)}
+        self.state_path.write_text(json.dumps(self.main))
+        self.evidence_path = self.root / "checks.json"
+
+    def git(self, repository, *arguments):
+        return subprocess.check_output(["git", "-C", str(repository), *arguments], stderr=subprocess.PIPE)
+
+    def init_repository(self, repository):
+        self.git(repository, "init", "-b", "main")
+        self.git(repository, "config", "user.name", "Commit test")
+        self.git(repository, "config", "user.email", "commit-test@example.invalid")
+
+    def proposal(self, paths):
+        own = {"mainStatePath": str(self.state_path), "agentId": "main", "runId": "direct-run",
+               "changedPaths": ["repo/" + path for path in paths],
+               "checks": [{"command": "git diff --check", "outcome": "passed"}]}
+        self.evidence_path.write_text(json.dumps(own))
+        tracked = set(self.git(self.repository, "ls-tree", "-r", "--name-only", "-z", "HEAD").decode().split("\0"))
+        existing = [path for path in paths if path in tracked]
+        diff = self.git(self.repository, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--", *existing) if existing else b""
+        hashes = {}
+        for value in paths:
+            path = self.repository / value
+            data = self.git(path, "rev-parse", "HEAD").strip() if path.is_dir() else path.read_bytes() if path.exists() else None
+            hashes[value] = hashlib.sha256(data).hexdigest() if data is not None else None
+        return {"repository": str(self.repository), "branch": "main",
+                "head": self.git(self.repository, "rev-parse", "HEAD").decode().strip(),
+                "paths": paths, "contentHashes": hashes, "diffHash": hashlib.sha256(diff).hexdigest(),
+                "message": "Commit direct changes", "directEvidencePath": str(self.evidence_path),
+                "authority": {"decision": "approved", "source": "Human commit request",
+                              "time": "2026-10-21", "scope": "all selected changes"}}
+
+    def test_direct_commit_preserves_unselected_files_and_binds_own_checks(self):
+        (self.repository / "a.txt").write_text("after\n")
+        (self.repository / "new.txt").write_text("new\n")
+        (self.repository / "unselected.txt").write_text("keep local\n")
+        proposal = self.proposal(["a.txt", "new.txt"])
+        before = self.git(self.repository, "rev-parse", "HEAD")
+        self.assertEqual(commits.execute(self.root, self.main, proposal)["status"], "ready")
+        self.assertEqual(self.git(self.repository, "rev-parse", "HEAD"), before)
+        self.assertEqual(self.git(self.repository, "diff", "--cached", "--name-only"), b"")
+        result = commits.execute(self.root, self.main, proposal, apply=True)
+        self.assertNotEqual(result["commit"], before.decode().strip())
+        self.assertEqual(self.git(self.repository, "show", "HEAD:a.txt"), b"after\n")
+        self.assertEqual(self.git(self.repository, "show", "HEAD:new.txt"), b"new\n")
+        self.assertEqual(self.git(self.repository, "status", "--porcelain"), b"?? unselected.txt\n")
+
+    def test_direct_evidence_cannot_bypass_routes_checks_paths_or_hashes(self):
+        (self.repository / "a.txt").write_text("after\n")
+        proposal = self.proposal(["a.txt"])
+        own = json.loads(self.evidence_path.read_text())
+        for change in ({"runId": "other-run"}, {"mainStatePath": "other-state.json"},
+                       {"checks": []}, {"checks": [{"command": "failed check", "outcome": "failed"}]},
+                       {"changedPaths": ["repo/other.txt"]}):
+            self.evidence_path.write_text(json.dumps({**own, **change}))
+            with self.subTest(change=change), self.assertRaises(ContractError):
+                commits.execute(self.root, self.main, proposal, apply=True)
+        self.evidence_path.write_text(json.dumps(own))
+        for state, changed in (
+            ({**self.main, "taskMode": "orchestrate"}, proposal),
+            (self.main, {**proposal, "workStatePath": str(self.state_path)}),
+            (self.main, {**proposal, "authority": {"decision": "proposed"}}),
+            (self.main, {**proposal, "contentHashes": {"a.txt": "stale"}}),
+        ):
+            with self.subTest(state=state, changed=changed), self.assertRaises(ContractError):
+                commits.execute(self.root, state, changed, apply=True)
+        link = self.root / "linked-checks.json"
+        link.symlink_to(self.evidence_path)
+        with self.assertRaises(ContractError):
+            commits.execute(self.root, self.main, {**proposal, "directEvidencePath": str(link)}, apply=True)
+        self.assertEqual(self.git(self.repository, "diff", "--cached", "--name-only"), b"")
+
+    def test_submodule_reference_commits_only_clean_approved_head(self):
+        source = self.root / "source"
+        source.mkdir()
+        self.init_repository(source)
+        (source / "child.txt").write_text("before\n")
+        self.git(source, "add", "--", "child.txt")
+        self.git(source, "commit", "-m", "child baseline")
+        self.git(self.repository, "-c", "protocol.file.allow=always", "submodule", "add", str(source), "child")
+        self.git(self.repository, "commit", "-m", "track child")
+        child = self.repository / "child"
+        self.git(child, "config", "user.name", "Commit test")
+        self.git(child, "config", "user.email", "commit-test@example.invalid")
+        (child / "child.txt").write_text("after\n")
+        self.git(child, "add", "--", "child.txt")
+        self.git(child, "commit", "-m", "child change")
+        proposal = self.proposal(["child"])
+        self.assertEqual(commits.execute(self.root, self.main, proposal)["status"], "ready")
+        with self.assertRaises(ContractError):
+            commits.execute(self.root, self.main, {**proposal, "contentHashes": {"child": "stale"}}, apply=True)
+        (child / "dirty.txt").write_text("uncommitted\n")
+        with self.assertRaises(ContractError):
+            commits.execute(self.root, self.main, proposal, apply=True)
+        (child / "dirty.txt").unlink()
+        commits.execute(self.root, self.main, proposal, apply=True)
+        entry = self.git(self.repository, "ls-tree", "HEAD", "--", "child").decode()
+        self.assertIn("160000 commit " + self.git(child, "rev-parse", "HEAD").decode().strip(), entry)
+        self.assertEqual(self.git(self.repository, "status", "--porcelain"), b"")
 
 
 class CoordinationRecordTests(unittest.TestCase):

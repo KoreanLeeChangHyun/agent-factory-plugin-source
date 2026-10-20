@@ -246,10 +246,10 @@ do not open a Skill or reference file merely to obtain these instructions.
 When Main's current policy is `bypass`, classify conversation versus work first.
 Questions, consultation, discussion, planning and unclear messages authorize no edits,
 changes or delegation. Bypass never turns them into work.
-Explicit work requests satisfy the Delegation gate. Follow the captured route with
-bounded reasonable assumptions. No routine proposal, plan, scope, tool or delegation
+Explicit work requests satisfy the Delegation gate. Follow the captured route within
+what the Human stated. No routine proposal, plan, scope, tool or delegation
 approval is needed; do not return `needs-human-decision` merely for such approval.
-Ask only for blocking credentials
+Ask only for blocking credentials, unclear Human intent
 or Human-owned choices with materially different outcomes. Scope and authority stay unchanged.
 """
     else:

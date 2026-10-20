@@ -55,6 +55,10 @@ def test_required_entry_exception_and_reference_are_not_ranked_away(tmp_path):
     assert bundle['reads'][0]['entryText'] == entry.read_text()
     assert any('preserve files' in read['text'] for read in bundle['reads'])
     assert any(gap['reason'] == 'reference-applicability-unassessed' for gap in bundle['unresolved'])
+    # Both anchored reads rescan the same entry; each gap is recorded once and stays visible.
+    optional = [gap for gap in bundle['unresolved'] if gap.get('target') == 'references/optional.md']
+    assert len(optional) == 1 and metrics['unresolved'] == bundle['unresolved']
+    assert len({json.dumps(gap, sort_keys=True) for gap in bundle['unresolved']}) == len(bundle['unresolved'])
     assert bundle['dependencyCompleteness'] == 'unproven'
     assert metrics['snapshotReadBytes'] > metrics['reads'][0]['textBytes']
     assert metrics['catalogReadBytes'] is None
@@ -243,9 +247,10 @@ def test_model_context_shares_sources_without_losing_evidence(tmp_path):
         excerpt = next(item for item in excerpts if item['start'] <= start and item['end'] >= end)
         return excerpt['text'][start - excerpt['start']:end - excerpt['start']]
 
-    restored = {key:value for key,value in compact.items() if key not in ('layout','layoutGuide','documents','sources')}
+    restored = {key:value for key,value in compact.items() if key not in ('layout','layoutGuide','documents','sources','readDefaults')}
     restored['reads'] = []
     for read in compact['reads']:
+        read = {**compact.get('readDefaults', {}), **read}
         document = compact['documents'][read['documentRef']]
         value = {key:item for key,item in read.items() if key not in ('documentRef','sourceRef')}
         value.update(document=document['document'], dependencies=document['dependencies'], entryPath=document['entryPath'],
@@ -257,9 +262,13 @@ def test_model_context_shares_sources_without_losing_evidence(tmp_path):
     for candidate in compact['candidates']:
         value = dict(candidate)
         if 'documentRef' in value:
-            value['dependencies'] = compact['documents'][value.pop('documentRef')]['dependencies']
+            document = compact['documents'][value.pop('documentRef')]
+            value['dependencies'] = document['dependencies']
+            value.update({name: document['document'][name] for name in value.pop('inheritedFields', [])})
         restored['candidates'].append(value)
     assert restored == bundle
+    assert 'readDefaults' in compact and all('guidance' not in read for read in compact['reads'])
+    assert any('inheritedFields' in item and 'name' not in item for item in compact['candidates'])
     assert len(encoded.encode()) + metrics['savedContextBytes'] == metrics['unsharedContextBytes']
     empty, _ = collect(tmp_path, query='not-found')
     encoded, metrics = flow.encode_context(empty)

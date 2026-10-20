@@ -40,7 +40,7 @@ def permission_arguments(session, working_directory):
     return arguments
 
 
-def work_subagent_arguments(restricted=False):
+def work_subagent_arguments():
     """Work may start only the read-only Explore sub-agent; every other sub-agent type is denied.
 
     Claude's `Agent(type)` allowlist applies only to a `--agent` main thread and deny rules name single
@@ -49,10 +49,7 @@ def work_subagent_arguments(restricted=False):
     Agent tool, so that tool is removed."""
     hook = {"matcher": subagent_guard.MATCHER,
             "hooks": [{"type": "command", "command": subagent_guard.HOOK_COMMAND, "timeout": 30}]}
-    hooks = [hook]
-    if restricted:
-        hooks.append({"matcher": "Bash|Write|Edit|MultiEdit", "hooks": [{"type": "command", "command": orchestrator_guard.HOOK_COMMAND, "timeout": 30}]})
-    return ["--settings", json.dumps({"hooks": {"PreToolUse": hooks}}), "--disallowedTools", "Workflow"]
+    return ["--settings", json.dumps({"hooks": {"PreToolUse": [hook]}}), "--disallowedTools", "Workflow"]
 
 
 def inspection_arguments(plugin_root):
@@ -63,24 +60,6 @@ def inspection_arguments(plugin_root):
 
 # Read-only Git inspection shared by every allowlist below.
 GIT_READS = ["Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)"]
-
-
-def profile_arguments(plugin_root, profile, write_root, write_paths=(), run_directory=None):
-    """Explorer edits exact assigned evidence files; Scribe researches Documents and edits docs/.
-
-    dontAsk denies every tool not listed, under any authorized permission mode, so the profile only narrows it.
-    Each may run only its Agent Factory Document scripts, never exec.py or loop.py."""
-    tools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", *GIT_READS,
-             *(f"Bash(python3 {plugin_root}/scripts/{name} *)" for name in orchestrator_guard.PROFILE_SCRIPTS[profile])]
-    if profile == "explore":
-        for path in write_paths:
-            tools += [f"Edit(/{path})", f"Write(/{path})"]
-        if run_directory:
-            tools += [f"Edit(/{run_directory}/**)", f"Write(/{run_directory}/**)"]
-    elif write_root:
-        files = "/" + str(write_root) + "/**"
-        tools += [f"Edit({files})", f"Write({files})"]
-    return ["--permission-mode", "dontAsk", "--permission-prompts", "none", "--allowedTools", ",".join(tools)]
 
 
 def orchestrator_arguments(plugin_root, run_directory):

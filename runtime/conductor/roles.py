@@ -5,6 +5,7 @@ import json
 
 from storage.errors import ContractError
 from conductor import domains, pool
+from tasks.modes import check_designer_model
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS area_role_settings(area_id TEXT NOT NULL, role TEXT NOT NULL, settings TEXT NOT NULL,
@@ -86,8 +87,10 @@ class Roles:
             c.execute('INSERT OR REPLACE INTO area_processing VALUES(?,?,?)', (area_id, route, reference))
         if profile is not None:
             # resolver is a separately selected tier above Expert; it is configured, never hired into a pool.
-            if profile not in (*PROFILES, 'explore', 'scribe', 'resolver') or not isinstance(settings, dict) or not settings.get('model') or settings.get('provider') not in ('codex', 'claude', 'antigravity'):
+            if profile not in (*PROFILES, 'explore', 'scribe', 'designer', 'resolver') or not isinstance(settings, dict) or not settings.get('model') or settings.get('provider') not in ('codex', 'claude', 'antigravity'):
                 raise ContractError('role_setting_invalid', 'Use an explicit existing role model/provider setting')
+            if profile == 'designer':
+                check_designer_model(settings['model'])
             if settings.get('sandbox') not in ('read-only', 'workspace-write', 'danger-full-access') or settings.get('approvalPolicy') not in ('bypass', 'required'):
                 raise ContractError('role_setting_invalid', 'Capture the role permissions without substituting a model')
             c.execute('INSERT OR REPLACE INTO area_role_settings VALUES(?,?,?,?)', (area_id, profile, json.dumps(settings), reference))
@@ -105,7 +108,7 @@ class Roles:
             if choice not in ROUTES or not source:
                 raise ContractError('route_invalid', 'New-request route choice needs its exact Human input')
             route = {'route': choice, 'source': source, 'inheritedFrom': None}
-        if profile not in ('work', 'workLight', 'explore', 'scribe'):
+        if profile not in ('work', 'workLight', 'explore', 'scribe', 'designer'):
             raise ContractError('role_profile_invalid', 'Select an existing Work profile')
         route['workProfile'] = profile
         req = self.store.row(c, 'SELECT chat_id FROM requests WHERE id=?', request_id)
@@ -134,7 +137,7 @@ class Roles:
         captured = c.execute('SELECT * FROM request_processing WHERE request_id=?', (req['id'],)).fetchone()
         route = captured['route'] if captured else 'work'
         profile = spec.get('workProfile', json.loads(captured['source']).get('workProfile', 'work') if captured else (policy.get('work') or {}).get('workProfile', 'work'))
-        if profile not in ('work', 'workLight', 'explore', 'scribe'):
+        if profile not in ('work', 'workLight', 'explore', 'scribe', 'designer'):
             raise ContractError('role_profile_invalid', 'Preserve the selected Work profile')
         if 'taskMode' in spec and spec['taskMode'] != route:
             raise ContractError('route_immutable', 'The request processing choice is fixed at acceptance')

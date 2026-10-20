@@ -159,11 +159,51 @@ class WorkProfileRecordTests(unittest.TestCase):
                         self.assertEqual(run["dispatchTuple"].get("workProfile"), expected)
 
 
-    def test_scribe_requires_a_docs_directory(self):
+    def test_designer_runs_only_on_openai_or_google_models(self):
+        """The Designer makes images, so loop start refuses Anthropic and missing models (Human request 2026-10-21, c1c85ffb)."""
+        from test_agent_loop import load_modules
+        agent_exec, agent_loop = load_modules()
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaises(self.runtime.ContractError) as raised:
-                self.submit(directory, "scribe-without-docs", ["--work-profile", "scribe", "--dispatch-id", "dispatch-scribe"])
-            self.assertEqual(raised.exception.code, "scribe_docs_missing")
+            brief = Path(directory) / "brief.md"
+            brief.write_text("Goal: draw the welcome illustration.\n", encoding="utf-8")
+
+            def bridge(runtime, arguments):
+                with mock.patch.object(agent_exec, "spawn_worker", return_value=123), \
+                        mock.patch.object(agent_exec, "emit") as emit:
+                    agent_exec.main([*arguments, "--project-root", directory])
+                response = emit.call_args.args[0]
+                if response.get("kind") == "error":
+                    raise agent_exec.ContractError(response["error"]["code"], response["error"]["message"])
+                return response
+
+            def start(agent, extra):
+                domain_fixtures.place_workers(directory, (agent,))
+                args = agent_loop.build_parser().parse_args([
+                    "start", "--project-root", directory, "--task-mode", "work", "--work-agent", agent,
+                    "--request-file", str(brief), "--codex", "/bin/true", "--work-profile", "designer", *extra])
+                return agent_loop.start_loop(args)
+
+            with mock.patch.object(agent_exec.native_codex, "inspect_capabilities",
+                    return_value={"submit": {"goal": True}, "send": {"goal": True}, "diagnostic": None}), \
+                    mock.patch.object(agent_loop.AgentRuntime, "_call", bridge):
+                started = start("designer-agent", ["--work-model", "gpt-6-luna"])
+                self.assertEqual(started.get("workProfile"), "designer")
+                run = agent_exec.safe_read_json(agent_exec.state_file(Path(directory), "designer-agent", started["latestWorkRunId"]))
+                self.assertEqual(run.get("workProfile"), "designer")
+                for agent, extra, code in (("claude-designer", ["--work-model", "claude-opus-5-5"], "designer_model_invalid"),
+                                           ("antigravity-claude-designer", ["--work-model", "antigravity/claude-opus-5-5-high"], "designer_model_invalid"),
+                                           ("modelless-designer", [], "designer_model_required")):
+                    with self.subTest(agent=agent), self.assertRaises(agent_exec.ContractError) as raised:
+                        start(agent, extra)
+                    self.assertEqual(raised.exception.code, code)
+        from tasks import modes
+        self.assertEqual([modes.model_vendor(model) for model in ("gpt-6-luna", "gemini-4-argon", "antigravity/claude-sonnet-5-5-medium")],
+                         ["openai", "google", "anthropic"])
+
+    def test_scribe_needs_no_docs_directory(self):
+        # Scribe writes are not confined to docs/ (Human decision 2026-10-20, message 2159d770).
+        with tempfile.TemporaryDirectory() as directory:
+            self.submit(directory, "scribe-without-docs", ["--work-profile", "scribe", "--dispatch-id", "dispatch-scribe"])
 
 
 if __name__ == "__main__":

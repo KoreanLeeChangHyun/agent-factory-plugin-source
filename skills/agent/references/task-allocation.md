@@ -9,13 +9,14 @@
   elapsed time and performer count are not complexity limits.
 - Choose role/profile separately from model, effort, Fast and permissions: explore investigates;
   workLight handles settled local changes; work handles uncertain design/integration/diagnosis;
-  scribe researches, checks sources, writes, integrates and shortens authorized Documents.
+  scribe researches, checks sources, writes, integrates and shortens authorized Documents;
+  designer creates or edits raster images with an image-generation tool, on OpenAI or Google models only.
   Independent Verification requires explicit Human request. Only Main dispatches.
   Prefer existing sessions for same-task corrections; explain
   new/reuse choice from continuity, purpose and boundaries, not elapsed time.
-- Include prerequisites, read/write scope and shared ownership in brief Scope and input
-  source/version/time in brief References. Keep unit/profile/model/session reasons in Main's run records or allocation
-  evidence, not the brief. Never claim unconfirmed results or ownership ready.
+- Keep prerequisites, read/write scope, shared ownership and unit/profile/model/session
+  reasons in the allocation evidence or Main's run records, not the brief, which follows
+  [relay](../prompt/main.md#relay). Never claim unconfirmed results or ownership ready.
 
 ### 1.2. Captured allocation and brief inputs
 
@@ -31,9 +32,8 @@
   scope; unknown cost/quality stays unknown. Read the candidate's exact detail source
   when needed and recheck its revision. Retain choice and detail-read reasons in the
   existing task/run evidence, including source/revision and unresolved constraints.
-- Forward a self-contained bounded brief with goal, completion, scope, dependencies,
-  decisions, task-relevant errors, unresolved issues and exact settings. Main's own
-  preparation errors and retries stay in Main's run records. Reference unrelated task
+- Forward the brief under [relay](../prompt/main.md#relay) with exact settings passed as
+  flags. Main's own preparation errors and retries stay in Main's run records. Reference unrelated task
   bodies/logs through their original run instead of copying them. References never
   replace required scope or permission evidence; full originals remain accessible.
 
@@ -69,7 +69,7 @@
 |---|---|
 | schemaVersion | Integer 1. Unknown fields/versions are rejected. |
 | unitReason | Nonempty independent-outcome/completion-evidence reason. |
-| profile | id: explore/workLight/work/scribe/verification; nonempty reason. Records judgment, selects no model. |
+| profile | id: explore/workLight/work/scribe/designer/verification; nonempty reason. Records judgment, selects no model. |
 | session | strategy: new/reuse; nonempty reason. Actual session uses the Agent binding. |
 | inputs | Entries: nonempty source, revision, timezone-bearing ISO capturedAt, boolean confirmed. Unresolved revisions may be explicit unknown with confirmed=false. |
 | dependencies | Same evidence fields; optional taskId must be a preceding task in this ordered list. Unknown/self/forward/duplicate IDs fail. External prerequisites use source references without local taskId. |

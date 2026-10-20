@@ -299,8 +299,6 @@ def submit(args: argparse.Namespace, new_agent: bool) -> int:
     work_profile = getattr(args, "work_profile", None)
     if work_profile is not None and role != "work":
         raise ContractError("work_profile_role_invalid", "--work-profile labels Work runs only")
-    if work_profile == "scribe" and not getattr(args, "resolved_task_workspace", None) and not (project_root / "docs").is_dir():
-        raise ContractError("scribe_docs_missing", "Scribe writes only inside docs/, which this project does not have")
     goal_action = getattr(args, "goal_action", None)
     if role == "main" and execution_options.get("taskMode") != "direct" and execution_options.get("goalMode", (stored_session or {}).get("goalMode")) is True:
         raise ContractError("goal_role_invalid", "Main Goal is direct-only; delegated execution uses Work's native Goal. Submit the captured route with Main --no-goal-mode")
@@ -759,7 +757,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             # (2: receipt fields in the structured final output); `revisionLimitPause` marks loops whose
             # public state carries the structured `pause` a Human decides on.
             # `workIsolation`: Main runs accept --work-isolation on|off and loops inherit it.
-            # `restrictedWorkProfiles`: --work-profile also accepts explore (assigned evidence docs) and scribe (docs/ only).
+            # `restrictedWorkProfiles`: --work-profile also accepts explore and scribe; the name is historical, they limit no permissions.
+            # `designerWorkProfile`: --work-profile also accepts designer, which makes images and runs only on OpenAI or Google models.
             # `taskDomain`: allocation evidence accepts an optional `domain` work-area name.
             # `projectDomains`: domains.py keeps the shared editable domain list; loop start links the allocation domain.
             # `domainMembership`: every worker belongs to a real domain; loop start refuses an unplaced worker without an
@@ -769,10 +768,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             # `conductorGuidance`: the orchestrate route instruction is the complete conductor-mode guidance; hosts add only
             # Human-selected settings (models, permissions, Work isolation) and no conductor rules of their own.
             for operation in ("submit", "send"):
-                capabilities[operation] = {**capabilities[operation], "workProfile": True, "restrictedWorkProfiles": True, "roleDirectExceptions": True,
+                capabilities[operation] = {**capabilities[operation], "workProfile": True, "restrictedWorkProfiles": True, "designerWorkProfile": True, "roleDirectExceptions": True,
                                            "taskAllocation": True, "taskDomain": True, "projectDomains": True, "domainMembership": True, "failureClass": True,
                                            "modelRecommendation": True, "providerHandoff": True, "conductorGuidance": True,
                                            "pendingLessons": True,
+                                           # `roleModelCandidates`: --agent-models captures role settings with the
+                                           # Main run; loop.py start resolves a role's candidates with a stated reason.
+                                           "roleModelCandidates": True,
                                            "responseContract": receipt_contracts.RESPONSE_CONTRACTS[-1],
                                            "revisionLimitPause": True, "taskWorkspaces": True,
                                            "workIsolation": True}

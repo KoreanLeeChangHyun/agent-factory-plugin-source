@@ -3347,14 +3347,13 @@ class WorkspacePlanDispatchBindingTests(unittest.TestCase):
             "start", "--project-root", str(self.root), "--request-file", str(self.brief), "--task-mode", "work",
             "--work-agent", agent, "--codex", "/bin/true", "--work-isolation", "--workspace-file", str(workspace_file), *extra]))
 
-    def test_scribe_never_runs_in_an_auto_merged_work_unit(self):
+    def test_scribe_runs_in_any_workspace_plan(self):
+        # Scribe is not confined to the shared checkout (Human decision 2026-10-20, message 2159d770).
         (self.root / "docs").mkdir()
-        code = dict(self.plans())["code-agent"]
-        with self.assertRaises(self.agent_exec.ContractError) as raised:
-            self.start("scribe-code-agent", code, ["--work-profile", "scribe"])
-        self.assertEqual(raised.exception.code, "scribe_draft_review_required")
-        started = self.start("scribe-shared-agent", {"mode": "read-only"}, ["--work-profile", "scribe"])
-        self.assertEqual(started["phase"], "work-running")
+        for agent, (_, plan) in zip(("scribe-shared-agent", "scribe-code-agent"), self.plans()):
+            with self.subTest(mode=plan["mode"]):
+                started = self.start(agent, plan, ["--work-profile", "scribe"])
+                self.assertEqual(started["phase"], "work-running")
 
     def reconcile(self, agent, loop_id):
         return self.agent_loop.reconcile_loop(self.agent_loop.build_parser().parse_args([

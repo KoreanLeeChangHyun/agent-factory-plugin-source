@@ -93,10 +93,10 @@ class Pool:
     def configure(self, value, reference):
         if not isinstance(value, dict) or not isinstance(reference, str) or not reference.strip():
             raise ContractError('pool_policy_invalid', 'Pool configuration needs a captured setting reference')
-        if set(value) - {'worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe', 'domains', 'subdomains'}:
+        if set(value) - {'worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe', 'designer', 'domains', 'subdomains'}:
             raise ContractError('pool_policy_invalid', 'Unknown employment setting')
         def validate(config, *, child=False):
-            for role in ('worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe'):
+            for role in ('worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe', 'designer'):
                 if role not in config:
                     continue
                 rule = config[role]
@@ -118,7 +118,7 @@ class Pool:
             if not isinstance(value.get(group, {}), dict):
                 raise ContractError('pool_policy_invalid', 'Area overrides are keyed by stable area ID')
             for key, rules in value.get(group, {}).items():
-                if key not in valid_ids[group] or not isinstance(rules, dict) or set(rules) - {'worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe'}:
+                if key not in valid_ids[group] or not isinstance(rules, dict) or set(rules) - {'worker', 'conductor', 'workLight', 'verification', 'explore', 'scribe', 'designer'}:
                     raise ContractError('pool_policy_invalid', 'Area override needs an existing ID and role rules')
                 validate(rules, child=group == 'subdomains')
         with self.store.tx() as c:

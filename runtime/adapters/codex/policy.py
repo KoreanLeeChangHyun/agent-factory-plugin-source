@@ -230,13 +230,11 @@ def guard_hook_toml(matcher=GUARD_MATCHER):
 
 
 def guard_environment(state, session=None):
-    """Variables arming the guard for this run: orchestrate Main, Explorer/Scribe, Work rules or none."""
+    """Variables arming the guard for this run: orchestrate Main, Work rules or none."""
     if state.get("executionOptions", {}).get("handoffPreparationFor"):
         return orchestrator_guard.preparation_environment(state)
     if orchestrator_guard.orchestrating(state, session):
         return orchestrator_guard.environment(state)
-    if orchestrator_guard.work_profile(state, session):
-        return orchestrator_guard.profile_environment(state, session or {})
     if orchestrator_guard.working(state, session):
         return dict(orchestrator_guard.WORK_ENVIRONMENT)
     return {}

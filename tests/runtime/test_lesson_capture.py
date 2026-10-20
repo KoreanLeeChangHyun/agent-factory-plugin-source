@@ -118,15 +118,15 @@ def test_read_only_never_writes_project(tmp_path):
     assert len(capture.audit(state)) == 1
 
 
-def test_hook_rejection_persists_without_provider_events_and_explore_never_writes(tmp_path):
+def test_hook_rejection_persists_without_provider_events_and_read_only_runs_never_write(tmp_path):
     import os
     from hooks import orchestrator_guard as guard
     root, run = tmp_path / 'project', tmp_path / 'run'
     root.mkdir(); run.mkdir()
     state = {'statePath': str(run / 'state.json'), 'runId': 'r-hook', 'agentId': 'a-hook', 'provider': 'codex',
-             'role': 'work', 'workProfile': 'explore', 'executionPolicy': {'sandboxPolicy': {'type': 'danger-full-access'}}}
+             'role': 'main', 'executionPolicy': {'sandboxPolicy': {'type': 'read-only'}}}
     (run / 'state.json').write_text(json.dumps(state))
-    config = json.loads(guard.profile_environment(state, {'projectRoot': str(root)})[guard.ENV])
+    config = json.loads(guard.environment(state)[guard.ENV])
     event = {'tool_name': 'Bash', 'tool_input': {'command': 'pwd\nnl -ba SECRET_PATH'}}
     result = subprocess.run([sys.executable, '-B', str(Path(guard.__file__))], input=json.dumps(event),
                             env={**os.environ, guard.ENV: json.dumps(config)}, text=True, capture_output=True)
@@ -141,11 +141,12 @@ def test_hook_rejection_persists_without_provider_events_and_explore_never_write
     assert len(capture.audit(state)) == 1
     assert not (root / 'docs').exists()
     # A write-authorized owner can later persist this exact occurrence idempotently.
-    capture.replay(root, {**state, 'workProfile': 'scribe'})
+    writable = {**state, 'executionPolicy': {'sandboxPolicy': {'type': 'danger-full-access'}}}
+    capture.replay(root, writable)
     assert capture.audit(state) == []
     records = list((root / 'docs/lessons-learned/errors').glob('*.md'))
     assert len(records) == 1
-    capture.replay(root, {**state, 'workProfile': 'scribe'})
+    capture.replay(root, writable)
     assert len(list((root / 'docs/lessons-learned/errors').glob('*.md'))) == 1
 
 

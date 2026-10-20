@@ -20,7 +20,7 @@ from typing import Any, Sequence
 sys.dont_write_bytecode = True
 import exec as agent_exec
 from tasks import progress as loop_progress
-from tasks.modes import WORK_PROFILES
+from tasks.modes import WORK_PROFILES, check_designer_model
 
 
 SCHEMA_VERSION = "0.1.0"
@@ -840,6 +840,41 @@ def link_allocation_domain(args: argparse.Namespace, result: dict[str, Any]) -> 
     return {**result, **links}
 
 
+def resolve_role_models(args, root, document, parent) -> dict[str, Any]:
+    """Apply the Human's registered role models captured with the Main run (host --agent-models).
+
+    A role with several candidates and `selection: conductor` takes the candidate Main passes with its reason; a fixed
+    role takes its own model; an explicit model Main passes always wins. Unset effort and Fast come from the chosen
+    candidate. The records are kept with the loop as selection evidence; they change no permission or route.
+    """
+    from tasks import model_candidates
+    if not parent:
+        return {}
+    captured = agent_exec.safe_read_json(agent_exec.state_file(root, parent["agentId"], parent["runId"])).get(
+        "executionOptions", {}).get("agentModels") or {}
+    if not captured:
+        return {}
+    first = next((task for task in document.get("tasks", []) if isinstance(task, dict)), {})
+    profile = getattr(args, "work_profile", None) or ((first.get("allocation") or {}).get("profile") or {}).get("id") or "work"
+    roles = [("work", profile)] + ([("verification", "verification")] if getattr(args, "verification_agent", None) else [])
+    records = {}
+    for role, setting_role in roles:
+        explicit = {"model": getattr(args, role + "_model", None), "reasoningEffort": getattr(args, role + "_reasoning_effort", None),
+                    "fast": getattr(args, role + "_fast", None)}
+        try:
+            record = model_candidates.resolve(captured, setting_role, explicit=explicit, reason=getattr(args, role + "_model_reason", None),
+                                              image_need=getattr(args, "work_image_need", None) if role == "work" else None)
+        except ValueError as error:
+            raise agent_exec.ContractError("model_choice_invalid", str(error)) from error
+        if record is None:
+            continue
+        records[role] = record
+        for field, argument in (("model", "_model"), ("reasoningEffort", "_reasoning_effort"), ("fast", "_fast")):
+            if getattr(args, role + argument, None) is None and record["selected"].get(field) is not None:
+                setattr(args, role + argument, record["selected"][field])
+    return records
+
+
 def record_model_recommendations(args, root, document, parent) -> str | None:
     """Record the detected-model recommendation in each allocation that names a taskType.
 
@@ -984,7 +1019,20 @@ def _start_loop_captured(args: argparse.Namespace) -> dict[str, Any]:
                 agent_exec.require_current_parent_conversation(root, parent)
                 task_announcement.check_submission(agent_exec.safe_read_json,
                     agent_exec.state_file(root, parent["agentId"], parent["runId"]), parent, submitted_document)
+    if work_profile == "designer" and getattr(args, "work_image_need", None) is None:
+        args.work_image_need = "image-tool"  # the Designer's work is generated images
+    # Registered role candidates resolve first, so a recommendation treats the chosen model as specified.
+    model_selection = resolve_role_models(args, root, submitted_document, parent)
     work_model_override = record_model_recommendations(args, root, submitted_document, parent)
+    if work_profile == "designer":
+        # The Designer makes images, so it runs only on an OpenAI or Google model and has no fallback to another role's
+        # model (Human request 2026-10-21, message c1c85ffb). A reused designer session keeps its checked model.
+        session_path = agent_exec.session_file(root, args.work_agent)
+        designer_model = (getattr(args, "work_model", None) or getattr(args, "model", None) or work_model_override
+                          or (agent_exec.safe_read_json(session_path).get("model") if session_path.exists() else None))
+        if not designer_model:
+            raise agent_exec.ContractError("designer_model_required", "Pass the Designer's OpenAI or Google model with --work-model; it has no fallback")
+        check_designer_model(designer_model)
     task_document, binding = task_binding.resolve(
         submitted_document, args.task_id, hashlib.sha256(request).hexdigest())
     from tasks import workspaces
@@ -996,10 +1044,6 @@ def _start_loop_captured(args: argparse.Namespace) -> dict[str, Any]:
     workspace_plan = workspace_plans.get(args.task_id, workspace_plan)
     if isolation and any(task["id"] not in workspace_plans for task in tasks) and not getattr(args, "captured_workspace_plan", None):
         raise agent_exec.ContractError("task_workspace_required", "Work isolation is on; every task requires a code or read-only workspace plan")
-    if work_profile == "scribe" and any(plan.get("mode") == "code" for plan in (*workspace_plans.values(), workspace_plan or {})):
-        # A code Work Unit is committed and merged automatically; Scribe Documents are committed only by Main with actual commit authority.
-        raise agent_exec.ContractError("scribe_draft_review_required",
-                                       "Scribe writes Documents in the shared checkout, committed only by Main with actual commit authority; use the read-only workspace plan")
     if args.task_id != tasks[0]["id"]:
         raise agent_exec.ContractError("task_order_invalid", "Submit the first task; the engine executes the whole list in order")
     validate_assignments(tasks, root, args.work_agent, args.verification_agent)
@@ -1138,7 +1182,9 @@ def _start_loop_captured(args: argparse.Namespace) -> dict[str, Any]:
                       # Captured once; every Work run of this loop is dispatched under it.
                       "responseContract": agent_exec.receipt_contracts.RESPONSE_CONTRACTS[-1],
                       # Loops started without the flag keep no profile record.
-                      **({"workProfile": work_profile} if work_profile else {})},
+                      **({"workProfile": work_profile} if work_profile else {}),
+                      # How each role's model was chosen from the Human's registered settings, with Main's reason.
+                      **({"modelSelection": model_selection} if model_selection else {})},
         # Which workers this loop reused or opened, checked under the assignment lock.
         "teamAssignment": team_assignment,
         "createdAt": created,
@@ -2380,8 +2426,13 @@ def build_parser() -> agent_exec.JsonArgumentParser:
         start.add_argument("--" + role + "-reasoning-effort", choices=("none", "low", "medium", "high", "xhigh", "max"))
         start.add_argument("--" + role + "-fast", action=argparse.BooleanOptionalAction, default=None)
         start.add_argument("--" + role + "-execution-mode", choices=("cli-default", "workspace-write", "danger-full-access", "bypass"))
+        start.add_argument("--" + role + "-model-reason",
+                           help="Why this registered candidate fits the task; required when the role's candidates are chosen by Main")
+    start.add_argument("--work-image-need", choices=("image-tool", "code-drawing", "none"),
+                       help="image-tool: the task needs an image-generation tool (availability recorded, never inferred from a provider name); "
+                            "code-drawing: SVG, Canvas or CSS drawn in code, which needs no image tool")
     start.add_argument("--work-profile", choices=WORK_PROFILES,
-                       help="Work profile Main chose (work = Expert, workLight = Worker, explore = Explorer, scribe = Scribe); selects no model; explore writes exact task-bound evidence Documents and scribe writes only inside docs/")
+                       help="Work profile Main chose (work = Expert, workLight = Worker, explore = Explorer, scribe = Scribe, designer = Designer, OpenAI or Google models only); selects no model or permission")
     start.add_argument("--work-capability-binding-file", type=Path)
     start.add_argument("--verification-capability-binding-file", type=Path)
     start.add_argument("--max-revisions", type=int, default=DEFAULT_MAX_REVISIONS,

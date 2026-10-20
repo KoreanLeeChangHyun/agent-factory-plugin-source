@@ -161,6 +161,33 @@ class RunTraceTests(unittest.TestCase):
         self.assertEqual(trace.redact(["cmd", "--token", "private", "visible"]),
                          ["cmd", "--token", "[REDACTED]", "visible"])
 
+    def test_linear_text_masking_matches_the_reference_patterns(self):
+        import random
+        pieces = ["password", "PassWord", "passwd", "secret", "api_key", "api-key", "apikey", "access_token", "refresh-token",
+                  "token", "authorization", "Cookie", "apiKey", "ſecret", "my", "x9", "é", "한", "-", "--", "_",
+                  " ", "\t", "\n", "\r", '"', "'", ":", "=", ",", ";", "}", "/", "@", ".", "+", "https", "a.b-c", "://", "u:p@"]
+        generator = random.Random(20261020)
+        stages = ((trace.URL_PASSWORD, r"\1[REDACTED]\2", trace._url_passwords),
+                  (trace.SECRET_ARGUMENT, r"\1[REDACTED]",
+                   lambda value: trace._keyed_values(value, trace._ARGUMENT_KEY, trace._ARGUMENT_VALUE, trace._argument_start)),
+                  (trace.SECRET_TEXT, r"\1[REDACTED]",
+                   lambda value: trace._keyed_values(value, trace._TEXT_KEY, trace._TEXT_VALUE, trace._text_start)))
+        for _ in range(20000):
+            value = "".join(generator.choice(pieces) for _ in range(generator.randint(0, 30)))
+            for pattern, replacement, spans in stages:
+                self.assertEqual(trace._mask(value, spans(value)), pattern.sub(replacement, value), value)
+
+    def test_long_runs_without_separators_are_masked_in_one_pass(self):
+        # The reference patterns rescan such a run once per start position: minutes at this size.
+        for text in ("a-" * 32768, ("Ab9_-x" * 11000)[:65536], "a.b-" * 16384):
+            with self.subTest(prefix=text[:6]):
+                self.assertEqual(trace.redact(text), text)
+        tail = "x-" * 32768 + "password=private-value, --api-key other-value https://user:url-value@example"
+        masked = trace.redact(tail)
+        for secret in ("private-value", "other-value", "url-value"):
+            self.assertNotIn(secret, masked)
+        self.assertTrue(masked.startswith("x-" * 32768))
+
     def test_exception_records_stack_and_duration_without_frame_locals(self):
         with tempfile.TemporaryDirectory() as directory:
             _, _, state = native_fixture(Path(directory), goal=False)

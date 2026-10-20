@@ -109,7 +109,7 @@ def test_official_schema_failures_preserve_input(package, tool, change):
 
 
 @pytest.mark.parametrize("data,expected", [
-    ("{", "Invalid JSON"), (json.dumps({"diagram_type": "erd"}), "Unsupported diagram_type"),
+    ("{", "Invalid JSON"), (json.dumps({"diagram_type": "erd"}), "missing"),
     (json.dumps({"diagram_type": "workflow"}), "Unsupported diagram_type"),
     (json.dumps([]), "Unsupported diagram_type"),
 ])
@@ -157,6 +157,44 @@ def test_output_and_input_boundaries(package, tmp_path):
     with pytest.raises(ValueError, match="Document package|JSON asset"):
         archify.document_input(folder / "input.json", root)
     assert not (outside / "victim.html").exists()
+
+
+def test_shared_diagram_input_preserves_flat_boundary(package):
+    root, _, _ = package
+    diagrams = root / "docs" / "artifact" / "diagram"
+    diagrams.mkdir()
+    source = input_file(diagrams, model(), "shared.architecture.json")
+    before = source.read_bytes()
+    path, raw, kind = archify.document_input(source, root)
+    assert (path, raw, kind) == (source, before, "architecture")
+    assert archify.document_input(source.relative_to(root), root) == (path, raw, kind)
+    nested = diagrams / "nested"
+    nested.mkdir()
+    with pytest.raises(ValueError, match="nested"):
+        archify.document_input(input_file(nested, model()), root)
+    with pytest.raises(ValueError, match="traversal"):
+        archify.document_input(diagrams / ".." / "diagram" / source.name, root)
+    linked = diagrams / "linked.architecture.json"
+    linked.symlink_to(source)
+    with pytest.raises(ValueError, match="Symlink"):
+        archify.document_input(linked, root)
+    with pytest.raises(ValueError, match="JSON"):
+        archify.document_input(input_file(diagrams, model(), "image.svg"), root)
+    assert source.read_bytes() == before
+
+
+@pytest.mark.parametrize("kind", ["architecture", "sequence"])
+def test_render_shared_diagram_original(package, tool, kind):
+    root, _, output = package
+    diagrams = root / "docs" / "artifact" / "diagram"
+    diagrams.mkdir()
+    source = input_file(diagrams, model(kind), f"shared.{kind}.json")
+    before = source.read_bytes()
+    status, report = cli(root, tool, source, output / f"shared-{kind}.html")
+    assert status == 0, report
+    assert report["inputSha256"] == hashlib.sha256(before).hexdigest()
+    assert report["validation"]["ok"] and report["delivery"]["ok"]
+    assert source.read_bytes() == before
 
 
 def test_publish_does_not_follow_replaced_parent(package, tmp_path):
@@ -236,5 +274,22 @@ def test_editor_preview_from_stdin_uses_official_renderer_without_project_writes
     assert report["svg"].startswith("<svg") and "</svg>" in report["svg"]
     assert ".t-primary" in report["styles"]
     assert "<script" not in report["svg"]
+    assert sorted(str(p) for p in root.rglob("*")) == before
+    assert list(folder.iterdir()) == []
+
+
+def test_editor_viewer_preview_returns_official_interactive_html(package, tool):
+    root, _, folder = package
+    before = sorted(str(p) for p in root.rglob("*"))
+    process = subprocess.run([sys.executable, str(SCRIPT), "preview", "--viewer", "--tool-dir", str(tool)],
+                             input=json.dumps(model("architecture"), ensure_ascii=False), capture_output=True, text=True,
+                             cwd=root, check=False)
+    report = json.loads(process.stdout)
+    assert process.returncode == 0, report
+    html = report["html"]
+    # The pinned viewer's own camera, focus and export runtime is returned unmodified beside the inert SVG.
+    for marker in ("Archify.view = (function", "Archify.focus = (function", "Archify.exportMenu", 'data-view="in"'):
+        assert marker in html
+    assert report["svg"] in html or report["svg"][:200] in html
     assert sorted(str(p) for p in root.rglob("*")) == before
     assert list(folder.iterdir()) == []

@@ -19,11 +19,12 @@ One of: `--request-file` | `--message` | `--input-file`
 - `--actor {main,human}`
 - `--human-approval-policy {required,bypass}`: Main delegation approval policy; omitted sends preserve the session policy
 - `--task-mode {orchestrate,direct,work,plan,verification,plan-work,work-verification,plan-work-verification}`: Captured execution route; new Main requests default to orchestrate
-- `--work-profile {work,workLight,explore,scribe}`: Work profile Main chose (work = Expert, workLight = Worker, explore = Explorer, scribe = Scribe); selects no model; explore writes exact task-bound evidence Documents and scribe writes only inside docs/
+- `--work-profile {work,workLight,explore,scribe,designer}`: Work profile Main chose (work = Expert, workLight = Worker, explore = Explorer, scribe = Scribe, designer = Designer); selects no model or permission
 - `--model MODEL`
 - `--provider {codex,claude,antigravity}`
 - `--reasoning-effort {none,minimal,low,medium,high,xhigh,max,ultra}`
 - `--agent-permissions AGENT_PERMISSIONS`: Captured Human-selected role permission overrides as JSON
+- `--agent-models AGENT_MODELS`: Captured Human-selected role model settings as JSON; a role may list candidates for Main to choose from
 - `--work-isolation {on,off}`: Captured Human-selected Work isolation toggle; on requires AI-chosen task Work Units for delegated Work
 - `--fast | --no-fast`
 - `--goal-mode | --no-goal-mode`

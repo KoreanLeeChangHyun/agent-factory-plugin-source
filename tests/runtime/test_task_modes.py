@@ -159,11 +159,10 @@ class PlanWorkTests(TaskModeTests):
                          "environment - stop and report the cause to the Human",
                          "human - pass the decision to the Human",
                          "provider - report the provider's message and do not dispatch again unless the Human asks",
-                         "retry a failed workLight or scribe attempt once with the work profile (--work-profile work) only "
+                         "retry a failed workLight, scribe or explore attempt once with the work profile (--work-profile work) only "
                          "when its failureClass is contract or absent",
-                         "a failed explore run is reported, not retried with write access",
-                         "explore writes only exact task-bound research/evidence Documents and own run records, with web access; scribe uses public web search/read for Documents and writes only inside docs/.",
-                         "Scribe's web access grants no code/configuration writes, external writes/publishing, sensitive-data transmission, dispatch or commits"):
+                         # Human decision 2026-10-20, message 2159d770: no profile limits tools or writes.
+                         "Every profile, explore and scribe included, runs with the run's authorized permissions; a profile limits no tools or writes."):
             self.assertIn(expected, instruction)
         for mode in ("direct", "work", "work-verification"):
             self.assertNotIn("failureClass", route_instruction(mode, "main"))
@@ -193,12 +192,22 @@ class PlanWorkTests(TaskModeTests):
     def test_main_guidance_reports_work_checks_without_reverification(self):
         instruction = route_instruction("plan-work", "main")
         self.assertIn("loop.py start --task-mode plan-work", instruction)
-        self.assertIn("Do not review implementation or rerun checks", instruction)
-        # Main checks the result against Done itself before reporting (Human decision 2026-10-18).
-        self.assertIn("compare the brief's Done with evidence", instruction)
-        self.assertIn("loop.py revise", instruction)
+        # Main relays the result as reported and does not intervene (Human decision 2026-10-20).
+        self.assertIn("Report the performer's result exactly as reported", instruction)
+        self.assertIn("review implementation, rerun checks or revise the task on your own initiative", instruction)
+        self.assertNotIn("compare the brief's Done", instruction)
         self.assertIn("Do not start separate Verification", instruction)
         self.assertEqual(route_instruction("plan-work", "work"), "")
+
+    def test_orchestrate_guidance_relays_without_intervention(self):
+        instruction = route_instruction("orchestrate", "main")
+        for expected in ("attachments and corrections to the performer verbatim and in order",
+                         "Impose no permission limits",
+                         "Relay a performer's question to the Human exactly as asked",
+                         "Report the performer's result exactly as reported"):
+            self.assertIn(expected, instruction)
+        for removed in ("e.g. no commits", "Main asks whether the original Done still holds", "compare the brief's Done"):
+            self.assertNotIn(removed, instruction)
 
 
 class MessageActionTests(unittest.TestCase):

@@ -34,6 +34,7 @@ def restore_reads(context):
 
     restored = []
     for read in context['reads']:
+        read = {**context.get('readDefaults', {}), **read}
         document = context['documents'][read['documentRef']]
         entry = context['sources'][document['entrySourceRef']]
         needs_entry = read['anchor'] or read['path'] != document['entryPath']
@@ -586,7 +587,14 @@ def test_compact_cli_preserves_complete_reads_and_search_results(tmp_path, selec
         source = actual['sources'][actual['reads'][0]['sourceRef']]
         assert len(source['excerpts']) == 1
         assert source['excerpts'][0]['text'] == (package / 'SKILL.md').read_text()
-    assert len(compact.stdout.encode('utf-8')) < len(legacy.stdout.encode('utf-8'))
+    if actual.get('layout') == 'shared-sources-v1':
+        assert len(compact.stdout.encode('utf-8')) < len(legacy.stdout.encode('utf-8'))
+    else:
+        assert compact.stdout == legacy.stdout
+    # The default is unindented for its model reader; --pretty keeps the same value for Humans.
+    pretty = run(SEARCH, tmp_path, *args, '--pretty')
+    assert pretty.returncode == 0 and json.loads(pretty.stdout) == expected
+    assert legacy.stdout.count('\n') == 1 and len(legacy.stdout.encode()) < len(pretty.stdout.encode())
     if selection.endswith('-section'):
         detail.write_text(detail.read_text() + '\n- New dependency evidence.\n')
         stale = run(SEARCH, tmp_path, *args, '--compact', '--revision', expected['revision'])
@@ -622,6 +630,8 @@ def test_batch_cli_preserves_order_complete_sources_and_document_roots(tmp_path,
     assert inline['kind'] == shared['kind'] == 'document-read-context'
     assert inline['reads'] == expected and inline['candidates'] == []
     assert shared['layout'] == 'shared-sources-v1' and len(shared['documents']) == 2
+    assert shared['readDefaults']['guidance'] == expected[0]['guidance']
+    assert all('guidance' not in read for read in shared['reads'])
     assert restore_reads(shared) == expected
     assert len(compact.stdout.encode()) < len(legacy.stdout.encode())
 

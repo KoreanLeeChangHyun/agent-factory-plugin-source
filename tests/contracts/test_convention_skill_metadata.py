@@ -215,14 +215,14 @@ class ConventionSkillMetadataTests(unittest.TestCase):
             "system architecture",
             "database/ERD",
             "API design",
-            "separate JSON file under `assets/`",
+            "docs/artifact/diagram/",
             "descriptive relative Markdown link",
             "does not embed the JSON object or a fenced JSON copy",
         ):
             with self.subTest(detail=detail):
                 self.assertIn(detail, normalized)
         self.assertIn(
-            "[System architecture](assets/system-architecture.json)", document
+            "[System architecture](../../artifact/diagram/system.architecture.json)", document
         )
 
     def test_original_and_processed_catalog_contract(self) -> None:

@@ -19,7 +19,8 @@ asked for, and keeps the project's documents, contracts and lessons.
   implements itself.
 - **Performers (Work profiles).** **Expert** (`work`) for open-ended changes, **Worker**
   (`workLight`) for bounded, already-decided changes, **Explorer** (`explore`) for
-  read-only research and **Scribe** (`scribe`) for documents.
+  read-only research, **Scribe** (`scribe`) for documents and **Designer** (`designer`) for
+  generated images, on OpenAI or Google models only.
 - **Work request and work report.** The request (goal, scope, Done criteria) is the
   only handoff to a performer; the report returns the result, changed paths and the
   performer's own checks.

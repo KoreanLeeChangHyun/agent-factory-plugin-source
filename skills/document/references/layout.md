@@ -13,6 +13,7 @@ docs/
 ├── artifact/
 │   ├── output/
 │   ├── media/
+│   ├── diagram/
 │   ├── data/
 │   ├── model/
 │   ├── software/
@@ -58,8 +59,11 @@ docs/
   Absolute paths, `file://` links and paths that climb outside the checkout do not open.
 - Cross-document anchors use a heading or an explicit `<a id="..."></a>` marker; keep an anchor
   stable once other Documents link to it.
-- A diagram renders only as an Archify JSON asset whose name ends in `.architecture.json` or
-  `.sequence.json`, linked from a list item or paragraph. The diagram appears right below that
-  link; keep the meaning in the link's sentence as well. See [Diagrams](../../convention/references/diagrams.md#document-assets).
+- Link diagram originals in `docs/artifact/diagram/` using a relative path from the Document;
+  do not copy them into each package's `assets/`. The diagram remains independently openable.
+- A diagram renders as a supported Archify JSON file whose name ends in `.archify.json`,
+  `.architecture.json`, `.sequence.json` or `.erd.json`, linked from a list item or paragraph. A still preview appears right below that
+  link and opens the interactive diagram editor when chosen; keep the meaning in the link's sentence
+  as well. See [Diagrams](../../convention/references/diagrams.md#document-assets).
 - Mermaid fences, raw HTML and images stay as code or links. Whole-line HTML comments are hidden.
 - `metadata.yaml` and front matter appear folded as metadata, not as body text.

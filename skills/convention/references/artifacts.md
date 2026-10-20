@@ -5,7 +5,7 @@
 - **Never create an unapproved project directory**, including scratch, output, backup,
   test or tool directories. Standalone deliverables use `docs/artifact/`; canonical
   Documents follow the [Document layout](../../document/references/layout.md).
-- The artifact root has exactly nine domain directories from the table below and no
+- The artifact root has exactly ten domain directories from the table below and no
   nested directories. The only root control file is `index.json`. No `SKILL.md`
   wrapper, Document metadata or Skill synchronization is required.
 - Write `docs/artifact/<domain>/<filename>`. Put topic, date and release version in
@@ -17,8 +17,8 @@
   file can be delivered directly when its dependencies are embedded.
 - Honor a Human-named output location without silently changing the fixed layout.
   Preserve existing outputs and use a unique filename instead of overwriting them.
-- Keep application source in its owning source tree, Document-owned assets in their
-  package's `assets/`, and live runtime homes, locks, caches and disposable raw logs
+- Keep application source in its owning source tree, Document-owned assets other than
+  diagram originals in their package's `assets/`, and live runtime homes, locks, caches and disposable raw logs
   in run storage or system temp. Remove disposable scratch after successful delivery.
 - Artifacts are not automatically committed, published or synchronized to host Skills.
   Preserve the task's authority. Verify the format and provide a clickable file link;
@@ -36,6 +36,7 @@ implies no approval, correctness, publication or Verification pass.
 |---|---|
 | `output` | Exported reports, PDFs, slides and posters; editable canonical Documents stay with their owner. |
 | `media` | Images, icons, illustrations, fonts, audio, video and animation assets. |
+| `diagram` | Editable diagram originals, including Archify JSON, architecture, sequence and ERD sources; Documents reference this single source. Image/PDF/HTML exports use their representation's domain. |
 | `data` | Reusable datasets, spreadsheets, database and GIS exports. |
 | `model` | CAD, 3D, simulation and machine-learning models or weights. |
 | `software` | Standalone tools, scripts, notebooks, workflows and configuration bundles; not live application source. |

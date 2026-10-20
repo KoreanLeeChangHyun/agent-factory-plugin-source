@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check or perform a Main-owned receipt-bound ordinary local commit."""
+"""Check or perform a Main-owned evidence-bound ordinary local commit."""
 import argparse
 import json
 import os

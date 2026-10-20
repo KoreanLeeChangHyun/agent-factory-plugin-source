@@ -6,6 +6,7 @@ import io
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -602,6 +603,124 @@ class TaskWorkspaceTests(unittest.TestCase):
         self.assertIsNone(self.unit["mergeCommit"])
         self.assertEqual(self.git("rev-parse", "HEAD"), before)
 
+    def test_work_commit_cannot_bypass_the_receipt_boundary(self):
+        self.setup_task()
+        before = self.git("rev-parse", "HEAD")
+        (self.path / "file.txt").write_text("reported\n")
+        (self.path / "secret.txt").write_text("unreported\n")
+        self.git("add", ".", root=self.path)
+        self.git("commit", "-m", "work committed itself", root=self.path)
+        with self.assertRaisesRegex(runtime.ContractError, r"Unreported.*secret\.txt") as caught:
+            self.integrate()
+        self.assertNotIn("file.txt", caught.exception.message)
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+        self.assertFalse((self.root / "secret.txt").exists())
+        self.receipt["changedPaths"].append("secret.txt")
+        self.assertEqual(self.integrate()["status"], "complete")
+        self.assertEqual((self.root / "secret.txt").read_text(), "unreported\n")
+
+    def test_repair_receipt_inherits_paths_the_runtime_already_committed(self):
+        import sys
+        self.setup_task()
+        (self.path / "file.txt").write_text("first result\n")
+        self.unit["checks"] = [[sys.executable, "-c", "from pathlib import Path; assert Path('fixed').exists()"]]
+        with self.assertRaisesRegex(runtime.ContractError, "check failed"):
+            self.integrate()
+        self.assertEqual(self.unit["committedPaths"], ["file.txt"])
+        # The repair run reports only its own change.
+        (self.path / "fixed").write_text("repair\n")
+        self.receipt["changedPaths"] = ["fixed"]
+        self.assertEqual(self.integrate()["status"], "complete")
+        self.assertEqual((self.root / "file.txt").read_text(), "first result\n")
+        self.assertEqual(self.unit["committedPaths"], ["file.txt", "fixed"])
+
+    def test_unit_recorded_before_committed_paths_keeps_its_accepted_result_commit(self):
+        import sys
+        self.setup_task()
+        (self.path / "file.txt").write_text("first result\n")
+        self.unit["checks"] = [[sys.executable, "-c", "raise SystemExit(1)"]]
+        with self.assertRaisesRegex(runtime.ContractError, "check failed"):
+            self.integrate()
+        self.unit.pop("committedPaths")
+        self.unit["checks"] = [[sys.executable, "-c", "pass"]]
+        self.receipt["changedPaths"] = []
+        self.assertEqual(self.integrate()["status"], "complete")
+        self.assertEqual((self.root / "file.txt").read_text(), "first result\n")
+
+    def test_deferred_cleanup_needs_no_target_checkout_and_keeps_a_moved_branch(self):
+        self.setup_task()
+        (self.path / "file.txt").write_text("result\n")
+        with mock.patch.object(self.ws, "cleanup"):
+            self.assertEqual(self.integrate()["status"], "complete")
+        self.git("checkout", "-b", "user-other")
+        self.ws.cleanup(runtime, self.state, self.value, self.save)
+        self.assertTrue(self.unit["cleaned"])
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.git("branch", "--list", self.unit["branch"]), "")
+        self.assertEqual(self.git("branch", "--show-current"), "user-other")
+
+    def test_cleanup_discards_only_regenerable_caches(self):
+        (self.root / ".gitignore").write_text("__pycache__/\n.tool_cache/\ndist/\n.env\n")
+        (self.root / "lib").mkdir()
+        (self.root / "lib/mod.py").write_text("VALUE = 1\n")
+        self.git("add", "."); self.git("commit", "-m", "ignores")
+        self.setup_task()
+        (self.path / "file.txt").write_text("result\n")
+        with mock.patch.object(self.ws, "cleanup"):
+            self.assertEqual(self.integrate()["status"], "complete")
+        (self.path / "lib/__pycache__").mkdir(parents=True)
+        (self.path / "lib/__pycache__/mod.cpython-312.pyc").write_bytes(b"bytecode")
+        (self.path / "lib/__pycache__/mod.cpython-312.opt-1.pyc").write_bytes(b"bytecode")
+        (self.path / ".tool_cache").mkdir()
+        (self.path / ".tool_cache/CACHEDIR.TAG").write_bytes(self.ws.CACHE_TAG + b"\n")
+        (self.path / ".tool_cache/entry").write_text("cached")
+        kept = [("dist/extension.js", "build output"), (".env", "local secret"), ("lib/__pycache__/notes.txt", "not bytecode"),
+                ("lib/__pycache__/gone.cpython-312.pyc", "bytecode without its source")]
+        for name, content in kept:
+            (self.path / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.path / name).write_text(content)
+        for name, content in kept:
+            self.ws.cleanup(runtime, self.state, self.value, self.save)
+            self.assertIn("unpreserved", self.unit["cleanupPending"])
+            self.assertEqual((self.path / name).read_text(), content)
+            (self.path / name).unlink()
+        (self.path / "fake_cache").mkdir()
+        (self.path / "fake_cache/CACHEDIR.TAG").write_text("Signature: not the specification\n")
+        (self.path / ".gitignore").write_text("__pycache__/\n.tool_cache/\nfake_cache/\n")
+        self.git("update-index", "--assume-unchanged", ".gitignore", root=self.path)
+        self.ws.cleanup(runtime, self.state, self.value, self.save)
+        self.assertIn("unpreserved", self.unit["cleanupPending"])
+        shutil.rmtree(self.path / "fake_cache")
+        self.git("update-index", "--no-assume-unchanged", ".gitignore", root=self.path)
+        self.git("checkout", "--", ".gitignore", root=self.path)
+        self.ws.cleanup(runtime, self.state, self.value, self.save)
+        self.assertTrue(self.unit["cleaned"])
+        self.assertNotIn("cleanupPending", self.unit)
+        self.assertFalse(self.path.exists())
+
+    def test_installed_dependency_tree_always_blocks_cleanup(self):
+        # A lockfile proves neither that a file came from it nor that an installed file is unmodified.
+        lock = {"name": "fixture", "lockfileVersion": 3, "requires": True, "packages": {
+            "": {"name": "fixture"}, "node_modules/listed": {"version": "1.0.0"}}}
+        for tracked, name, content in ((True, "local-only/notes.txt", "not in the lockfile"),
+                                       (True, "listed/index.js", "locally modified dependency"),
+                                       (False, "local.js", "no lockfile")):
+            with self.subTest(name=name):
+                self.setUp()
+                (self.root / ".gitignore").write_text("node_modules/\n")
+                if tracked:
+                    (self.root / "package-lock.json").write_text(json.dumps(lock))
+                self.git("add", "."); self.git("commit", "-m", "ignores")
+                self.setup_task()
+                (self.path / "file.txt").write_text("result\n")
+                (self.path / "node_modules" / name).parent.mkdir(parents=True)
+                (self.path / "node_modules" / name).write_text(content)
+                self.assertEqual(self.integrate()["status"], "complete")
+                self.assertIn("unpreserved", self.unit["cleanupPending"])
+                self.assertFalse(self.unit.get("cleaned", False))
+                self.assertEqual((self.path / "node_modules" / name).read_text(), content)
+                self.ws.cleanup(runtime, self.state, self.value, self.save)
+                self.assertTrue((self.path / "node_modules" / name).exists())
 
 
 if __name__ == "__main__":

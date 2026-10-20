@@ -23,9 +23,10 @@
 ### 1.2. Assets and renderer representation
 
 - Body and assets, including CSV/JSON, are editable sources. Store each JSON diagram,
-  system architecture, database/ERD or API design as a separate `assets/*.json`.
+  system architecture, database/ERD or API design as a separate file in `docs/artifact/diagram/`.
   Reference it at use with a descriptive relative Markdown link, such as
-  `[System architecture](assets/system-architecture.json)`. Never duplicate/embed its JSON in Markdown.
+  `[System architecture](../../artifact/diagram/system.architecture.json)` from `docs/skills/<package>/SKILL.md`.
+  Never duplicate/embed its JSON in Markdown or copy the original into a package's `assets/`.
 - Store independent CSV datasets and needed images in `assets/` too. Expanded asset displays
   are derived, not editable peers. Do not assume a renderer; follow
   [Diagrams](../../convention/references/diagrams.md) for formats and readable text.
