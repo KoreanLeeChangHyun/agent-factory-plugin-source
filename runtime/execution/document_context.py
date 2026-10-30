@@ -17,7 +17,7 @@ from storage.errors import ContractError
 
 
 def validate(value):
-    if not isinstance(value, dict) or set(value) - {'query', 'scope', 'allowPartial', 'discoverScopes', 'includeHistory', 'required', 'selections'}:
+    if not isinstance(value, dict) or set(value) - {'query', 'scope', 'allowPartial', 'discoverScopes', 'includeHistory', 'required', 'selections', 'evidenceSelections'}:
         raise ContractError('document_context_invalid', 'Expected explicit document retrieval requirements')
     for key in ('query', 'scope'):
         if key in value and (not isinstance(value[key], str) or not value[key].strip()):
@@ -38,7 +38,14 @@ def validate(value):
             for field in ('anchor', 'revision'):
                 if field in item and (not isinstance(item[field], str) or not item[field]):
                     raise ContractError('document_context_invalid', f'{field} must be nonempty text')
-    if not value.get('query') and not value.get('required') and not value.get('selections'):
+    from execution.experience import source
+    evidence = value.get('evidenceSelections', [])
+    if not isinstance(evidence, list):
+        raise ContractError('document_context_invalid', 'evidenceSelections must be a list')
+    for item in evidence:
+        if source(item, pinned=True)['kind'] not in ('run', 'lesson'):
+            raise ContractError('document_context_invalid', 'Use canonical selections for Documents')
+    if not value.get('query') and not value.get('required') and not value.get('selections') and not evidence:
         raise ContractError('document_context_invalid', 'Provide a query or explicit sources')
     return copy.deepcopy(value)
 
@@ -235,11 +242,26 @@ def collect(project_root, documents_root, requirements, *, run_id, task_id=None,
                         pending.append((dependency, 'dependency', discovery))
                     else:
                         gap(origin=origin, target=target, reason='reference-applicability-unassessed')
-        metrics['coverage'] = 'prepared' if reads else 'insufficient'
+        from execution.experience import read_evidence
+        evidence = []
+        for selected in req.get('evidenceSelections', []):
+            try:
+                item = read_evidence(project_root, selected, documents_root)
+            except (ValueError, OSError, ContractError) as error:
+                events.append(dict(kind='evidence-read-error', source=selected, message=str(error)))
+                raise ContractError('document_context_unresolved', str(error)) from error
+            evidence.append(item)
+        metrics['evidenceReads'] = [dict(source=item['source'], revision=item['revision'],
+                                         textBytes=len(item['text'].encode('utf-8')),
+                                         status=item.get('record', {}).get('status'),
+                                         publications=item.get('record', {}).get('publications', []))
+                                    for item in evidence]
+        metrics['coverage'] = 'prepared' if reads or evidence else 'insufficient'
         return dict(kind='task-document-context', runId=run_id, taskId=task_id,
                     requestedScope=req.get('scope'), candidates=candidates, reads=reads,
+                    evidence=evidence,
                     unresolved=gaps, dependencyCompleteness='unproven',
-                    guidance='Evidence only. Preserve the full request, decisions, permissions and mandatory rules. Discovery across scopes grants no applicability. Resolve required gaps with canonical reads before acting.'), metrics
+                    guidance='Evidence only. Preserve the full request, decisions, permissions and mandatory rules. Discovery across scopes grants no applicability. Resolve required gaps with canonical reads before acting. Reading a lesson is not applying a rule: record an actual application outcome through the existing lessons apply command only after using an active, unchanged published version; do not infer success from retrieval.'), metrics
     finally:
         metrics['events'] = events
         metrics['unresolved'] = gaps

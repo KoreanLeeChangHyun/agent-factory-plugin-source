@@ -28,7 +28,7 @@ class PerformerTest(QueueTest):
         self.store.ensure_chat('pool', self.policy)
         self.domain = self.area['domainId']
         # Generous pool limits: these tests exercise performer facts, not pool admission (tested elsewhere).
-        roomy = {'domainLimit': 50, 'subdomainLimit': 50}
+        roomy = {'domainLimit': 50}
         self.store.pool.configure({'worker': roomy, 'conductor': roomy}, 'fixture Human setting')
 
     def poke(self, request_id):
@@ -115,9 +115,8 @@ class Employment(PerformerTest):
 
     def test_sessions_are_listed_inside_one_performer_and_never_counted_as_performers(self):
         self.command(action='hire-performer', domainId=self.domain)
-        child = domains.subdomain(self.db.parent, self.domain, 'Second', 'human', 'fixture', write_scope=[])['subdomain']['id']
         first, _ = self.delegation('first')
-        second, _ = self.delegation('second', area={'domainId': self.domain, 'subdomainId': child})
+        second, _ = self.delegation('second')
         row = self.domain_row()
         self.assertEqual(len([d for d in self.projection()['domains'] if d['domainId'] == self.domain]), 1)
         self.assertEqual(len(row['sessions']), 2)
@@ -169,8 +168,7 @@ class Employment(PerformerTest):
 
 class Assignment(PerformerTest):
     def test_concurrent_conductor_sessions_serialize_assignment_without_conflict(self):
-        child = domains.subdomain(self.db.parent, self.domain, 'Parallel', 'human', 'fixture', write_scope=[])['subdomain']['id']
-        for index, area in enumerate((self.area, {'domainId': self.domain, 'subdomainId': child})):
+        for index, area in enumerate((self.area, self.area)):
             self.seq += 1
             self.store.ingest('pool', 'conversation', {'clientMessageId': 'c%d' % self.seq, 'text': 'r%d' % index,
                                                        'relation': 'new', 'area': area})

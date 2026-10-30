@@ -32,6 +32,10 @@
   integration remains runtime-owned. Main detects/assigns conflicts; semantic resolution is Work.
 - Use `python3 <plugin-root>/scripts/commit.py --input <main-run>/commit.json` for a check,
   then add `--apply` only under actual authority. No arbitrary Git argv is accepted.
+- A running direct Main without an inherited guard binding also supplies
+  `--main-state <main-run>/state.json`. The tool verifies that state against the registered
+  runtime location, role, mode and running status. An explicit path cannot replace an
+  inherited binding or enable a managed route without its captured run.
 - The manifest contains `repository` (exact project-owned root), `branch`, `head`, `paths`
   (repository-relative exact files), `contentHashes` (SHA-256 per file, null for an already
   authorized removed file), `diffHash` (SHA-256 of `git diff --binary --no-ext-diff --no-textconv HEAD -- <selected paths present in HEAD>`;
@@ -40,6 +44,9 @@
   The recorded authority must identify the Human's actual commit decision and exact set;
   hashes capture that approved set, including any approved pre-existing content in those files.
   Main must not infer authority from tool access or label a proposal approved.
+- For an initial commit, set `head` to JSON `null` and `diffHash` to SHA-256 of empty bytes.
+  Added files remain bound by their exact hashes; creation of HEAD before apply invalidates
+  that manifest. Existing repositories still require the exact current HEAD commit ID.
 - For captured `direct` mode, use `directEvidencePath` pointing to a JSON record inside this
   Main run. It contains `mainStatePath` (this run's canonical state), matching `agentId` and
   `runId`, project-relative `changedPaths`, and nonempty `checks` entries with the actual

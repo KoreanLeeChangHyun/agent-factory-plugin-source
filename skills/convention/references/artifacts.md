@@ -17,14 +17,34 @@
   file can be delivered directly when its dependencies are embedded.
 - Honor a Human-named output location without silently changing the fixed layout.
   Preserve existing outputs and use a unique filename instead of overwriting them.
-- Keep application source in its owning source tree, Document-owned assets other than
-  diagram originals in their package's `assets/`, and live runtime homes, locks, caches and disposable raw logs
+- Keep application source in its owning source tree, files a Document links (diagrams, datasets,
+  images) in their artifact domain, and live runtime homes, locks, caches and disposable raw logs
   in run storage or system temp. Remove disposable scratch after successful delivery.
 - Artifacts are not automatically committed, published or synchronized to host Skills.
   Preserve the task's authority. Verify the format and provide a clickable file link;
   distinguish saved output from rendered or visually inspected output.
 
-## 2. Domain selection
+<a id="git"></a>
+
+## 2. Git handling of `docs/`
+
+- Commit canonical Documents (`skills/`, `refined/`), Original source records and artifact
+  deliverables. Keep `lessons-learned/` local; only adopted rules move into committed Documents.
+  In `evidence`, commit fixed-name approved material such as comparison baselines; per-run
+  bundles named `<topic>__<13-digit epoch ms>-<id>.zip` stay local and are pruned to the
+  newest five per topic plus the last seven days by their producer.
+- `exec.py docs-git status` reports whether the project and `docs/` are repositories, the
+  recorded mode, a suggested mode and tracked files the rules now ignore. `apply --mode
+  project|separate|local` records the Human's choice, creates missing artifact domains and
+  writes only Agent Factory's marked block in `docs/.gitignore` (plus `/docs/` in the root
+  `.gitignore` for `local`). Lines outside the block stay untouched.
+- In `project` mode, `status` also reports `conflict`: a rule outside the block that still
+  ignores all of `docs/`. `unignore` removes that exact line only from a project `.gitignore`
+  after the Human agrees; global and `.git/info/exclude` rules are reported, never edited.
+- The mode, creating a repository and untracking reported files are Human choices. Never run
+  `git init`, untrack, commit or change the index from these commands or a recording operation.
+
+## 3. Domain selection
 
 First exclude canonical Documents, live source and runtime storage. An explicit
 release bundle belongs in `release`; a version number alone does not make a release.
@@ -45,7 +65,7 @@ implies no approval, correctness, publication or Verification pass.
 | `release` | Versioned release packages, installers, checksums, signatures and retained distribution snapshots. |
 | `other` | A real deliverable outside the above domains; record its type and classification reason in the index. |
 
-## 3. Reorganization and checks
+## 4. Reorganization and checks
 
 - Inventory existing files and incoming links before moving them. Preserve provenance,
   bytes and archive member paths; verify every file's size and SHA-256 before removing

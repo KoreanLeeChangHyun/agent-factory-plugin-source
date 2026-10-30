@@ -13,6 +13,7 @@ from contextlib import redirect_stdout
 
 from native_fixtures import runtime
 from adapters import provider_for, claude
+from adapters.claude.events import ProviderFailure
 from execution import lessons as lesson_capture
 from execution.prompts import PromptParts
 from execution.usage import UsageAccumulator
@@ -175,13 +176,27 @@ class ClaudeAdapterTests(unittest.TestCase):
             command, _ = cli_command(session, state, PromptParts("fixed", "request"))
             self.assertEqual(command[command.index("--permission-mode") + 1], "dontAsk")
             allowed = command[command.index("--allowedTools") + 1].split(",")
-            self.assertEqual(len(allowed), 2)
+            self.assertEqual(len(allowed), 5)
             self.assertTrue(allowed[0].endswith("/scripts/exec.py status *)"))
             self.assertTrue(allowed[1].endswith("/scripts/exec.py list *)"))
+            # Team tools write only the run's outbox, so read-only runs keep them.
+            self.assertTrue(allowed[2].endswith("/scripts/messages.py *)"))
+            self.assertTrue(allowed[3].endswith("/scripts/memory.py *)"))
+            # The local tool server's native tools; the server checks each call against role and policy.
+            self.assertEqual(allowed[4], "mcp__agent-factory")
+            config = json.loads(command[command.index("--mcp-config") + 1])["mcpServers"]["agent-factory"]
+            self.assertEqual(config["args"][-2:], ["--host", "claude"])
             self.assertNotIn("Bash", allowed)
             self.assertNotIn("Edit", allowed)
             self.assertEqual(session["executionPolicy"], policy)
             self.assertEqual(len(inspection_arguments(Path(root))), 2)
+            # acceptEdits prompts for every shell command; only the team tools are pre-approved.
+            write = {"schemaVersion": 1, "sandboxPolicy": {"type": "workspace-write", "writable_roots": [root]},
+                     "approvalPolicy": "never"}
+            command, _ = cli_command({**session, "executionPolicy": write}, state, PromptParts("fixed", "request"))
+            self.assertEqual(command[command.index("--permission-mode") + 1], "acceptEdits")
+            allowed = command[command.index("--allowedTools") + 1].split(",")
+            self.assertEqual([tool.rsplit("/", 1)[-1] for tool in allowed], ["messages.py *)", "memory.py *)", "mcp__agent-factory"])
 
     def test_explore_and_scribe_launch_with_the_same_permissions_as_work(self):
         # Explorer and Scribe run with the run's authorized permissions (Human decision 2026-10-20, message 2159d770).
@@ -205,7 +220,7 @@ class ClaudeAdapterTests(unittest.TestCase):
         # Human decision 2026-10-03: launch configuration, not prompt wording, blocks every other sub-agent type.
         import shlex
         import subprocess
-        from hooks import subagent_guard
+        from hooks import subagent_guard, team_inbox
         with tempfile.TemporaryDirectory() as root:
             prepared = runtime.create_run(project_root=Path(root), agent_id="claude-work-subagents", actor="main", request=b"test",
                                           session={"role": "main", "maxAttempts": 1})
@@ -228,10 +243,11 @@ class ClaudeAdapterTests(unittest.TestCase):
                 for role, mode in (("main", "direct"), ("main", "orchestrate"), ("verification", "verification")):
                     other, _ = claude.cli_command(session, {**state, "role": role, "executionOptions": {"taskMode": mode}},
                                                   PromptParts("fixed", "request"))
-                    if mode == "orchestrate":
-                        self.assertIn("--settings", other)
-                    else:
-                        self.assertNotIn("--settings", other)
+                    settings = json.loads(other[other.index("--settings") + 1])["hooks"]
+                    # Every run receives queued team messages between tool calls; only orchestrate Main adds a guard.
+                    self.assertEqual(settings["PostToolUse"][0]["hooks"][0]["command"], team_inbox.HOOK_COMMAND)
+                    self.assertEqual("PreToolUse" in settings, mode == "orchestrate")
+                    self.assertEqual(other.count("--settings"), 1)
                     self.assertNotIn("--disallowedTools", other)
             self.assertEqual(set(modes), {"bypassPermissions", "acceptEdits", "dontAsk", "plan"})
 
@@ -353,6 +369,24 @@ class ClaudeAdapterTests(unittest.TestCase):
                         "session_id": session_id, "structured_output": {}, **changes})
         with self.assertRaises(ValueError):
             claude.Events(session_id).translate({"type": "system", "subtype": "init", "session_id": str(uuid.uuid4())})
+
+    def test_sign_in_and_session_limit_failures_keep_their_reason_and_provider_class(self):
+        # Incident: 32 runs stored "Claude execution failed: success" as result_invalid; the reason was assistant text.
+        session_id = str(uuid.uuid4())
+        cases = (("Failed to authenticate: OAuth session expired and could not be refreshed", "authentication_required"),
+                 ("You've hit your session limit · resets 1:20am (Asia/Seoul)", "native_backend_error"))
+        for text, code in cases:
+            with self.subTest(code=code):
+                events = claude.Events()
+                events.translate({"type": "system", "subtype": "init", "session_id": session_id})
+                events.translate({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+                with self.assertRaises(ProviderFailure) as raised:
+                    events.translate({"type": "result", "subtype": "success", "is_error": True, "result": "",
+                                      "session_id": session_id})
+                self.assertEqual(raised.exception.code, code)
+                self.assertIn(text, str(raised.exception))
+        from runs import attempt
+        self.assertRegex(str(raised.exception), attempt.QUOTA_MESSAGE)
 
     def test_structured_marker_becomes_interview_question(self):
         session_id = str(uuid.uuid4())
@@ -570,6 +604,28 @@ class ClaudeAdapterCompletenessTests(unittest.TestCase):
         self.assertEqual(done[0]["item"]["result"], "3 matches")
         self.assertEqual(done[1]["item"]["error"], "old_string not found")
         self.assertEqual(done[1]["item"]["status"], "failed")
+
+    def test_mcp_image_results_preserve_all_bytes_and_error_state(self):
+        payload = base64.b64encode(b"image" * 20000).decode()
+        for failed in (False, True):
+            events = self.events()
+            started = events.translate({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "img", "name": "mcp__agent-factory__imagegen", "input": {"prompt": "a tree"}}]}})
+            self.assertEqual((started[0]["item"]["server"], started[0]["item"]["tool"]), ("agent-factory", "imagegen"))
+            done = events.translate({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "img", "is_error": failed, "content": [
+                    {"type": "text", "text": "generated"},
+                    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": payload}},
+                    {"type": "image", "mimeType": "image/webp", "data": "second"},
+                    {"type": "image", "source": {"type": "url", "url": "https://example.com/image.png"}}]}]}})
+            item = done[0]["item"]
+            self.assertEqual(item["status"], "failed" if failed else "completed")
+            self.assertEqual(item["result"]["isError"], failed)
+            self.assertEqual(item["result"]["content"], [
+                {"type": "text", "text": "generated"},
+                {"type": "image", "mimeType": "image/png", "data": payload},
+                {"type": "image", "mimeType": "image/webp", "data": "second"},
+                {"type": "image", "mimeType": None, "data": None}])
 
     def test_tool_targets_web_tools_and_mcp_names_are_summarized(self):
         events = self.events()

@@ -24,6 +24,9 @@ def git(repository, *arguments):
     environment["GIT_LITERAL_PATHSPECS"] = "1"
     result = subprocess.run(["git", "-C", str(repository), *arguments], env=environment,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False)
+    if (arguments == ("rev-parse", "--verify", "--quiet", "HEAD")
+            and result.returncode == 1):
+        return b""
     if result.returncode:
         raise ContractError("commit_git_failed", result.stderr.decode("utf-8", "replace").strip())
     return result.stdout
@@ -179,7 +182,8 @@ def content_hash(repository, value):
 def check_changes(repository, proposal, *, staged=False):
     if git(repository, "symbolic-ref", "--short", "HEAD").decode().strip() != proposal["branch"]:
         fail("Branch changed")
-    if git(repository, "rev-parse", "HEAD").decode().strip() != proposal["head"]:
+    head = git(repository, "rev-parse", "--verify", "--quiet", "HEAD").decode().strip() or None
+    if head != proposal["head"]:
         fail("HEAD changed")
     # Any pending merge/rebase/cherry-pick is outside ordinary commit authority.
     for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
@@ -197,8 +201,8 @@ def check_changes(repository, proposal, *, staged=False):
             fail("Approved file content changed")
     # Untracked additions appear in `git diff HEAD` only after staging. Keep the approved
     # diff stable across that transition; every added file is already bound by contentHashes.
-    tracked = set(git(repository, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", *proposal["paths"])
-                  .decode().rstrip("\0").split("\0")) - {""}
+    tracked = (set(git(repository, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", *proposal["paths"])
+                   .decode().rstrip("\0").split("\0")) - {""}) if head else set()
     existing = [path for path in proposal["paths"] if path in tracked]
     diff = git(repository, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--", *existing) if existing else b""
     if hashlib.sha256(diff).hexdigest() != proposal["diffHash"]:
@@ -237,12 +241,24 @@ def execute(root, main_state, proposal, *, apply=False):
                 "commit": git(repository, "rev-parse", "HEAD").decode().strip(), "paths": proposal["paths"]}
 
 
-def bound_main(config):
-    path = config.get("captureStatePath")
-    if not path or has_symlink(path):
+def bound_main(config, main_state_path=None):
+    captured = config.get("captureStatePath")
+    if captured and main_state_path and captured != main_state_path:
+        fail("Explicit Main state cannot replace the captured run")
+    path = captured or main_state_path
+    if (not isinstance(path, str) or not path or not Path(path).is_absolute()
+            or has_symlink(path) or str(Path(path).resolve()) != path):
         fail("Use this tool from a bound Main run")
     state = safe_read_json(Path(path))
     if state.get("role") != "main" or state.get("statePath") != path:
         fail("Main run binding is invalid")
-    runtime_paths.bind(state["runtimeBinding"])
-    return Path(state["runtimeBinding"]["projectRoot"]), state
+    binding = runtime_paths.bind(state["runtimeBinding"])
+    if not captured:
+        # Direct runs intentionally do not arm the orchestrator's restrictive guard.
+        # Resolve their explicit state through the registry, never a fabricated binding.
+        expected = (Path(binding["agentsRoot"]) / state["agentId"] / "runs" / state["runId"] / "state.json")
+        if (Path(path) != expected or state.get("taskMode") != "direct"
+                or state.get("roleBoundaryPolicy") != 1 or state.get("status") != "running"
+                or state.get("cancelRequested")):
+            fail("Explicit state must be the canonical running direct Main run")
+    return Path(binding["projectRoot"]), state

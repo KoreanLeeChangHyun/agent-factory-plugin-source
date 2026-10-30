@@ -18,7 +18,7 @@ class Pools(QueueTest):
         super().setUp()
         self.policy = {**POLICY, 'employment': True, 'conductorSettings': {'model': 'stub', 'provider': 'codex'}}
         self.store.ensure_chat('pool', self.policy)
-        self.area_b = {'domainId': self.area['domainId'], 'subdomainId': domains.subdomain(self.db.parent, self.area['domainId'], 'Browser', 'human', 'fixture', write_scope=[])['subdomain']['id']}
+        self.area_b = {'domainId': domains.create(self.db.parent, 'Browser tests', 'human', 'fixture')['domainId']}
 
     def send(self, text='bounded work', area=None, **extra):
         self.seq += 1
@@ -61,7 +61,7 @@ class Pools(QueueTest):
         # The limit bounds conductor turns running at once: with one slot, a second request waits only while the
         # first instance is actually in a turn (not merely while it owns an open request).
         value = copy.deepcopy(DEFAULT)
-        value['conductor'].update(domainLimit=1, subdomainLimit=1)
+        value['conductor'].update(domainLimit=1)
         self.store.pool.configure(value, 'Human one-turn cap')
         self.send(area=self.area)
         first = self.one('SELECT * FROM requests')
@@ -93,7 +93,7 @@ class Pools(QueueTest):
         delegations = [dict(r) for r in self.store.connection().execute('SELECT * FROM delegations ORDER BY created_at')]
         one, two = delegations
         worker = self.store.attempt_context(one['attempt_id'])['worker']['id']
-        self.assertEqual(self.one('SELECT reason FROM attempt_waits')['reason'], 'employment-limit:subdomain')
+        self.assertEqual(self.one('SELECT reason FROM attempt_waits')['reason'], 'employment-limit:domain')
         restarted = self.open()
         self.assertEqual(restarted.connection().execute('SELECT COUNT(*) FROM attempt_workers').fetchone()[0], 1)
         self.finish(one, result={'ok': True})
@@ -128,7 +128,7 @@ class Pools(QueueTest):
         value['worker']['domainLimit'] = 1
         self.store.pool.configure(value, 'fixture domain cap')
         self.send(area=self.area)
-        self.send(area=self.area_b)
+        self.send('second bounded work', area=self.area)
         requests = [dict(r) for r in self.store.connection().execute('SELECT * FROM requests')]
         for req in requests:
             self.turn(req['conductor_id'], [{'type': 'delegate', 'requestId': req['id'], 'title': req['title'],
@@ -140,7 +140,7 @@ class Pools(QueueTest):
         self.assertEqual(self.store.schedule_waiting(), 1)  # Idle sessions do not consume concurrent execution slots.
         self.assertEqual(len(self.pump().started), 1)
 
-    def test_delegate_requires_paths_or_explicit_recorded_subdomain_scope(self):
+    def test_delegate_requires_write_paths(self):
         self.send(area=self.area)
         req = self.one('SELECT * FROM requests')
         context = self.store.begin_turn(req['conductor_id'])
@@ -148,12 +148,6 @@ class Pools(QueueTest):
         result = self.store.end_turn(token, [{'type': 'delegate', 'requestId': req['id'], 'title': 'missing', 'spec': {'goal': 'g'}}])
         self.assertEqual(result['applied'][0]['rejected'], 'scope_required')
         self.assertEqual(self.one('SELECT COUNT(*) n FROM delegations')['n'], 0)
-        # A recorded subdomain declaration resolves exactly its approved paths, never the whole tree.
-        self.store.enqueue(self.store.connection(), req['conductor_id'], req['id'], 'user-message', {'text': 'use area'}, 'fixture')
-        ctx = self.store.begin_turn(req['conductor_id'])
-        self.store.end_turn({k: ctx[k] for k in token}, [{'type': 'delegate', 'requestId': req['id'], 'title': 'declared',
-                                    'spec': {'scopeBySubdomain': self.area, 'workspace': {'mode': 'read-only'}}}])
-        self.assertEqual(json.loads(self.one('SELECT spec FROM delegations')['spec'])['writeScope'], [])
 
     def test_confirmed_decisions_and_unanswered_question_survive_slot_handoff(self):
         self.send(area=self.area)
@@ -181,14 +175,15 @@ class Pools(QueueTest):
             d = before[0]
             self.store.pool.decide(self.store.connection(), req['id'], d['kind'], {'changed': True}, 'different', 'human', 'area')
 
-    def test_subdomain_addition_preserves_protected_domain_names_and_assignments(self):
+    def test_queue_placement_keeps_protected_domain_names_and_human_assignments(self):
         legacy = domains.read(self.db.parent)
         domains.assign(self.db.parent, 'work-human', self.area['domainId'], 'human', 'fixture')
         old = domains.read(self.db.parent)
+        # A managed dispatch into the Human's own domain is a no-op, not a protection failure.
+        domains.assign(self.db.parent, 'work-human', self.area['domainId'], 'ai', 'queue')
         other = domains.create(self.db.parent, 'Other tests', 'human', 'fixture')['domainId']
-        child = domains.subdomain(self.db.parent, other, 'Child', 'human', 'fixture')['subdomain']['id']
         with self.assertRaisesRegex(ContractError, 'Human placed'):
-            domains.assign_subdomain(self.db.parent, 'work-human', other, child, 'ai', 'queue')
+            domains.assign(self.db.parent, 'work-human', other, 'ai', 'queue')
         current = domains.read(self.db.parent)
         self.assertEqual(current['assignments']['work-human'], old['assignments']['work-human'])
         self.assertEqual(current['domains'][:len(legacy['domains'])], legacy['domains'])
@@ -220,10 +215,10 @@ class Pools(QueueTest):
         self.assertEqual(called.call_args.args[0][0], 'send')
         self.assertEqual(json.loads(session.read_text())['model'], 'stub')
         placement = domains.read(self.db.parent)
-        self.assertEqual(placement['subdomainAssignments'][agent]['subdomainId'], self.area['subdomainId'])
+        self.assertEqual(placement['assignments'][agent]['domainId'], self.area['domainId'])
 
     def test_three_independent_areas_make_progress_under_two_instance_slots(self):
-        third = {'domainId': self.area['domainId'], 'subdomainId': domains.subdomain(self.db.parent, self.area['domainId'], 'Storage', 'human', 'fixture', write_scope=[])['subdomain']['id']}
+        third = {'domainId': domains.create(self.db.parent, 'Storage tests', 'human', 'fixture')['domainId']}
         self.send('three goals', self.area)
         root = self.one('SELECT * FROM requests')
         items = [{'key': str(n), 'title': str(n), 'reason': 'independent bounded goal', 'spec': {
@@ -299,19 +294,19 @@ class Pools(QueueTest):
         self.assertEqual(signature(self.policy, 'worker', scope), signature(changed, 'worker', scope))
         writable = {**self.policy, 'sandbox': 'workspace-write'}
         self.assertNotEqual(signature(writable, 'worker', scope), signature(writable, 'worker', {'workspace': {'mode': 'shared'}}))
-        self.config(domainLimit=2, subdomainLimit=2, reuse='newest-idle')
+        self.config(domainLimit=2, reuse='newest-idle')
         with self.store.tx() as c:
             for ident, timestamp in [('work-old', 1), ('work-new', 2)]:
                 self.store.pool.member(c, ident, 'worker', self.store.pool.area(self.area), 'sig', 'idle')
                 c.execute('UPDATE pool_members SET last_used=? WHERE id=?', (timestamp, ident))
             self.assertEqual(self.store.pool.idle(c, 'worker', self.store.pool.area(self.area), 'sig')['id'], 'work-new')
-        self.config(domainLimit=2, subdomainLimit=2, reuse='oldest-idle')
+        self.config(domainLimit=2, reuse='oldest-idle')
         self.assertEqual(self.store.pool.idle(self.store.connection(), 'worker', self.store.pool.area(self.area), 'sig')['id'], 'work-old')
 
     def test_external_owner_blocks_idle_reuse_and_retirement_without_stopping_it(self):
         from conductor.pool import signature
         worker = 'work-external'
-        self.config(domainLimit=1, subdomainLimit=1, idleRetentionSeconds=0)
+        self.config(domainLimit=1, idleRetentionSeconds=0)
         with self.store.tx() as c:
             self.store.pool.member(c, worker, 'worker', self.store.pool.area(self.area), signature(self.policy, 'worker'), 'idle')
         run = self.db.parent / 'agents' / worker / 'runs' / 'run-external' / 'state.json'
@@ -325,13 +320,16 @@ class Pools(QueueTest):
         self.assertEqual(self.one('SELECT state FROM pool_members WHERE id=?', worker)['state'], 'idle')
         self.assertEqual(run.read_bytes(), before)
 
-    def test_area_override_hierarchy_preserves_parent_limits_and_unrelated_settings(self):
-        self.store.pool.configure({'domains': {self.area['domainId']: {'worker': {'domainLimit': 1, 'reuse': 'newest-idle'}}}}, 'Human domain setting')
-        self.store.pool.configure({'subdomains': {self.area_b['subdomainId']: {'worker': {'subdomainLimit': 2}}}}, 'Human child setting')
-        rule = self.store.pool.rule(self.store.connection(), 'worker', self.store.pool.area(self.area_b))
-        self.assertEqual((rule['domainLimit'], rule['subdomainLimit'], rule['reuse']), (1, 2, 'newest-idle'))
+    def test_domain_override_applies_only_to_its_domain_and_rejects_child_areas(self):
+        self.store.pool.configure({'domains': {self.area['domainId']: {'worker': {'domainLimit': 3, 'reuse': 'newest-idle'}}}}, 'Human domain setting')
+        rule = self.store.pool.rule(self.store.connection(), 'worker', self.store.pool.area(self.area))
+        self.assertEqual((rule['domainLimit'], rule['reuse']), (3, 'newest-idle'))
+        other = self.store.pool.rule(self.store.connection(), 'worker', self.store.pool.area(self.area_b))
+        self.assertEqual((other['domainLimit'], other['reuse']), (DEFAULT['worker']['domainLimit'], 'oldest-idle'))
         with self.assertRaises(ContractError):
-            self.store.pool.configure({'subdomains': {self.area_b['subdomainId']: {'worker': {'domainLimit': 10}}}}, 'invalid parent bypass')
+            self.store.pool.configure({'subdomains': {}}, 'removed child areas')
+        with self.assertRaises(ContractError):
+            self.store.pool.configure({'worker': {'subdomainLimit': 2}}, 'removed child limit')
         with self.assertRaises(ContractError):
             self.store.pool.configure({'domains': {'unknown': {'worker': {'domainLimit': 1}}}}, 'unknown domain')
 
@@ -350,11 +348,14 @@ class Pools(QueueTest):
             c.execute("UPDATE pool_members SET state='idle' WHERE id=?", (root['conductor_id'],))
             self.assertIsNone(self.store.pool.idle(c, 'conductor', area, signature(self.policy, 'conductor'), chat_id='other-chat'))
         # The resumed parent's turn cannot bypass another session's running turn under a one-turn domain cap.
+        self.store.ingest('other-chat', 'conversation', {'clientMessageId': 'other', 'text': 'other work', 'relation': 'new', 'area': self.area})
+        self.pump()
+        other = self.one("SELECT * FROM requests WHERE chat_id='other-chat'")
+        self.assertNotEqual(other['conductor_id'], root['conductor_id'])
+        self.assertIsNotNone(self.store.begin_turn(other['conductor_id']))
         value = copy.deepcopy(DEFAULT)
         value['conductor']['domainLimit'] = 1
         self.store.pool.configure(value, 'Human reduced cap')
-        other = next(dict(r) for r in self.store.connection().execute('SELECT * FROM requests WHERE parent_id=? AND conductor_id!=?', (root['id'], root['conductor_id'])))
-        self.assertIsNotNone(self.store.begin_turn(other['conductor_id']))
         with self.store.tx() as c:
             self.store.enqueue(c, root['conductor_id'], root['id'], 'user-message', {'text': 'resume'}, 'test:resume')
         ctx = self.store.begin_turn(root['conductor_id'])

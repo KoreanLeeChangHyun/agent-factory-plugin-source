@@ -214,7 +214,7 @@ class AntigravityProviderTests(unittest.TestCase):
         self.assertIn(f"name: {command.AGENT_NAME}\n", header)
         self.assertIn("mainAgent: true\n", header)
         self.assertIn("inheritCustomizations: true\n", header)  # Project rules still apply, as for Codex and Claude.
-        self.assertIn("inheritMcp: false\n", header)
+        self.assertIn("inheritMcp: true\n", header)
         # agy carries --json-schema results through `finish`; a custom agent must list it.
         self.assertIn("finish", command.AGENT_TOOLS)
         self.assertIn("generate_image", command.AGENT_TOOLS)

@@ -7,7 +7,7 @@
 - Store every diagram or structured system architecture, database/ERD or API design model
   once in `docs/artifact/diagram/`; JSON models use a separate JSON file under that directory.
   Refined and Specification (Skill document) packages reference the original instead of copying it
-  into `assets/`. At the relevant location, `SKILL.md` uses a descriptive relative Markdown
+  into the package. At the relevant location, `SKILL.md` uses a descriptive relative Markdown
   link to that file; it does not embed the JSON object or a fenced JSON copy. Follow
   [Documents](../../document/references/format.md#document-package) for document references and
   [Artifacts](artifacts.md) for the flat source directory.

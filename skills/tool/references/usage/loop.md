@@ -50,6 +50,14 @@ Required: `--request-file REQUEST_FILE`, `--work-agent WORK_AGENT`
 ## `status`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
 
+## `heal`
+Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
+- `--sandbox {read-only,workspace-write,danger-full-access}`
+- `--execution-policy-file EXECUTION_POLICY_FILE`
+- `--approval-policy {never,on-request,untrusted,on-failure}`
+- `--network-access | --no-network-access`
+- `--writable-root WRITABLE_ROOT`
+
 ## `reconcile`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
 - `--sandbox {read-only,workspace-write,danger-full-access}`

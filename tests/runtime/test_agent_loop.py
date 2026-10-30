@@ -302,6 +302,9 @@ class AgentLoopContractTests(unittest.TestCase):
         state = self.agent_exec.safe_read_json(Path(protected["statePath"]))
         # The accepted allocation keeps Main's recorded name; only the editable membership is protected.
         self.assertEqual(state["execution"]["taskBinding"]["allocation"]["domain"], "plugin runtime")
+        # The loop keeps the domain ID the worker actually belongs to, so views follow the ID rather than the name.
+        self.assertEqual(state["domainLinks"], {"work": {"domainId": human, "allocationDomain": "plugin runtime"}})
+        self.assertEqual(self.agent_exec.safe_read_json(Path(reused["statePath"]))["domainLinks"]["work"]["domainId"], human)
         stored = domains.read(runtime_root)
         self.assertEqual(stored["assignments"]["work-runtime"]["setBy"]["actor"], "human")
         self.assertEqual(stored["assignments"]["work-ui"]["setBy"]["source"], "loop " + reused["loopId"])
@@ -646,17 +649,21 @@ class AgentLoopContractTests(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(environment.stat().st_mode & 0o777, 0o600)
 
-    def test_linux_driver_fails_closed_without_user_service(self):
+    def test_linux_driver_falls_back_to_a_detached_session_without_user_service(self):
+        # Observed 2026-10-28: failing closed left every loop started from a stripped environment driverless.
         args = self.agent_loop.build_parser().parse_args([
             "drive", "--project-root", str(self.root), "--work-agent", "work-agent",
             "--loop-id", "loop-test",
         ])
         with mock.patch.object(self.agent_loop.sys, "platform", "linux"), \
              mock.patch.object(self.agent_exec, "systemd_manager_usable", return_value=False), \
+             mock.patch.object(self.agent_exec, "_systemd_command") as command, \
              mock.patch.object(self.agent_loop.subprocess, "Popen") as popen:
-            with self.assertRaises(OSError):
-                self.agent_loop.launch_driver(args, {"loopId": "loop-test", "statePath": str(self.root / "state.json")})
-        popen.assert_not_called()
+            mode = self.agent_loop.launch_driver(args, {"loopId": "loop-test", "statePath": str(self.root / "state.json")})
+        self.assertEqual(mode, "detached")
+        command.assert_not_called()
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+        self.assertEqual(popen.call_args.args[0][2:3], ["drive"])
 
     def test_driver_child_uses_announcing_main_run(self):
         original = str(self.root / "original-main-state.json")
@@ -1795,6 +1802,91 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual(skipped["status"], "active")
         self.assertEqual(self.agent_exec.safe_read_json(path)["status"], "active")
 
+    def lose_driver(self, started, code="driver_launch_failed"):
+        """The loop as `start` leaves it when no driver could be launched."""
+        path = Path(started["statePath"])
+        state = self.agent_exec.safe_read_json(path)
+        state.update(status="runtime-error", controlPlaneError={"code": code, "message": "fixture"})
+        self.agent_exec.atomic_write_json(path, state)
+        return path
+
+    def test_heal_completes_the_step_a_driverless_loop_missed(self) -> None:
+        started = self.start()
+        path = self.lose_driver(started)
+        self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+            healed = self.loop_main("heal", started["loopId"])
+        # The completed Work is observed and the graph moves on to Verification, as a driver would have.
+        self.assertEqual(healed["status"], "active")
+        self.assertIsNotNone(healed["latestVerificationRunId"])
+        self.assertEqual([item["role"] for item in self.runtime.dispatches], ["work", "verification"])
+        stored = self.agent_exec.safe_read_json(path)
+        self.assertIsNone(stored["controlPlaneError"])
+        self.assertEqual((stored["recovery"]["code"], stored["recovery"]["attempts"]), ("driver_launch_failed", 1))
+        launch.assert_called_once()
+
+    def test_heal_resumes_a_running_child_without_redispatch(self) -> None:
+        started = self.start()
+        path = self.lose_driver(started)
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+            healed = self.loop_main("heal", started["loopId"])
+        self.assertEqual(healed["status"], "active")
+        self.assertEqual(len(self.runtime.dispatches), 1)
+        self.assertEqual(self.runtime.stale_checks, ["work-agent"])
+        launch.assert_called_once()
+        # Repeating it is harmless: the loop stays on the same accepted run.
+        with mock.patch.object(self.agent_loop, "launch_driver"):
+            self.assertEqual(self.loop_main("heal", started["loopId"])["latestWorkRunId"], started["latestWorkRunId"])
+        self.assertEqual(len(self.runtime.dispatches), 1)
+        self.assertEqual(self.agent_exec.safe_read_json(path)["recovery"]["attempts"], 1)
+
+    def test_heal_completes_a_work_only_loop(self) -> None:
+        started = self.start(["--task-mode", "work"])
+        self.lose_driver(started)
+        self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+            healed = self.loop_main("heal", started["loopId"])
+        self.assertEqual(healed["status"], "completed")
+        self.assertEqual(healed["workflow"]["tasks"][0]["workStatus"], "completed")
+        launch.assert_not_called()
+
+    def test_heal_leaves_a_loop_with_a_live_driver_alone(self) -> None:
+        started = self.start()
+        path = self.lose_driver(started)
+        self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch, \
+             self.agent_exec.file_lock(path.parent / ".driver.lock"):
+            healed = self.loop_main("heal", started["loopId"])
+        self.assertEqual(healed["status"], "runtime-error")
+        self.assertEqual(len(self.runtime.dispatches), 1)
+        launch.assert_not_called()
+
+    def test_heal_never_retries_a_real_stop(self) -> None:
+        for code in ("child_runtime_failure", "agent_reported_failure", "revision_limit_reached"):
+            with self.subTest(code=code):
+                started = self.start()
+                path = self.lose_driver(started, code)
+                self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+                before = len(self.runtime.dispatches)
+                with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+                    healed = self.loop_main("heal", started["loopId"])
+                self.assertEqual((healed["status"], healed["controlPlaneError"]["code"]), ("runtime-error", code))
+                self.assertEqual(len(self.runtime.dispatches), before)
+                self.assertNotIn("recovery", self.agent_exec.safe_read_json(path) or {})
+                launch.assert_not_called()
+
+    def test_heal_stops_on_an_error_no_retry_settles(self) -> None:
+        started = self.start()
+        path = self.lose_driver(started)
+        self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+        error = self.agent_exec.ContractError("receipt_invalid", "fixture")
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch, \
+             mock.patch.object(self.agent_loop, "reconcile_loop", side_effect=error):
+            healed = self.loop_main("heal", started["loopId"])
+        self.assertEqual((healed["status"], healed["controlPlaneError"]["code"]), ("runtime-error", "receipt_invalid"))
+        self.assertEqual(self.agent_exec.safe_read_json(path)["workflow"]["tasks"][0]["workStatus"], "blocked")
+        launch.assert_not_called()
+
     def test_driver_removes_its_environment_file_when_the_loop_stops(self) -> None:
         started = self.start()
         path = Path(started["statePath"])
@@ -2758,25 +2850,25 @@ class AgentLoopContractTests(unittest.TestCase):
         with mock.patch.object(self.agent_exec, "load_session", return_value={}), \
                 mock.patch.object(self.agent_exec, "heartbeat_stale", return_value=True), \
                 mock.patch.object(self.agent_exec, "process_identity_status", return_value="dead") as identity:
-            self.assertFalse(workspaces.run_owns_checkout(self.agent_exec, owner, self.root))
+            self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, owner, self.root), "inactive")
             for status in ("match", "mismatch", "unknown"):
                 identity.return_value = status
-                self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, owner, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, owner, self.root), "live" if status == "match" else "uncertain")
             identity.return_value = "dead"
             for status in ("accepted", "queued"):
-                self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, {**owner, "status": status}, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, {**owner, "status": status}, self.root), "uncertain")
             with mock.patch.object(self.agent_exec, "heartbeat_stale", return_value=False):
-                self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, owner, self.root))
-            self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, {"agentId": "old-worker", "status": "running"}, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, owner, self.root), "uncertain")
+            self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, {"agentId": "old-worker", "status": "running"}, self.root), "uncertain")
             contained = {**owner, "containment": {"kind": "test"}}
             with mock.patch.object(self.agent_exec, "validate_state_containment_fields"), \
                     mock.patch.object(self.agent_exec, "_validate_state_containment", return_value={}), \
                     mock.patch.object(self.agent_exec, "containment_is_empty", return_value=True) as empty:
-                self.assertFalse(workspaces.run_owns_checkout(self.agent_exec, contained, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, contained, self.root), "inactive")
                 empty.return_value = False
-                self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, contained, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, contained, self.root), "live")
                 empty.side_effect = self.agent_exec.ContractError("containment_identity_mismatch", "unknown")
-                self.assertTrue(workspaces.run_owns_checkout(self.agent_exec, contained, self.root))
+                self.assertEqual(workspaces.run_owner_evidence(self.agent_exec, contained, self.root), "uncertain")
 
     def test_busy_wait_limit_preserves_isolated_result_and_receipt(self):
         started = self.isolated_brief_start(self.isolated_repository())

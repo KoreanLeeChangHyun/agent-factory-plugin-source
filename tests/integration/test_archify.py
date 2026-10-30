@@ -108,6 +108,23 @@ def test_official_schema_failures_preserve_input(package, tool, change):
     assert source.read_bytes() == before and list(folder.iterdir()) == []
 
 
+@pytest.mark.parametrize("locale", [None, "ko"])
+def test_layout_failures_keep_official_diagnostics_for_any_locale(package, tool, locale):
+    # A locale without a built-in catalog makes the pinned CLI lose the layout reason; it is recovered.
+    root, assets, folder = package
+    data = model()
+    if locale:
+        data["meta"]["locale"] = locale
+    data["components"].append({"id": "b", "type": "backend", "label": "다른 구성", "pos": [80, 80]})
+    data["connections"] = [{"id": "c", "from": "a", "to": "missing"}]
+    source = input_file(assets, data)
+    status, report = cli(root, tool, source)
+    assert status == 1 and "Official Archify failed" in report["error"]
+    assert "internal/unclassified" not in {item["code"] for item in report["diagnostics"]}
+    assert any('"missing"' in item["message"] for item in report["diagnostics"])
+    assert sorted(path.name for path in assets.iterdir()) == ["input.json"]
+
+
 @pytest.mark.parametrize("data,expected", [
     ("{", "Invalid JSON"), (json.dumps({"diagram_type": "erd"}), "missing"),
     (json.dumps({"diagram_type": "workflow"}), "Unsupported diagram_type"),

@@ -103,6 +103,8 @@ def render() -> dict[str, str]:
             summary = " ".join((command["help"] or "").split())
             heading = f"## `{command['name']}`" + (f": {summary}" if summary else "")
             section = [heading, *(render_options(command, common) or (["No options."] if not command["options"] else []))]
+            for child in command["commands"]:
+                section += ["", f"### `{command['name']} {child['name']}`", *render_options(child, set())]
             if split_commands:
                 name = f"{script.stem}-{command['name']}.md"
                 # Each leaf retains global/shared options as well as the full command.
@@ -116,11 +118,17 @@ def render() -> dict[str, str]:
 
 
 def main() -> int:
+    sys.path.insert(0, str(ROOT / "runtime"))
+    from execution import tool_catalog
+    catalog = tool_catalog.render(ENVIRONMENT)
     files = render()
     existing = {path.name: path.read_text(encoding="utf-8") for path in OUTPUT.glob("*.md")} if OUTPUT.is_dir() else {}
     if "--check" in sys.argv[1:]:
         if existing != files:
             print(f"{OUTPUT.relative_to(ROOT)} is out of date; run python3 distribution/tool_usage.py", file=sys.stderr)
+            return 1
+        if not tool_catalog.CATALOG.exists() or tool_catalog.CATALOG.read_text(encoding="utf-8") != catalog:
+            print(f"{tool_catalog.CATALOG.relative_to(ROOT)} is out of date; run python3 distribution/tool_usage.py", file=sys.stderr)
             return 1
         return 0
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -128,6 +136,7 @@ def main() -> int:
         (OUTPUT / name).unlink()
     for name, content in files.items():
         (OUTPUT / name).write_text(content, encoding="utf-8")
+    tool_catalog.CATALOG.write_text(catalog, encoding="utf-8")
     print(f"wrote {len(files)} files to {OUTPUT.relative_to(ROOT)}")
     return 0
 

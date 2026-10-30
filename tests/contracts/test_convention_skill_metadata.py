@@ -278,8 +278,8 @@ class ConventionSkillMetadataTests(unittest.TestCase):
                 self.assertEqual(list((SKILLS / name).rglob("*.py")), [])
         self.assertEqual(
             {path.name for path in (ROOT / "scripts").glob("*.py")},
-            {"archify.py", "exec.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "domains.py", "catalog_documents.py", "export_documents.py", "evidence.py",
-             "migrate_document_paths.py", "migrate_runtime_lessons.py", "search_documents.py", "sync_documents.py"},
+            {"archify.py", "exec.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "domains.py", "messages.py", "memory.py", "tool_server.py", "imagegen.py", "catalog_documents.py", "export_documents.py", "evidence.py",
+             "migrate_document_paths.py", "migrate_runtime_lessons.py", "search_documents.py", "sync_documents.py", "testing.py"},
         )
 
     def test_legacy_artifacts_are_excluded_and_runtime_state_is_ignored(self):

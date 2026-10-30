@@ -2,14 +2,17 @@
 import runtime_test_home  # noqa: F401
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
 from storage.errors import ContractError
 from storage.files import file_lock
+from storage import paths as runtime_paths
 from tasks import commits
 from hooks import orchestrator_guard as guard
 import coordination
@@ -49,7 +52,7 @@ class MainCommitTests(unittest.TestCase):
             return b".git"
         if arguments == ("symbolic-ref", "--short", "HEAD"):
             return b"feature"
-        if arguments == ("rev-parse", "HEAD"):
+        if arguments in (("rev-parse", "HEAD"), ("rev-parse", "--verify", "--quiet", "HEAD")):
             return b"abc"
         if arguments[:2] == ("rev-parse", "--git-path"):
             return (".git/" + arguments[2]).encode()
@@ -228,11 +231,15 @@ class DirectCommitIntegrationTests(unittest.TestCase):
         self.git(repository, "config", "user.email", "commit-test@example.invalid")
 
     def proposal(self, paths):
-        own = {"mainStatePath": str(self.state_path), "agentId": "main", "runId": "direct-run",
+        own = {"mainStatePath": str(self.state_path), "agentId": "main", "runId": self.main["runId"],
                "changedPaths": ["repo/" + path for path in paths],
                "checks": [{"command": "git diff --check", "outcome": "passed"}]}
         self.evidence_path.write_text(json.dumps(own))
-        tracked = set(self.git(self.repository, "ls-tree", "-r", "--name-only", "-z", "HEAD").decode().split("\0"))
+        head = subprocess.run(["git", "-C", str(self.repository), "rev-parse", "--verify", "--quiet", "HEAD"],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertIn(head.returncode, (0, 1))
+        tracked = (set(self.git(self.repository, "ls-tree", "-r", "--name-only", "-z", "HEAD").decode().split("\0"))
+                   if head.returncode == 0 else set())
         existing = [path for path in paths if path in tracked]
         diff = self.git(self.repository, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD", "--", *existing) if existing else b""
         hashes = {}
@@ -241,11 +248,70 @@ class DirectCommitIntegrationTests(unittest.TestCase):
             data = self.git(path, "rev-parse", "HEAD").strip() if path.is_dir() else path.read_bytes() if path.exists() else None
             hashes[value] = hashlib.sha256(data).hexdigest() if data is not None else None
         return {"repository": str(self.repository), "branch": "main",
-                "head": self.git(self.repository, "rev-parse", "HEAD").decode().strip(),
+                "head": head.stdout.decode().strip() or None,
                 "paths": paths, "contentHashes": hashes, "diffHash": hashlib.sha256(diff).hexdigest(),
                 "message": "Commit direct changes", "directEvidencePath": str(self.evidence_path),
                 "authority": {"decision": "approved", "source": "Human commit request",
                               "time": "2026-10-21", "scope": "all selected changes"}}
+
+    def test_cli_initial_commit_preserves_binding_checks_hooks_and_exact_files(self):
+        self.repository = self.root / "initial"
+        self.repository.mkdir()
+        self.init_repository(self.repository)
+        (self.repository / "selected.txt").write_text("approved\n")
+        (self.repository / "unselected.txt").write_text("local only\n")
+        binding = runtime_paths.resolve(self.root, create=True)
+        self.state_path = Path(binding["agentsRoot"]) / "main" / "runs" / "initial-run" / "state.json"
+        self.state_path.parent.mkdir(parents=True)
+        self.main.update({"statePath": str(self.state_path), "runId": "initial-run",
+                          "status": "running", "runtimeBinding": binding})
+        self.state_path.write_text(json.dumps(self.main))
+        self.evidence_path = self.state_path.parent / "checks.json"
+        proposal = self.proposal(["selected.txt"])
+        own = json.loads(self.evidence_path.read_text())
+        own["changedPaths"] = ["initial/selected.txt"]
+        self.evidence_path.write_text(json.dumps(own))
+        manifest = self.state_path.parent / "commit.json"
+        manifest.write_text(json.dumps(proposal))
+        script = Path(__file__).resolve().parents[2] / "scripts" / "commit.py"
+        environment = {key: value for key, value in os.environ.items()
+                       if key != guard.ENV and not key.startswith("GIT_")}
+
+        def cli(*extra, env=None):
+            result = subprocess.run([sys.executable, str(script), "--input", str(manifest), *extra],
+                                    env=env or environment, capture_output=True, text=True)
+            return result.returncode, json.loads(result.stdout)
+
+        self.assertEqual(cli()[0], 2)  # No inferred or fabricated Main binding.
+        arguments = ("--main-state", str(self.state_path))
+        for change in ({"role": "work"}, {"taskMode": "orchestrate"}, {"status": "completed"},
+                       {"cancelRequested": True}, {"runId": "other"}, {"roleBoundaryPolicy": 0}):
+            self.state_path.write_text(json.dumps({**self.main, **change}))
+            with self.subTest(change=change):
+                self.assertEqual(cli(*arguments, "--apply")[0], 2)
+        self.state_path.write_text(json.dumps(self.main))
+        mismatch = {**environment, guard.ENV: json.dumps({"captureStatePath": str(self.root / "other.json")})}
+        self.assertEqual(cli(*arguments, env=mismatch)[0], 2)
+        forged = self.root / "forged-state.json"
+        forged.write_text(json.dumps({**self.main, "statePath": str(forged)}))
+        self.assertEqual(cli("--main-state", str(forged))[0], 2)
+        linked = self.state_path.parent / "linked.json"
+        linked.symlink_to(self.state_path)
+        self.assertEqual(cli("--main-state", str(linked))[0], 2)
+        preflight = cli(*arguments)
+        self.assertEqual(preflight[1]["status"], "ready", preflight)
+        self.assertEqual(self.git(self.repository, "diff", "--cached", "--name-only"), b"")
+        hook = self.repository / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o700)
+        self.assertEqual(cli(*arguments, "--apply")[0], 2)
+        self.assertEqual(self.git(self.repository, "diff", "--cached", "--name-only"), b"selected.txt\n")
+        hook.write_text("#!/bin/sh\nexit 0\n")
+        self.assertEqual(cli(*arguments, "--apply")[1]["status"], "committed")
+        self.assertEqual(self.git(self.repository, "ls-tree", "--name-only", "HEAD"), b"selected.txt\n")
+        self.assertEqual(self.git(self.repository, "show", "HEAD:selected.txt"), b"approved\n")
+        self.assertEqual(self.git(self.repository, "status", "--porcelain"), b"?? unselected.txt\n")
+        self.assertEqual(cli(*arguments, "--apply")[0], 2)  # HEAD is no longer unborn.
 
     def test_direct_commit_preserves_unselected_files_and_binds_own_checks(self):
         (self.repository / "a.txt").write_text("after\n")

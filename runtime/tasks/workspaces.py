@@ -363,10 +363,6 @@ def run_owner_evidence(runtime, run, root):
         return "uncertain"
 
 
-def run_owns_checkout(runtime, run, root):
-    return run_owner_evidence(runtime, run, root) != "inactive"
-
-
 def checkout_owners(runtime, state, checkout, *, target=False):
     root = Path(state["projectRoot"])
     parent = state.get("parentStatePath")

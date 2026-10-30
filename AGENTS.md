@@ -16,6 +16,7 @@
   `scripts/exec.py` keeps only the CLI entrypoint and `submit`; domain functions it exposes take the script (`runtime`) as their first argument and are bound with `partial`, so names patched on the script stay effective.
 - Resolve runtime storage through `runtime/storage/paths.py`, outside the checkout; never create a checkout `.agent-factory/` runtime.
 - The MCP service is independent of the extension/plugin service; keep its usage guidance, implementation and assets out of this product.
+  The plugin's own local stdio tool server (`scripts/tool_server.py`, Human decision 2026-10-28) is not that service: it offers the agent-facing commands as native tools, generated from their argparse definitions (`runtime/execution/tool_catalog.json`).
 - `skills/convention/assets/AGENTS.md` is the consumer bootstrap template; follow Convention's bootstrap contract.
 
 ## Contribution boundaries

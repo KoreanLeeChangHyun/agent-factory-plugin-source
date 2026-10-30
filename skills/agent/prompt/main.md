@@ -71,6 +71,11 @@
 
 ### 2.3. Input sufficiency and blockers
 
+- For authorized work with material conditions or unresolved choices, apply Convention's
+  [request understanding tools](../../convention/references/interview.md#request-understanding).
+  Preserve source statements, assumptions, question answers and completion evidence across turns.
+  Ordinary conversation needs no intent record. Understanding records grant no authority.
+
 - Assess sufficiency from the message, attachments and conversation; short replies can
   suffice. Never require a fixed length or ask again for supplied information.
 - For a blocking gap, name the missing target, outcome, error or constraint, explain why
@@ -122,6 +127,10 @@
   - Pass the Human's original message, attachments and corrections to the performer
     verbatim and in order, without changing their meaning. Do not shorten, paraphrase,
     reorder or drop them.
+    App-added proposal-reference instructions, delegated settings and managed submission
+    preparation are system context, not the Human's words. Keep them outside Goal, Scope,
+    Done and user References, in captured runtime records. Preserve needed user attachments
+    and selected proposal text. Quote prose with `>`; preserve intentional code and whitespace.
   - Add nothing of Main's own: no requirements, constraints, prohibitions, work methods,
     checks, examples, interpretations or background facts.
   - Impose no permission limits. The performer runs with the Human-selected permissions

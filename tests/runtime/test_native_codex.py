@@ -112,10 +112,19 @@ class NativeCodexTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
             bridge, rpc, state = native_fixture(Path(directory), goal=False)
             answer = json.dumps({"status": "completed", "resultPath": state["resultPath"], "resultText": "Bound answer"})
-            wrong_path = json.dumps({"status": "completed", "resultPath": "/tmp/elsewhere.md", "resultText": "x"})
-            starts = self.invalid_final_then_repair(rpc, state, answer, first_text=wrong_path)
+            wrong_status = json.dumps({"status": "done", "resultPath": state["resultPath"], "resultText": "x"})
+            starts = self.invalid_final_then_repair(rpc, state, answer, first_text=wrong_status)
             bridge.run("Main role")
             self.assertIn("invalid terminal result", starts[1]["input"][0]["text"])
+            self.assertIn("Bound answer", output.getvalue())
+
+    def test_missing_final_message_gets_the_same_repair_turn(self):
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:
+            bridge, rpc, state = native_fixture(Path(directory), goal=False)
+            answer = json.dumps({"status": "completed", "resultPath": state["resultPath"], "resultText": "Bound answer"})
+            starts = self.invalid_final_then_repair(rpc, state, answer, first_text="")
+            bridge.run("Main role")
+            self.assertIn("no final result", starts[1]["input"][0]["text"])
             self.assertIn("Bound answer", output.getvalue())
 
     RECEIPT_FIELDS = {"outcome": "completed", "changedPaths": ["src/a.py"],

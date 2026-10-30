@@ -34,7 +34,7 @@ class ResponsibilityAndRoles(QueueTest):
         super().setUp()
         self.policy = {**POLICY, 'employment': True, 'conductorSettings': {'model': 'stub', 'provider': 'codex'}}
         self.store.ensure_chat('pool', self.policy)
-        self.area_b = {'domainId': self.area['domainId'], 'subdomainId': domains.subdomain(self.db.parent, self.area['domainId'], 'Browser', 'human', 'fixture', write_scope=[])['subdomain']['id']}
+        self.area_b = {'domainId': domains.create(self.db.parent, 'Browser tests', 'human', 'fixture')['domainId']}
         self.settings = {'model': 'stub', 'provider': 'codex', 'reasoningEffort': 'medium', 'fast': False,
                          'sandbox': 'workspace-write', 'approvalPolicy': 'bypass'}
         self.verified = {**self.settings, 'sandbox': 'read-only'}
@@ -115,11 +115,11 @@ class ResponsibilityAndRoles(QueueTest):
         self.assertEqual(a['route'], 'work')
         self.assertEqual((b['route'], b['inheritedFrom']), ('work-verification', self.area['domainId']))
         with self.store.tx() as c:
-            self.store.roles.configure(c, self.area['subdomainId'], 'Human child choice', route='work')
+            self.store.roles.configure(c, self.area['domainId'], 'Human later choice', route='work')
         self.assertEqual(self.store.roles.processing(self.store.connection(), self.area)['route'], 'work')
         self.assertEqual(self.one('SELECT route FROM request_processing WHERE request_id=?', new['id'])['route'], 'work-verification')
         with self.store.tx() as c:
-            self.store.roles.configure(c, self.area['subdomainId'], 'Human new model', profile='work', settings={**self.settings,'model':'new-selected-model'})
+            self.store.roles.configure(c, self.area['domainId'], 'Human new model', profile='work', settings={**self.settings,'model':'new-selected-model'})
         frozen = self.store.roles.freeze(self.store.connection(),old,{'writeScope':[]},self.area,self.native_policy)
         self.assertEqual(frozen['executionSettings']['model'],'stub')
 
@@ -131,7 +131,7 @@ class ResponsibilityAndRoles(QueueTest):
             repeated = self.store.roles.hire(c, self.area, 'verification', self.verified, 'Human repeat')
         self.assertEqual(verifier['agentId'], repeated['agentId'])
         self.assertEqual(len({worker['agentId'],expert['agentId'],verifier['agentId']}), 3)
-        area = next(a for a in self.store.roles.projection(self.store.connection())['areas'] if a['id']==self.area['subdomainId'])
+        area = next(a for a in self.store.roles.projection(self.store.connection())['areas'] if a['id']==self.area['domainId'])
         self.assertEqual([area['counts'][p]['hired'] for p in ('workLight','work','verification')], [1,1,1])
         placement = domains.read(self.db.parent)
         self.assertEqual(placement['assignments'][verifier['agentId']]['setBy']['actor'], 'human')
@@ -141,7 +141,7 @@ class ResponsibilityAndRoles(QueueTest):
 
     def test_verifier_capacity_release_reuse_and_result_revision_invalidates_pass(self):
         with self.store.tx() as c:
-            self.store.roles.configure(c, self.area['subdomainId'], 'Human policy', route='work-verification')
+            self.store.roles.configure(c, self.area['domainId'], 'Human policy', route='work-verification')
             self.store.roles.hire(c, self.area, 'verification', self.verified, 'Human verifier')
         first = self.roles_request()
         self.turn(first['conductor_id'], [{'type':'delegate','requestId':first['id'],'title':'first','spec':{'writeScope':[]}}]); self.pump()
@@ -163,7 +163,7 @@ class ResponsibilityAndRoles(QueueTest):
 
     def test_managed_bridge_uses_existing_loop_start_and_exact_roles_without_live_provider(self):
         with self.store.tx() as c:
-            self.store.roles.configure(c, self.area['subdomainId'], 'Human policy', route='work-verification')
+            self.store.roles.configure(c, self.area['domainId'], 'Human policy', route='work-verification')
             self.store.roles.hire(c, self.area, 'verification', self.verified, 'Human verifier')
         req = self.roles_request()
         self.turn(req['conductor_id'], [{'type':'delegate','requestId':req['id'],'title':'exact','spec':{'writeScope':[]}}]); self.pump()
@@ -186,7 +186,7 @@ class ResponsibilityAndRoles(QueueTest):
         agent_exec, loop = test_agent_loop.load_modules()
         fake = test_agent_loop.FakeRuntime(self.project, agent_exec)
         with self.store.tx() as c:
-            self.store.roles.configure(c, self.area['subdomainId'], 'Human policy', route='work-verification')
+            self.store.roles.configure(c, self.area['domainId'], 'Human policy', route='work-verification')
             self.store.roles.hire(c, self.area, 'verification', self.verified, 'Human verifier')
         req = self.roles_request()
         self.turn(req['conductor_id'], [{'type':'delegate','requestId':req['id'],'title':'exact','spec':{'writeScope':[]}}]); self.pump()
@@ -301,7 +301,7 @@ class ResponsibilityAndRoles(QueueTest):
         self.assertEqual(view['tasks'][1]['completionEvidence']['actor'],'human')
         self.assertEqual(view['tasks'][0]['state'],'registered')
 
-    def test_existing_native_verifier_is_counted_and_reused_only_after_explicit_child_placement(self):
+    def test_existing_native_verifier_is_counted_and_reused_after_explicit_domain_placement(self):
         self.store.project_root = self.project
         agent = 'existing-verifier'
         session = self.db.parent / 'agents' / agent / 'session.json'
@@ -310,11 +310,7 @@ class ResponsibilityAndRoles(QueueTest):
         domains.assign(self.db.parent,agent,self.area['domainId'],'human','original Human placement')
         projection=self.store.roles.projection(self.store.connection())
         parent=next(a for a in projection['areas'] if a['id']==self.area['domainId'])
-        child=next(a for a in projection['areas'] if a['id']==self.area['subdomainId'])
         self.assertEqual(parent['counts']['verification']['hired'],1)
-        self.assertEqual(child['counts']['verification']['hired'],0)
-        self.assertTrue(parent['members'][0]['reuseRequiresArea'])
-        domains.assign_subdomain(self.db.parent,agent,self.area['domainId'],self.area['subdomainId'],'human','explicit Human child placement')
         original=session.read_bytes()
         with self.store.tx() as c:
             hired=self.store.roles.hire(c,self.area,'verification',self.verified,'Human reuse request')
@@ -323,10 +319,11 @@ class ResponsibilityAndRoles(QueueTest):
         self.assertEqual(session.read_bytes(),original)
 
     def test_role_specific_limits_reject_invalid_values_and_keep_parent_caps(self):
-        configured=self.store.pool.configure({'verification':{'domainLimit':1,'subdomainLimit':1}},'Human verifier cap')
+        configured=self.store.pool.configure({'verification':{'domainLimit':1}},'Human verifier cap')
         self.assertEqual(configured['verification']['domainLimit'],1)
-        with self.assertRaises(ContractError):
-            self.store.pool.configure({'subdomains':{self.area['subdomainId']:{'verification':{'domainLimit':5}}}},'Human setting')
+        for invalid in ({'verification':{'domainLimit':0}},{'verification':{'subdomainLimit':1}},{'subdomains':{}}):
+            with self.assertRaises(ContractError):
+                self.store.pool.configure(invalid,'Human setting')
 
     def test_managed_conductor_declares_scope_through_the_real_command_parser(self):
         from conductor.runtime import ManagedConductor
@@ -353,7 +350,6 @@ class ResponsibilityAndRoles(QueueTest):
         d=self.one('SELECT * FROM delegations')
         verifier=self.store.attempt_context(d['attempt_id'])['verifier']
         self.assertTrue(verifier)
-        self.assertEqual(self.one('SELECT COUNT(*) n FROM area_role_settings WHERE area_id=?',self.area['subdomainId'])['n'],0)
         self.assertEqual(self.one('SELECT source FROM area_role_settings WHERE area_id=?',self.area['domainId'])['source'],'Human verifier settings')
         self.assertEqual(domains.read(self.db.parent)['assignments'][verifier]['setBy']['actor'],'ai')
 

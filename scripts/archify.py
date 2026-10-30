@@ -33,6 +33,8 @@ def main():
         result = archify.execute(args)
     except (OSError, ValueError, archify.ArchifyError) as error:
         result = {"ok": False, "error": str(error)}
+        if getattr(error, "diagnostics", None):
+            result["diagnostics"] = error.diagnostics
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0 if result["ok"] else 1
 

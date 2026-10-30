@@ -14,6 +14,131 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/sync_documents.py"
 
 
+def test_status_classifies_changes_and_guarded_recovery_preserves_copies(tmp_path):
+    source = package(tmp_path, "skills")
+    original = "# Base\n\none\n\ntwo\n\nthree\n"
+    (source / "SKILL.md").write_text(original)
+    assert run(tmp_path).returncode == 0
+    target = tmp_path / ".codex/skills/info-example/SKILL.md"
+    target.write_text(original.replace("one", "ONE"))
+    (source / "SKILL.md").write_text(original.replace("one", "ONE").replace("three", "THREE"))
+    before = manifest(tmp_path).read_bytes()
+    report = json.loads(run(tmp_path, "--status", "--host", "codex").stdout)
+    row = report['hosts'][0]
+    assert row['files'][0]['kind'] == 'already-incorporated'
+    assert row['sessionRevision'] is None
+    assert manifest(tmp_path).read_bytes() == before
+    stale = report['planId']
+    target.write_text(original.replace('two', 'TWO'))
+    result = run(tmp_path, '--reconcile', '--host', 'codex', '--expect-plan', stale)
+    assert result.returncode == 1 and 'Stale' in result.stderr
+    assert target.read_text() == original.replace('two', 'TWO')
+    report = json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)
+    assert report['hosts'][0]['files'][0]['kind'] == 'mergeable'
+    saved = target.read_bytes()
+    result = run(tmp_path, '--reconcile', '--host', 'codex', '--expect-plan', report['planId'])
+    assert result.returncode == 0, result.stderr
+    backup = tmp_path / json.loads(result.stdout)['changes'][0]['path']
+    assert (backup / 'skills/info-example/SKILL.md').read_bytes() == saved
+    assert target.read_bytes() == (source / 'SKILL.md').read_bytes()
+    assert json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)['hosts'][0]['state'] == 'current'
+
+
+@pytest.mark.parametrize(('source_text', 'target_text', 'kind'), [
+    ('new', 'base', 'source-update'), ('base', 'local', 'destination-only'),
+    ('new', 'new', 'converged'), ('new', 'local', 'conflict'),
+])
+def test_file_status_does_not_silently_adopt_content(tmp_path, source_text, target_text, kind):
+    source = package(tmp_path, 'skills') / 'SKILL.md'
+    source.write_text('base')
+    assert run(tmp_path, '--host', 'codex').returncode == 0
+    target = tmp_path / '.codex/skills/info-example/SKILL.md'
+    source.write_text(source_text); target.write_text(target_text)
+    report = json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)
+    assert report['hosts'][0]['files'][0]['kind'] == kind
+    if kind != 'source-update':
+        assert run(tmp_path, '--host', 'codex').returncode == 1
+        assert target.read_text() == target_text
+
+
+def test_legacy_baseline_missing_and_unowned_status(tmp_path):
+    source = package(tmp_path, 'skills') / 'SKILL.md'
+    source.write_text('base')
+    assert run(tmp_path, '--host', 'codex').returncode == 0
+    shutil.rmtree(tmp_path / '.codex/.document-sync/baselines')
+    source.write_text('new')
+    target = tmp_path / '.codex/skills/info-example/SKILL.md'
+    target.write_text('local')
+    row = json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)['hosts'][0]
+    assert row['files'][0]['kind'] == 'baseline-unavailable'
+    manifest(tmp_path).unlink()
+    row = json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)['hosts'][0]
+    assert all(item['kind'] == 'unowned' for item in row['files'])
+
+
+def test_changes_between_hosts_never_report_mixed_success(tmp_path, monkeypatch):
+    import sync_documents as sync
+    source = package(tmp_path, 'skills') / 'SKILL.md'
+    source.write_text('version one')
+    sync.sync(tmp_path, hosts=('codex', 'claude'))
+    source.write_text('version two')
+    original = sync.sync_host
+    def interleaved(root, host, **options):
+        result = original(root, host, **options)
+        if host == 'codex' and not options.get('dry_run'):
+            source.write_text('version three')
+        return result
+    monkeypatch.setattr(sync, 'sync_host', interleaved)
+    with pytest.raises(ValueError, match='Source changed'):
+        sync.sync(tmp_path, hosts=('codex', 'claude'))
+    assert (tmp_path / '.codex/skills/info-example/SKILL.md').read_text() == 'version two'
+    assert (tmp_path / '.claude/skills/info-example/SKILL.md').read_text() == 'version two'
+    assert sync.status(tmp_path, hosts=('codex', 'claude'))['hosts'][1]['state'] == 'recovery-required'
+    batch_path = tmp_path / '.claude/.document-sync/batch.json'
+    partial = batch_path.read_bytes()
+    monkeypatch.setattr(sync, 'sync_host', original)
+    changes = sync.sync(tmp_path, hosts=('codex', 'claude'), reconcile=True)
+    backup = next(tmp_path / change['path'] for change in changes if change['action'] == 'backup')
+    assert (backup / 'batch.json').read_bytes() == partial
+    assert all(row['state'] == 'current' for row in sync.status(tmp_path, hosts=('codex', 'claude'))['hosts'])
+
+
+@pytest.mark.parametrize('timing', ['before-output', 'after-output'])
+def test_destination_change_keeps_journal_and_reports_incomplete(tmp_path, monkeypatch, timing):
+    import sync_documents as sync
+    source = package(tmp_path, 'skills') / 'SKILL.md'
+    sync.sync(tmp_path, hosts=('codex',))
+    source.write_text('new')
+    target = tmp_path / '.codex/skills/info-example/SKILL.md'
+    original = sync.atomic_write
+    def interleaved(path, content):
+        original(path, content)
+        if (timing == 'before-output' and path.name == 'pending.json') or (timing == 'after-output' and path == target):
+            target.write_text('concurrent edit')
+    monkeypatch.setattr(sync, 'atomic_write', interleaved)
+    with pytest.raises(ValueError, match='Destination changed'):
+        sync.sync(tmp_path, hosts=('codex',))
+    assert target.read_text() == 'concurrent edit'
+    assert manifest(tmp_path).with_name('pending.json').exists()
+
+
+def test_status_bridge_reads_existing_hosts_only(tmp_path):
+    from execution.experience import operate
+    from storage.errors import ContractError
+    package(tmp_path, 'skills')
+    assert operate(tmp_path, 'sync-status', {})['hosts'] == []
+    assert not (tmp_path / '.codex').exists()
+    assert run(tmp_path, '--host', 'codex').returncode == 0
+    data = operate(tmp_path, 'sync-status', {})
+    assert [(row['host'], row['state']) for row in data['hosts']] == [('codex', 'current')]
+    (tmp_path / '.claude').mkdir()
+    data = operate(tmp_path, 'sync-status', {})
+    assert data['syncHosts'] == ['codex']
+    assert data['syncPlanId'] == json.loads(run(tmp_path, '--status', '--host', 'codex').stdout)['planId']
+    with pytest.raises(ContractError):
+        operate(tmp_path, 'sync-status', {'reconcile': True})
+
+
 def run(root, *args):
     return subprocess.run([sys.executable, str(SCRIPT), "--project-root", str(root), *args],
                           text=True, capture_output=True)

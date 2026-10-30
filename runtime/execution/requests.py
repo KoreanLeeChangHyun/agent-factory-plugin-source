@@ -73,9 +73,12 @@ def requested_execution(runtime, args: argparse.Namespace) -> dict[str, Any]:
         if value is not None:
             options[key] = value
     context_file = getattr(args, "document_context_file", None)
-    if context_file is not None:
+    context_json = getattr(args, "document_context_json", None)
+    if context_file is not None or context_json is not None:
         from execution.document_context import validate
-        options["documentContext"] = validate(runtime.safe_read_json(context_file))
+        if context_file is not None and context_json is not None:
+            raise ValueError('Choose one document context input')
+        options["documentContext"] = validate(runtime.safe_read_json(context_file) if context_file is not None else json.loads(context_json))
     captured = getattr(args, "agent_permissions", None)
     if captured is not None:
         try:

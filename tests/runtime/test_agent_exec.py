@@ -235,36 +235,30 @@ class AgentExecTests(unittest.TestCase):
             self.assertNotIn("backend", current)
             self.assertEqual(run_path.read_bytes(), historical)
 
-    def test_performer_waits_for_domain_capacity_without_starting_provider_and_can_cancel(self):
-        from conductor import domains, session_pool
+    def test_removed_performer_run_fails_without_starting_provider(self):
+        from conductor import domains
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(self.module, "spawn_worker", return_value=123), \
                 mock.patch.object(self.module, "emit") as emit:
             root = Path(directory)
-            runs = []
-            for agent in ("pool-a", "pool-b"):
-                args = self.module.parse_args(["submit", "--project-root", directory, "--agent", agent,
-                    "--role", "work", "--message", "bounded request", "--model", "gpt-5.6-sol", "--codex", sys.executable,
-                    "--task-list-file", str(self.task_list(directory)), "--task-id", "bounded-task"])
-                self.module.submit(args, True)
-                runs.append(emit.call_args.args[0])
+            args = self.module.parse_args(["submit", "--project-root", directory, "--agent", "pool-a",
+                "--role", "work", "--message", "bounded request", "--model", "gpt-5.6-sol", "--codex", sys.executable,
+                "--task-list-file", str(self.task_list(directory)), "--task-id", "bounded-task"])
+            self.module.submit(args, True)
+            run = emit.call_args.args[0]
             private = Path(self.module.runtime_paths.resolve(root)["runtimeRoot"])
-            domain_id = domains.create(private, "Pool test", "human", "test")["domainId"]
-            for agent in ("pool-a", "pool-b"):
-                domains.assign(private, agent, domain_id, "human", "test")
-            domains.set_capacity(private, domain_id, 1, "human", "test")
-            self.assertTrue(session_pool.admit(private, Path(runs[0]["statePath"])))
-            # First cancellation check is before admission; the second is after waiting once.
+            document = domains.empty()
+            document["removedWorkers"] = {"pool-a": {"removedBy": {"actor": "human", "at": "2026-10-29T00:00:00Z", "source": "test"}}}
+            (private / domains.FILE).write_text(json.dumps(document))
             with mock.patch.object(self.module, "run_codex_attempt") as launch, \
                     mock.patch.object(self.module, "Heartbeat"), \
-                    mock.patch.object(self.module, "cancel_requested", side_effect=[False, True]), \
                     mock.patch("signal.signal"):
-                self.module.worker(argparse.Namespace(project_root=root, agent="pool-b", run_id=runs[1]["runId"]))
+                self.module.worker(argparse.Namespace(project_root=root, agent="pool-a", run_id=run["runId"]))
                 launch.assert_not_called()
-            waiting = self.module.safe_read_json(Path(runs[1]["statePath"]))
-            self.assertEqual(waiting["status"], "cancelled")
-            self.assertEqual(waiting["domainAdmission"]["status"], "waiting")
-            self.assertEqual(waiting.get("attempt", 0), 0)
+            failed = self.module.safe_read_json(Path(run["statePath"]))
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(failed["error"]["code"], "worker_removed")
+            self.assertNotIn("domainAdmission", failed)
 
     def test_reset_conversation_rejects_active_run_without_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
@@ -692,6 +686,51 @@ class AgentExecTests(unittest.TestCase):
         self.assertTrue(environment_path.startswith(f"/proc/{os.getpid()}/fd/"))
         self.assertFalse(self.module.systemd_environment_supported({"INVALID-NAME": "value"}))
 
+    @unittest.skipUnless(sys.platform == "linux", "the user manager address is Linux-specific")
+    def test_user_manager_address_is_restored_only_from_this_users_runtime_directory(self) -> None:
+        import socket
+        from system import containment
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory, \
+             socket.socket(socket.AF_UNIX) as bus:
+            bus.bind(str(Path(directory) / "bus"))
+            # A stripped host (observed 2026-10-28) keeps XDG_RUNTIME_DIR at best; the bus is derived from it.
+            with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory}, clear=False):
+                os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+                containment.restore_user_manager_environment()
+                self.assertEqual(os.environ["DBUS_SESSION_BUS_ADDRESS"], f"unix:path={directory}/bus")
+            # An existing value is never replaced.
+            with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory, "DBUS_SESSION_BUS_ADDRESS": "unix:path=/kept"}):
+                containment.restore_user_manager_environment()
+                self.assertEqual(os.environ["DBUS_SESSION_BUS_ADDRESS"], "unix:path=/kept")
+        # Without a directory this user owns, nothing is invented.
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(containment.os, "getuid", return_value=987654):
+            os.environ.pop("XDG_RUNTIME_DIR", None)
+            os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+            containment.restore_user_manager_environment()
+            self.assertNotIn("XDG_RUNTIME_DIR", os.environ)
+            self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", os.environ)
+
+    @unittest.skipUnless(sys.platform == "linux", "systemd environment transfer is Linux-specific")
+    def test_systemd_environment_transfer_works_without_memfd(self) -> None:
+        # Observed 2026-10-29: the managed tool environment's Python lacks os.memfd_create, which made the
+        # user manager look unusable and sent every launch from the tool server to its fallback.
+        saved = getattr(os, "memfd_create", None)
+        if saved is not None:
+            del os.memfd_create
+        try:
+            with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory}):
+                self.assertTrue(self.module.systemd_environment_supported({"PATH": "/usr/bin"}))
+                descriptor, environment_path = self.module.create_systemd_environment_file({"PATH": "/usr/bin", "TOKEN": "secret"})
+                try:
+                    self.assertEqual(os.listdir(directory), [], "The file has no name another process could open")
+                    self.assertEqual(Path(environment_path).read_text(), 'PATH="/usr/bin"\nTOKEN="secret"\n')
+                    self.assertEqual(os.fstat(descriptor).st_mode & 0o777, 0o600)
+                finally:
+                    os.close(descriptor)
+        finally:
+            if saved is not None:
+                os.memfd_create = saved
+
     def test_environment_acquisition_failure_selects_fallback_before_binding(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1034,7 +1073,7 @@ class AgentExecTests(unittest.TestCase):
             project_root=Path(directory), agent="work-agent", actor="main", message=message,
             request_file=None, receipt_request_hash="a" * 64, verified_work_run_id=None,
             task_list_file=self.task_list(directory), task_id="bounded-task",
-            dispatch_id=dispatch_id, role="work", codex="/bin/true", sandbox=self.module.DEFAULT_SANDBOX,
+            dispatch_id=dispatch_id, role="work", codex="/bin/true", sandbox=None,
             model=None, heartbeat_interval=5.0, heartbeat_timeout=20.0,
             start_timeout=60.0, turn_timeout=1800.0, max_attempts=2,
         )
@@ -1905,12 +1944,13 @@ class AgentExecTests(unittest.TestCase):
                     "session-1",
                 )
 
+                from adapters.codex import policy as codex_policy
                 prefix = ["codex", "exec", "--cd", "/tmp/project", "resume"]
                 self.assertEqual(command[:len(prefix)], prefix)
                 policy = runtime_test_home.policy(sandbox, "/tmp/project")
                 grant = self.module.execution_policy.arguments(policy, Path('/tmp/run'))
                 self.assertEqual(command[len(prefix):], ['--json','--output-schema','/tmp/schema.json',
-                    *grant, '-c','features.goals=false','session-1','-'])
+                    *grant, '-c','features.goals=false', *codex_policy.tool_server_config(), 'session-1','-'])
                 self.assertNotIn(
                     "--dangerously-bypass-approvals-and-sandbox", command
                 )

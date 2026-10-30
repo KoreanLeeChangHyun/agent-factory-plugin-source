@@ -5,14 +5,17 @@ Rules for when and why to run it stay in the owning Skill listed in [SKILL.md](.
 
 ## `send`
 Required: `--agent AGENT`
+One of: `--document-context-file` | `--document-context-json`
 One of: `--request-file` | `--message` | `--input-file`
 - `--project-root PROJECT_ROOT`
 - `--runtime-home RUNTIME_HOME`
 - `--project-id PROJECT_ID`
+- `--intent-answer INTENT_ANSWER`: Explicit question binding JSON (agentId, requestId, questionId, revision); carries no approval
 - `--task-workspace-file TASK_WORKSPACE_FILE`: Runtime-owned task Work Unit binding captured by loop.py
 - `--task-list-file TASK_LIST_FILE`
 - `--task-id TASK_ID`
 - `--document-context-file DOCUMENT_CONTEXT_FILE`: Explicit per-request document query, scope, required sources and selections JSON; does not grant authority
+- `--document-context-json DOCUMENT_CONTEXT_JSON`: Inline versioned document, lesson and run evidence selections; does not grant authority
 - `--request-file REQUEST_FILE`
 - `--message MESSAGE`
 - `--input-file INPUT_FILE`: versioned agent-input JSON with sibling, file-backed images

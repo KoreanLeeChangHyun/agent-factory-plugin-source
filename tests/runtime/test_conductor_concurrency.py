@@ -106,7 +106,7 @@ class ConductorConcurrency(QueueTest):
 
     def test_a_full_turn_limit_keeps_the_input_visible_and_starts_it_when_a_slot_frees(self):
         value = copy.deepcopy(DEFAULT)
-        value['conductor'].update(domainLimit=1, subdomainLimit=1)
+        value['conductor'].update(domainLimit=1)
         self.store.pool.configure(value, 'Human one-turn cap')
         self.send('a', 'slow work')
         self.assertTrue(self.driver.slow_started.wait(10))

@@ -37,6 +37,12 @@
 
 ## 3. Observing
 
+- **Persistent test environments:** use [`testing.py`](../../tool/references/testing-harness.md)
+  when AI and Human need the same running environment across calls. Its catalog exposes
+  the `test.start/observe/act/inspect/check/reset/review/finish` tools and per-driver
+  capabilities. A session freezes build files and expected results, retains failed
+  attempts, and reports automated checks separately from Human review.
+
 - **Screens:** `python3 <plugin-root>/scripts/evidence.py capture --target <url|file> --out <png>`
   renders with an installed Playwright and writes the browser console, page errors, failed
   requests and HTTP errors to `<name>.log.json` beside the image. `--click`, `--wait-for` and

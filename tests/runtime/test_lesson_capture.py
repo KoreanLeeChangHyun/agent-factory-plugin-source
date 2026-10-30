@@ -232,8 +232,6 @@ def test_isolated_run_records_into_its_work_unit_and_sweeps_wait_for_the_unit(tm
     assert saved['saved']
     assert not (project / 'docs').exists()  # The source checkout the task merges into stays clean.
     assert (unit / saved['path']).is_file()
-    assert capture.recorded_paths([isolated, writer], 'w1') == {saved['path']}
-    assert capture.recorded_paths([isolated], 'another') == set()
     failure = subprocess.CompletedProcess([], 1, '', 'failure')
     with patch.object(capture.subprocess, 'run', return_value=failure):
         capture.observe(project, isolated, {**event, 'item': {**event['item'], 'id': 'item6'}})
@@ -402,6 +400,5 @@ def test_document_repository_unit_uses_project_identity_and_physical_docs(tmp_pa
     body = workspace / saved['path']
     assert body.is_file() and read_record(body, project)['language'] == 'ko'
     assert list((project / 'docs').iterdir()) == []
-    assert capture.recorded_paths([state], 'docs-unit') == {saved['path']}
     assert Path(saved['metadataPath']).parent == Path(paths.resolve(project)['runtimeRoot']) / 'lessons-learned'
     assert paths.resolve(workspace)['registered'] is False

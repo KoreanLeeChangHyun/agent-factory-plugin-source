@@ -402,13 +402,25 @@ class RuntimeResponseTests(unittest.TestCase):
         state = self.new_run()
         invalid = [self.envelope(state, resultText=value) for value in
                    ('', ' \n', None, 42, '\ud800')]
-        invalid += [self.envelope(state, status=[]), self.envelope(state, resultPath='/tmp/wrong'),
+        invalid += [self.envelope(state, status=[]), self.envelope(state, resultPath=None),
                     self.envelope(state, extra=True), {'status':'completed', 'resultPath':state['resultPath']}]
         for response in invalid:
             with self.subTest(response_keys=list(response)):
                 with self.assertRaises(rt.ContractError):
                     rt.publish_terminal_result(response, state)
                 self.assertFalse(Path(state['resultPath']).exists())
+
+    def test_misquoted_result_path_keeps_the_answer_at_the_bound_path(self):
+        # Incident: Claude answers were lost as result_invalid for cwd-relative, placeholder or edited-file paths.
+        state = self.new_run()
+        rt.publish_terminal_result(self.envelope(state, resultPath='/tmp/wrong'), state)
+        self.assertEqual(Path(state['resultPath']).read_text(), self.envelope(state)['resultText'])
+        self.assertFalse(Path('/tmp/wrong').exists())
+        state = self.new_run()
+        self.assertEqual(self.attempt(state, self.envelope(state, resultPath='/tmp/wrong'))[0], 'completed')
+        reported = [json.loads(line) for line in (Path(state['resultPath']).parent / 'trace.jsonl').read_text().splitlines()]
+        self.assertIn('/tmp/wrong', [event['data'].get('reportedResultPath') for event in reported
+                                     if event['event'] == 'result.reported'])
 
     def test_publish_refuses_symlink_and_nonregular_destination(self):
         state = self.new_run()

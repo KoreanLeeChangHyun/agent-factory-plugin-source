@@ -202,6 +202,8 @@ class PlanWorkTests(TaskModeTests):
     def test_orchestrate_guidance_relays_without_intervention(self):
         instruction = route_instruction("orchestrate", "main")
         for expected in ("attachments and corrections to the performer verbatim and in order",
+                         "system context, not the Human's original words",
+                         "preserve the Human's intentional code blocks and their whitespace",
                          "Impose no permission limits",
                          "Relay a performer's question to the Human exactly as asked",
                          "Report the performer's result exactly as reported"):

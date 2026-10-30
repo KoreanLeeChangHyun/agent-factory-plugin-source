@@ -158,9 +158,17 @@ class PromptDeliveryTests(unittest.TestCase):
                         self.assertEqual(process_transport.inline_result(state), inline)
                         self.assertEqual(process_transport.validate_terminal_result(terminal, state),
                                          b"Preserved answer" if inline else None)
+                        misquoted = {**terminal, "resultPath": str(root / "other.md")}
+                        if inline:
+                            # A misquoted echo of the bound path keeps the answer, bound to this run's path.
+                            self.assertEqual(process_transport.validate_terminal_result(misquoted, state), b"Preserved answer")
+                            self.assertEqual(misquoted["resultPath"], state["resultPath"])
+                        else:
+                            with self.assertRaises(runtime.ContractError) as error:
+                                process_transport.publish_terminal_result(misquoted, state)
+                            self.assertEqual(error.exception.code, "result_invalid")
                         with self.assertRaises(runtime.ContractError) as error:
-                            process_transport.publish_terminal_result(
-                                {**terminal, "resultPath": str(root / "other.md")}, state)
+                            process_transport.publish_terminal_result({**terminal, "resultPath": None}, state)
                         self.assertEqual(error.exception.code, "result_invalid")
                         self.assertFalse((root / "other.md").exists())
                         self.assertEqual(json.loads(path.read_text()), schema)

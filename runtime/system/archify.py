@@ -23,7 +23,11 @@ TYPES = ("architecture", "sequence", "erd")
 
 
 class ArchifyError(Exception):
-    """An actionable renderer or browser failure."""
+    """An actionable renderer or browser failure, with the official structured diagnostics when known."""
+
+    def __init__(self, message: str, diagnostics: list[dict] | None = None):
+        super().__init__(message)
+        self.diagnostics = diagnostics or []
 
 
 def unlinked_path(value: Path) -> Path:
@@ -231,6 +235,44 @@ def render_snapshot(node: str, cli: Path, raw: bytes, kind: str, stage: Path) ->
     return validation, delivery, generated.read_bytes()
 
 
+def report_diagnostics(report) -> list[dict]:
+    """The official diagnostics, reduced to what an author needs to find and fix the problem."""
+    items = report.get("diagnostics") if isinstance(report, dict) else None
+    return [{key: item[key] for key in ("code", "severity", "message", "subject", "supportedFixes") if key in item}
+            for item in items or [] if isinstance(item, dict) and isinstance(item.get("message"), str)]
+
+
+def unclassified(diagnostics: list[dict]) -> bool:
+    return bool(diagnostics) and all(item.get("code") == "internal/unclassified" for item in diagnostics)
+
+
+def localized_failure(command: list[str], cwd: Path) -> list[dict]:
+    """Recover layout diagnostics the pinned CLI loses for locales without a built-in catalog.
+
+    The renderer writes a locale warning before its JSON diagnostic, so the CLI cannot parse it and reports
+    only an unclassified failure. Validating an English-locale copy of the same snapshot yields the real
+    diagnostics; that copy is diagnostic-only scratch and never rendered or delivered.
+    """
+    if len(command) < 5 or command[2] != "validate":
+        return []
+    try:
+        document = json.loads(Path(command[4]).read_bytes())
+        meta = document.get("meta")
+        if not isinstance(meta, dict) or meta.get("locale") in (None, "en"):
+            return []
+        meta["locale"] = "en"
+        copy = cwd / "diagnostic-input.json"
+        copy.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    except (OSError, ValueError, AttributeError):
+        return []
+    result = run_process([*command[:4], str(copy), *command[5:]], cwd=cwd)
+    try:
+        diagnostics = report_diagnostics(json.loads(result.stdout))
+    except ValueError:
+        return []
+    return [] if not result.returncode or unclassified(diagnostics) else diagnostics
+
+
 def official(command: list[str], cwd: Path) -> dict:
     result = run_process(command, cwd=cwd)
     try:
@@ -238,6 +280,12 @@ def official(command: list[str], cwd: Path) -> dict:
     except ValueError:
         report = None
     if result.returncode:
+        diagnostics = report_diagnostics(report)
+        if unclassified(diagnostics):
+            diagnostics = localized_failure(command, cwd) or diagnostics
+        if diagnostics:
+            lines = "\n".join(f"- {item['message']}" for item in diagnostics)
+            raise ArchifyError(f"Official Archify failed:\n{lines}", diagnostics)
         diagnostic = result.stdout.strip() or result.stderr.strip() or f"exit {result.returncode}"
         if result.stdout.strip() and result.stderr.strip():
             diagnostic += "\n" + result.stderr.strip()

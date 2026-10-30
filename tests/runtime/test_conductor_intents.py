@@ -207,7 +207,7 @@ class ManagedAdmission(QueueTest):
             'spec': {'goal': name, 'writeScope': [], 'workspace': {'mode': 'read-only'}}} for name in ('lost-ack', 'zombie')])
         from conductor.pool import DEFAULT
         configuration = copy.deepcopy(DEFAULT)
-        configuration['worker']['subdomainLimit'] = 2
+        configuration['worker']['domainLimit'] = 2
         self.store.pool.configure(configuration, 'fixture setting')
         barrier = threading.Barrier(2)
         class Backend:

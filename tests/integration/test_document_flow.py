@@ -136,7 +136,7 @@ def test_managed_attempt_prepares_context_without_model_launch(tmp_path):
         captured.append(current)
         raise OSError('fixture stops before provider launch')
     with mock.patch.object(runtime.adapters,'for_session',return_value=adapter), mock.patch.object(runtime,'spawn_contained_process',side_effect=capture), mock.patch.object(flow,'prepare',wraps=flow.prepare) as prepare, mock.patch.object(PromptParts,'encode',autospec=True,side_effect=encode):
-        with pytest.raises(runtime.AttemptFailure, match='codex exec could not start'):
+        with pytest.raises(runtime.AttemptFailure, match='codex could not start'):
             runtime.run_codex_attempt(project_root=tmp_path,session=session,state=state,attempt=1,heartbeat=mock.Mock(),cancel_event=threading.Event(),expected_agent_id='work-doc',expected_run_id=state['runId'])
         assert prepare.call_count == 1
     assert 'needle exact' in encoded[0]

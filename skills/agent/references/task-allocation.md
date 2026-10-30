@@ -88,6 +88,14 @@
   performer memberships is shared by the Human (control center) and Main. Run `domains.py list` before
   choosing an allocation `domain`; reuse an existing name (current or former) for the same work area
   and create a new name only when none fits. Never invent a fixed taxonomy or infer from titles alone.
+- The list always has one `common: true` domain (default name `공통`) for work that genuinely spans
+  several areas. Use it only then, never as a fallback for work you have not classified. It cannot be
+  deleted or merged away (`domain_common_protected`) and only the Human renames it.
+- Each conductor (Main) session can carry one domain label, kept in the same list and shown and used
+  for routing in the chat. `domains.py conductors --agent <own agent ID>` lists the chat's Main
+  sessions with their labels; `domains.py label-conductor --actor ai --source <run> --agent <session>`
+  with `--name`, `--domain-id` or `--clear` sets one. Only sessions the runtime recorded can be labeled
+  (the chat opens new ones); a Human label fails with `domain_protected`.
 - With installed `submit.domainMembership: true`, every performer belongs to one real, named domain.
   There is no unclassified state: `--placeholder`/`--unclassified` fail with `domain_membership_required`,
   names meaning "no domain" (`미분류`, `unclassified`, …) fail with `domain_name_reserved`, and Main must
@@ -102,8 +110,14 @@
   such writes fail with `domain_protected` and a linked dispatch keeps going. Use `--expected-revision`
   from the last read; `domain_conflict` means reload.
 - The list is display/organization data. It never rewrites accepted allocation, taskBinding, receipts
-  or run state; a renamed domain keeps former names so recorded tasks stay linked. Delete and merge
-  are not supported, and no write may leave a performer without a domain.
+  or run state; a renamed or merged domain keeps former names so recorded tasks stay linked. No write
+  may leave a performer without a domain.
+- A domain Main creates is `proposed` until the Human accepts, renames, merges or archives it; reuse an
+  existing listed domain before creating one. Only the Human merges, archives or deletes (empty only).
+  An `archived` domain keeps its performers but refuses new placements with `domain_archived`: choose
+  another listed domain.
+- `loop.py start` records the linked IDs as `domainLinks` on the loop; views follow that ID, and a merged
+  ID follows `mergedDomains` to the domain that holds it now. The allocation name stays as accepted.
 - `list` also returns `unresolved`: performers recorded before membership was required (`unassigned`,
   a Human `legacy-unclassified` choice, an `unnamed-domain` provisional domain or a `missing-domain`),
   removed performers included. `domains.py recover [--dry-run]` places only a performer with no entry whose

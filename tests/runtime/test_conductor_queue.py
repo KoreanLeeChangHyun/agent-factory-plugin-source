@@ -46,8 +46,7 @@ class QueueTest(unittest.TestCase):
         self.store.ensure_chat("chat", POLICY)
         self.seq = 0
         domain = domains.create(self.db.parent, 'Queue tests', 'human', 'fixture')['domainId']
-        child = domains.subdomain(self.db.parent, domain, 'Runtime', 'human', 'fixture', write_scope=[])['subdomain']
-        self.area = {'domainId': domain, 'subdomainId': child['id']}
+        self.area = {'domainId': domain}
 
     def open(self):
         store = cq.Store(self.db)

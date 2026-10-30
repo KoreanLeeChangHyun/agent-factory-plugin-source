@@ -33,10 +33,13 @@ def add_read_page_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def add_request_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--intent-answer", help="Explicit question binding JSON (agentId, requestId, questionId, revision); carries no approval")
     parser.add_argument("--task-workspace-file", type=Path, help="Runtime-owned task Work Unit binding captured by loop.py")
     parser.add_argument("--task-list-file", type=Path)
     parser.add_argument("--task-id")
-    parser.add_argument("--document-context-file", type=Path, help="Explicit per-request document query, scope, required sources and selections JSON; does not grant authority")
+    context = parser.add_mutually_exclusive_group()
+    context.add_argument("--document-context-file", type=Path, help="Explicit per-request document query, scope, required sources and selections JSON; does not grant authority")
+    context.add_argument("--document-context-json", help="Inline versioned document, lesson and run evidence selections; does not grant authority")
     request = parser.add_mutually_exclusive_group()
     request.add_argument("--request-file", type=Path)
     request.add_argument("--message")
@@ -94,7 +97,26 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         if name == "rebind":
             location_parser.add_argument("--from-root", type=Path, required=True)
 
+    docs_git_parser = commands.add_parser("docs-git", help="Report or prepare Git handling of the managed docs/ tree")
+    add_project_argument(docs_git_parser)
+    docs_git_parser.add_argument("docs_git_action", choices=("status", "apply", "unignore"),
+                                 help="unignore removes the reported project rule that ignores docs/ in project mode")
+    docs_git_parser.add_argument("--mode", choices=("project", "separate", "local"),
+                                 help="apply: docs in the project repository, its own repository, or local only")
+
     commands.add_parser("doctor", help="Inspect host sandbox prerequisites; use doctor --help for options")
+
+    intent_parser = commands.add_parser("intent", help="Persist request understanding, linked questions and completion evidence")
+    intent_commands = intent_parser.add_subparsers(dest="intent_action", required=True)
+    for name in ("show", "update", "ask", "check"):
+        intent_command = intent_commands.add_parser(name)
+        add_project_argument(intent_command)
+        intent_command.add_argument("--agent", required=True)
+        intent_command.add_argument("--request-id", required=name != "show")
+        if name != "show":
+            intent_command.add_argument("--run-id", required=True, help="Current captured Main run providing provenance")
+            intent_command.add_argument("--expected-revision", required=True, type=int)
+            intent_command.add_argument("--input-file", required=True, type=Path)
 
     announcement_parser = commands.add_parser("announce-tasks", help="Prepare one Main-owned task list for presentation and dispatch")
     add_project_argument(announcement_parser)

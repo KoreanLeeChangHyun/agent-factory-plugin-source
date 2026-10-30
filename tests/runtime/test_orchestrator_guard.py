@@ -210,13 +210,15 @@ class ProviderWiringTests(unittest.TestCase):
 
     def test_codex_hook_only_for_orchestrate_main_and_work(self):
         command, environment = codex_policy.app_server({"codex": "codex"}, self.state)
-        self.assertIn("-c", command)
-        self.assertIn(guard.HOOK_COMMAND.replace('"', '\\"'), command[command.index("-c") + 1])
+        self.assertEqual(command[-1], codex_policy.guard_hook_toml())
+        self.assertIn(guard.HOOK_COMMAND.replace('"', '\\"'), command[-1])
         self.assertEqual(json.loads(environment[guard.ENV])["writeRoot"], "/tmp/agents/main/runs/run-1")
         for state in ({**self.state, "taskMode": "direct"}, {**self.state, "role": "verification", "taskMode": "verification"}):
             with mock.patch.dict(os.environ, {guard.ENV: "stale"}):
                 command, environment = codex_policy.app_server({"codex": "codex"}, state)
-            self.assertNotIn("-c", command)
+            # Without the guard only the tool server configuration remains.
+            self.assertFalse(any("hooks.PreToolUse" in part for part in command))
+            self.assertEqual(command[4:], codex_policy.tool_server_config())
             self.assertNotIn(guard.ENV, environment)
         self.assertNotEqual(codex_policy.guard_signature(self.state, {}), codex_policy.guard_signature({**self.state, "taskMode": "direct"}, {}))
 
@@ -226,7 +228,7 @@ class ProviderWiringTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {guard.ENV: main_environment[guard.ENV]}):  # Inherited from a dispatching Main.
             work, work_environment = codex_policy.app_server({"codex": "codex"}, self.work_state)
         self.assertEqual(work, main)
-        self.assertEqual(work.count("-c"), 1)
+        self.assertEqual([part for part in work if "hooks.PreToolUse" in part], [codex_policy.guard_hook_toml()])
         self.assertEqual(work[-1], codex_policy.guard_hook_toml())
         self.assertRegex("spawn_agent", codex_policy.GUARD_MATCHER)
         for tool in ("Bash", "apply_patch", "multi_agent_v1spawn_agent", "multi_agent_v1resume_agent"):
