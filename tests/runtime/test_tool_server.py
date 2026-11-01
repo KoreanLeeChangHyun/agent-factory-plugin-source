@@ -23,6 +23,12 @@ class ToolServerTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.project = Path(self.temporary.name).resolve()
+        # Session lookup scans every project in the runtime home; other tests in this worker reuse these session ids.
+        home = tempfile.TemporaryDirectory(prefix="af-tool-server-home-")
+        self.addCleanup(home.cleanup)
+        isolated = mock.patch.dict(os.environ, {"AGENT_FACTORY_HOME": str(Path(home.name).resolve() / "runtime")})
+        isolated.start()
+        self.addCleanup(isolated.stop)
         binding = runtime_paths.resolve(self.project, create=True)
         self.binding = binding
         self.runtime_root, self.agents = Path(binding["runtimeRoot"]), Path(binding["agentsRoot"])
@@ -54,6 +60,7 @@ class ToolServerTests(unittest.TestCase):
     def call(self, server, name, arguments=None, meta=None):
         reply = server.handle({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
                                "params": {"name": name, "arguments": arguments or {}, **({"_meta": meta} if meta else {})}})
+        self.assertIn("result", reply, reply)
         return reply["result"]
 
     def test_catalog_is_current_and_covers_every_role(self):

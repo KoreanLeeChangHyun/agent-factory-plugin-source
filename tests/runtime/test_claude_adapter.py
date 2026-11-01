@@ -504,11 +504,17 @@ class ClaudeAdapterTests(unittest.TestCase):
             with mock.patch.object(claude.transport, "RESULT_EXIT_GRACE_SECONDS", 0.2), mock.patch.object(claude.transport.trace, "record"):
                 self.assertTrue(claude.transport.stop_after_result({}, process, "execute"))
             self.assertIsNotNone(process.poll())
+            def running():
+                # The process can be reaped between any two reads of /proc; a vanished entry means it ended.
+                try:
+                    return "Z" not in Path(f"/proc/{child}/stat").read_text().split(")")[1][:3]
+                except (FileNotFoundError, ProcessLookupError):
+                    return False
             for _ in range(50):
-                if not Path(f"/proc/{child}").exists() or "Z" in Path(f"/proc/{child}/stat").read_text().split(")")[1][:3]:
+                if not running():
                     break
                 time.sleep(0.05)
-            alive = Path(f"/proc/{child}").exists() and "Z" not in Path(f"/proc/{child}/stat").read_text().split(")")[1][:3]
+            alive = running()
             self.assertFalse(alive, "a process the session started outlived the stop")
         finally:
             if process.poll() is None:

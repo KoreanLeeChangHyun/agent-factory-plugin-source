@@ -1553,7 +1553,8 @@ class AgentExecTests(unittest.TestCase):
                 start_new_session=True,
             )
             deadline = time.monotonic() + 5
-            while not child_path.exists() and time.monotonic() < deadline:
+            # The pid file can exist before its contents are written.
+            while not (child_path.exists() and child_path.read_text().strip()) and time.monotonic() < deadline:
                 time.sleep(0.01)
             child_pid = int(child_path.read_text())
             identity = self.module.linux_process_identity(process.pid)
@@ -1581,7 +1582,8 @@ class AgentExecTests(unittest.TestCase):
             )
             identity = self.module.linux_process_identity(process.pid)
             deadline = time.monotonic() + 5
-            while not child_path.exists() and time.monotonic() < deadline:
+            # The pid file can exist before its contents are written.
+            while not (child_path.exists() and child_path.read_text().strip()) and time.monotonic() < deadline:
                 time.sleep(0.01)
             child_pid = int(child_path.read_text())
             release_path.touch()
