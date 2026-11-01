@@ -124,7 +124,8 @@ class Employment(PerformerTest):
         self.assertIn(row['currentTask']['delegationId'], {first['id'], second['id']})
         self.assertEqual(row['currentTask']['waitReason'], 'worker-start')
         board = self.store.ui_board()
-        self.assertEqual(board['performers']['domains'][0]['performer']['id'], row['performer']['id'])
+        board_row = next(d for d in board['performers']['domains'] if d['domainId'] == self.domain)
+        self.assertEqual(board_row['performer']['id'], row['performer']['id'])
         self.assertEqual(board['logicalConductor']['id'], 'logical-conductor')
         self.assertEqual(len(board['logicalConductor']['sessions']), 2 * board['logicalConductor']['instanceCount'])
 

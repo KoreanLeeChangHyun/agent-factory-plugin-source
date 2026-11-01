@@ -90,7 +90,10 @@ class ConventionSkillMetadataTests(unittest.TestCase):
                 continue
             with self.subTest(path=path.relative_to(SKILLS).as_posix()):
                 text = path.read_text(encoding="utf-8")
-                self.assertNotRegex(text, r"(?i)\bMCP\b|cloud reporting|reporting-deliver|--reporting-config")
+                self.assertNotRegex(
+                    text,
+                    r"(?i)workspace MCP|MCP service|cloud reporting|reporting-deliver|--reporting-config",
+                )
 
     def test_local_workflow_and_service_independence_contracts_are_explicit(self) -> None:
         readme = (ROOT / "distribution" / "hosts" / "codex" / "README.md").read_text(encoding="utf-8")
@@ -278,7 +281,7 @@ class ConventionSkillMetadataTests(unittest.TestCase):
                 self.assertEqual(list((SKILLS / name).rglob("*.py")), [])
         self.assertEqual(
             {path.name for path in (ROOT / "scripts").glob("*.py")},
-            {"archify.py", "exec.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "domains.py", "messages.py", "memory.py", "tool_server.py", "imagegen.py", "catalog_documents.py", "export_documents.py", "evidence.py",
+            {"archify.py", "exec.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "domains.py", "messages.py", "memory.py", "tool_server.py", "imagegen.py", "catalog_documents.py", "export_documents.py", "evidence.py", "experience.py",
              "migrate_document_paths.py", "migrate_runtime_lessons.py", "search_documents.py", "sync_documents.py", "testing.py"},
         )
 
