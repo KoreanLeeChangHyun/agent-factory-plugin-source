@@ -86,6 +86,13 @@ class WorkGoalTests(unittest.TestCase):
             self.assertLessEqual(len(options["goalObjective"]), 4000)
             self.assertNotIn("tokenBudget", options)
         self.assertEqual(work_goal_options({"taskMode": "plan"}, "Plan"), {"taskMode": "plan", "goalMode": False})
+        # A step brief names this performer's part; its Goal completes with that part (observed 2026-11-07).
+        step = "## Goal\n> research, then implement\n\n## Scope\n### Do\nresearch\n### Do not\ncommit\n"
+        for text in (step, step + "long reference " * 400):
+            objective = work_goal_options({"taskMode": "work"}, text)["goalObjective"]
+            self.assertIn("This Goal is complete when the brief's `### Do` part and its Done section are met", objective)
+            self.assertLessEqual(len(objective), 4000)
+        self.assertNotIn("`### Do` part", work_goal_options({"taskMode": "work"}, "Initial bounded work")["goalObjective"])
         with self.assertRaises(runtime.ContractError):
             work_goal_options({"taskMode": "work", "goalMode": False}, "Work")
 

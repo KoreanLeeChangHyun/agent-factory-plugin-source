@@ -111,9 +111,11 @@ One of: `--response-file` | `--response-json`
 
 ## `steer`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`, `--authorization-reference AUTHORIZATION_REFERENCE`, `--decision-evidence DECISION_EVIDENCE`, `--task-id TASK_ID`, `--run-id RUN_ID`, `--message MESSAGE`
+- `--work-profile {work,workLight,explore,scribe,designer}`: Work profile this follow-up needs; required for actor main and must equal the loop's profile, otherwise start a new loop with that profile
 
 ## `revise`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`, `--authorization-reference AUTHORIZATION_REFERENCE`, `--decision-evidence DECISION_EVIDENCE`, `--workflow-id WORKFLOW_ID`, `--task-id TASK_ID`, `--run-id RUN_ID`, `--message MESSAGE`
+- `--work-profile {work,workLight,explore,scribe,designer}`: Work profile this follow-up needs; required for actor main and must equal the loop's profile, otherwise start a new loop with that profile
 
 ## `retry-preparation`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`, `--authorization-reference AUTHORIZATION_REFERENCE`, `--decision-evidence DECISION_EVIDENCE`, `--task-id TASK_ID`
@@ -129,7 +131,7 @@ Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`
 - `--reason REASON`: Why the task moves, recorded in the handoff bundle
 - `--trigger {human,quota}`: quota: the provider's usage limit ran out; Main may then hand off to another provider itself
 
-## `team-roster`: Workers by domain with availability, current, queued, waiting and failed tasks
+## `team-roster`: Workers with availability, current, queued, waiting and failed tasks
 - `--field FIELD`: Select a JSON Pointer before paging; strings are returned verbatim
 - `--offset OFFSET`: Zero-based Unicode character offset (enables paging)
 - `--length LENGTH`: Characters per page, default 4000; no total document limit
@@ -148,7 +150,6 @@ Required: `--role {work,verification}`
 - `--work-profile {work,workLight,explore,scribe,designer}`
 - `--human-approval-policy {required,bypass}`
 - `--sandbox SANDBOX`
-- `--domain DOMAIN`: Allocation domain name; same-domain workers are listed first, others stay eligible
 
 ## `team-history`: One worker's tasks with every run's exact request, result and receipt
 Required: `--agent AGENT`

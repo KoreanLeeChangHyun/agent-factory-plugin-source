@@ -211,6 +211,28 @@ class PlanWorkTests(TaskModeTests):
         for removed in ("e.g. no commits", "Main asks whether the original Done still holds", "compare the brief's Done"):
             self.assertNotIn(removed, instruction)
 
+    def test_orchestrate_guidance_plans_and_follows_through(self):
+        # The conductor owns a delegated request until it is finished (Human decision 2026-11-01, message 05cc11d6).
+        instruction = route_instruction("orchestrate", "main")
+        for expected in ("you own a delegated request until it is finished",
+                         "One request may use several performers",
+                         "start independent steps together and dependent ones in order, one loop per step",
+                         "keeps the Human's message verbatim as Goal",
+                         "Then, in this result turn, continue the plan",
+                         "End each dispatching turn once the runtime accepts the step; never wait for or poll a running step",
+                         "Relaying a performer's failure is your success: return status completed, not failed",
+                         "loop.py revise --actor main",
+                         "a second failure of the same step",
+                         "the request is finished only when its plan is",
+                         "gets a read-only investigation before the answer",
+                         "Say unknown only after an investigation found nothing"):
+            self.assertIn(expected, instruction)
+        # Relay still governs content; only the follow-up rule changed.
+        self.assertIn("add no requirements, constraints, prohibitions, work methods", instruction)
+        self.assertNotIn("a revision goes to the performer only when the Human asks", instruction)
+        # Human-selected work routes keep reporting without automatic follow-up.
+        self.assertIn("a revision goes to the performer only when the Human asks", route_instruction("work", "main"))
+
 
 class MessageActionTests(unittest.TestCase):
     def test_plan_only_stops_after_real_plan_and_records_read_only_receipt(self):

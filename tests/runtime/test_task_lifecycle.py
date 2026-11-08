@@ -85,7 +85,8 @@ class TaskLifecycleTests(unittest.TestCase):
         args = self.loop.build_parser().parse_args(["steer", "--project-root", str(self.f.root),
             "--work-agent", "work-agent", "--loop-id", state["loopId"], "--actor", "main",
             "--authorization-reference", "addition-1", "--decision-evidence", "User requested the case",
-            "--task-id", "task-one", "--run-id", state["latestWorkRunId"], "--message", "Include the restart case."])
+            "--task-id", "task-one", "--run-id", state["latestWorkRunId"], "--message", "Include the restart case.",
+            "--work-profile", "work"])
         queued = self.loop.steer_loop(args)
         self.assertEqual(queued["steering"][0]["status"], "queued")
         self.loop.steer_loop(args)
@@ -95,6 +96,21 @@ class TaskLifecycleTests(unittest.TestCase):
         self.assertEqual(len(self.f.runtime.dispatches), 2)
         self.assertEqual(resumed["steering"][0]["status"], "delivered")
         self.assertIn("Include the restart case.", self.f.runtime.dispatches[-1]["request_file"].read_text())
+
+    def test_main_steering_needs_the_loop_profile(self):
+        # Human message 408bd9fb (2026-11-01): implementation steered into an explore loop's session.
+        state = self.f.start(["--task-mode", "work", "--work-profile", "explore"])
+        base = ["steer", "--project-root", str(self.f.root), "--work-agent", "work-agent", "--loop-id", state["loopId"],
+                "--decision-evidence", "User asked", "--task-id", "task-one", "--run-id", state["latestWorkRunId"],
+                "--message", "Then implement it."]
+        for extra, code in ((["--actor", "main", "--authorization-reference", "a", "--work-profile", "workLight"], "work_profile_mismatch"),
+                            (["--actor", "main", "--authorization-reference", "b"], "work_profile_required")):
+            with self.subTest(code=code), self.assertRaises(self.rt.ContractError) as raised:
+                self.loop.steer_loop(self.loop.build_parser().parse_args(base + extra))
+            self.assertEqual(raised.exception.code, code)
+        human = self.loop.steer_loop(self.loop.build_parser().parse_args(
+            base + ["--actor", "human", "--authorization-reference", "c"]))
+        self.assertEqual([item["authorizationReference"] for item in human["steering"]], ["c"])
 
     def test_new_busy_wait_has_no_arbitrary_observation_limit(self):
         state, _ = self.f.code_workspace_start()

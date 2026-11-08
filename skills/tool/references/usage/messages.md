@@ -29,22 +29,22 @@ One of: `--message` | `--message-file`
 - `--room ROOM`: project for the project room (conductors); otherwise a run reads its own room
 - `--limit LIMIT`: Newest entries to show; 0 shows all
 
-## `claim`: Conductor: claim files or directories your domain is about to change; an overlap with another domain's claim is reported to both at once
+## `claim`: Conductor: claim files or directories your performers are about to change; an overlap with another conductor's claim is reported to both at once
 Required: `--paths PATHS`, `--intent INTENT`
 
-## `release`: Conductor: release your domain's claims when that work is done
+## `release`: Conductor: release your claims when that work is done
 One of: `--claim` | `--all`
 - `--claim CLAIM`: Claim id to release (repeat for several)
-- `--all`: Release every claim of your domain
+- `--all`: Release every claim you hold
 - `--actor {human}`: Required outside an agent run
 
-## `change`: Conductor: announce a finished change other domains may depend on (an interface, message format or shared file)
+## `change`: Conductor: announce a finished change other conductors may depend on (an interface, message format or shared file)
 Required: `--paths PATHS`
 One of: `--message` | `--message-file`
 - `--message MESSAGE`: What changed and what others must adapt
 - `--message-file MESSAGE_FILE`: UTF-8 file holding the notice
 
-## `status`: Conductor: the project status board, per domain its conductor, working performers and claims
+## `status`: Conductor: the project status board, per working conductor its working performers and claims
 
 ## `inbox`: Read messages addressed to the calling agent; shown messages count as delivered
 - `--agent AGENT`: Outside an agent run: whose inbox to view (read-only)

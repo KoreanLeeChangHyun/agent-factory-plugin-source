@@ -272,77 +272,6 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual(self.agent_exec.safe_read_json(Path(human["statePath"]))["requestedBy"], "human")
         self.assertNotIn("requestedBy", self.agent_exec.safe_read_json(Path(main["statePath"])))
 
-    def test_allocation_domain_links_the_worker_in_the_shared_project_list_without_overriding_the_human(self):
-        from conductor import domains
-        from test_task_binding import TaskBindingTests
-        runtime_root = Path(self.agent_exec.runtime_paths.resolve(self.root, create=True)["runtimeRoot"])
-        human = domains.create(runtime_root, "extension UI", "human", "control-center")["domainId"]
-
-        def start(agent, name):
-            allocation_path = self.root / f"allocation-{agent}.json"
-            allocation = {**TaskBindingTests.allocation(), "domain": name}
-            if self.agent_exec.session_file(self.root, agent).exists():
-                allocation["session"] = {"strategy": "reuse", "reason": "Another independent task on the idle worker"}
-            allocation_path.write_text(json.dumps(allocation))
-            self.request.write_text(f"{agent} bounded work\n")
-            return self.agent_loop.start_loop(self.agent_loop.build_parser().parse_args([
-                "start", "--project-root", str(self.root), "--request-file", str(self.request), "--work-agent", agent,
-                "--task-mode", "work", "--allocation-file", str(allocation_path), "--receipt-recovery", "manual", "--codex", "/bin/true"]))
-        reused = start("work-ui", "Extension UI")
-        self.assertEqual((reused["domainLink"]["domainId"], reused["domainLink"]["reused"], reused["domainLink"]["assigned"]), (human, True, True))
-        created = start("work-runtime", "plugin runtime")
-        self.assertFalse(created["domainLink"]["reused"])
-        # One session runs one task at a time: finish the first task before the worker takes the next.
-        self.runtime.complete_work("work-runtime", created["latestWorkRunId"])
-        self.agent_loop.reconcile_loop(self.agent_loop.build_parser().parse_args([
-            "reconcile", "--project-root", str(self.root), "--work-agent", "work-runtime", "--loop-id", created["loopId"]]))
-        domains.assign(runtime_root, "work-runtime", human, "human", "control-center")
-        protected = start("work-runtime", "plugin runtime")
-        self.assertEqual((protected["domainLink"]["assigned"], protected["domainLink"]["protectedDomainId"]), (False, human))
-        state = self.agent_exec.safe_read_json(Path(protected["statePath"]))
-        # The accepted allocation keeps Main's recorded name; only the editable membership is protected.
-        self.assertEqual(state["execution"]["taskBinding"]["allocation"]["domain"], "plugin runtime")
-        # The loop keeps the domain ID the worker actually belongs to, so views follow the ID rather than the name.
-        self.assertEqual(state["domainLinks"], {"work": {"domainId": human, "allocationDomain": "plugin runtime"}})
-        self.assertEqual(self.agent_exec.safe_read_json(Path(reused["statePath"]))["domainLinks"]["work"]["domainId"], human)
-        stored = domains.read(runtime_root)
-        self.assertEqual(stored["assignments"]["work-runtime"]["setBy"]["actor"], "human")
-        self.assertEqual(stored["assignments"]["work-ui"]["setBy"]["source"], "loop " + reused["loopId"])
-        plain_args = self.agent_loop.build_parser().parse_args([
-            "start", "--project-root", str(self.root), "--request-file", str(self.request), "--work-agent", "work-plain",
-            "--task-mode", "work", "--receipt-recovery", "manual", "--codex", "/bin/true"])
-        # A worker without a domain and no allocation domain is refused before anything is accepted.
-        with self.assertRaises(self.agent_exec.ContractError) as unplaced:
-            self.agent_loop.start_loop(plain_args)
-        self.assertEqual(unplaced.exception.code, "domain_membership_required")
-        self.assertFalse((runtime_root / "agents" / "work-plain").exists(), "A refused dispatch registers no worker")
-        for reserved in ("미분류", "Unclassified", "기타"):
-            with self.subTest(reserved=reserved), self.assertRaises(self.agent_exec.ContractError) as named:
-                start("work-reserved", reserved)
-            self.assertEqual(named.exception.code, "domain_name_reserved")
-        self.assertFalse((runtime_root / "agents" / "work-reserved").exists())
-        # Main links the worker first (domains.py link); the plain dispatch then proceeds without a domainLink.
-        domains.link_dispatch(runtime_root, "work-plain", "plugin runtime", "run-main")
-        plain = self.agent_loop.start_loop(plain_args)
-        self.assertNotIn("domainLink", plain)
-        # A legacy Human "unclassified" entry stays the Human's to resolve; Main cannot dispatch around it.
-        legacy = domains.read(runtime_root)
-        legacy["assignments"]["work-legacy"] = {"domainId": None, "setBy": {"actor": "human", "at": "2026-10-01T00:00:00Z", "source": "control-center"}}
-        (runtime_root / domains.FILE).write_text(json.dumps(legacy))
-        with self.assertRaises(self.agent_exec.ContractError) as kept:
-            start("work-legacy", "plugin runtime")
-        self.assertEqual(kept.exception.code, "domain_membership_required")
-        self.assertIsNone(domains.read(runtime_root)["assignments"]["work-legacy"]["domainId"], "The legacy entry is kept as it was")
-        checked_allocation = self.root / "allocation-work-checked.json"
-        checked_allocation.write_text(json.dumps({**TaskBindingTests.allocation(), "domain": "plugin runtime"}))
-        verified = self.agent_loop.start_loop(self.agent_loop.build_parser().parse_args([
-            "start", "--project-root", str(self.root), "--request-file", str(self.request), "--work-agent", "work-checked",
-            "--verification-agent", "verify-checked", "--allocation-file", str(checked_allocation),
-            "--receipt-recovery", "manual", "--codex", "/bin/true"]))
-        self.assertEqual((verified["domainLink"]["assigned"], verified["verificationDomainLink"]["assigned"]), (True, True))
-        stored = domains.read(runtime_root)["assignments"]
-        self.assertEqual(stored["work-checked"]["domainId"], stored["verify-checked"]["domainId"])
-
     def start(self, extra: list[str] | None = None):
         arguments = [
             "start", "--project-root", str(self.root), "--request-file", str(self.request),
@@ -2208,13 +2137,32 @@ class AgentLoopContractTests(unittest.TestCase):
     def revise(self, state, message="Fix the omitted acceptance check", reference="correction-one", **overrides):
         task = state["workflow"]["tasks"][state["workflow"]["index"]]
         values = {"workflow-id": state["workflow"]["id"], "task-id": task["id"],
-                  "run-id": state["latestWorkRunId"], **overrides}
+                  "run-id": state["latestWorkRunId"], "work-profile": "work", **overrides}
         args = ["revise", "--project-root", str(self.root), "--work-agent", "work-agent",
                 "--loop-id", state["loopId"], "--actor", "main", "--authorization-reference", reference,
                 "--decision-evidence", "User requested this bounded correction", "--message", message]
         for key, value in values.items():
-            args.extend(["--" + key, value])
+            if value is not None:
+                args.extend(["--" + key, value])
         return self.agent_loop.revise_loop(self.agent_loop.build_parser().parse_args(args))
+
+    def test_follow_up_needing_another_profile_is_refused_instead_of_reusing_the_session(self):
+        # Human message 408bd9fb (2026-11-01): card implementation was relayed to an explore loop's session.
+        state = self.start(["--task-mode", "work", "--work-profile", "explore"])
+        self.runtime.complete_work("work-agent", state["latestWorkRunId"])
+        ended = self.reconcile(state)
+        before = len(self.runtime.dispatches)
+        for overrides, code, hint in (({"work-profile": "work"}, "work_profile_mismatch", "loop.py start --work-profile work"),
+                                      ({"work-profile": None}, "work_profile_required", "explore profile")):
+            with self.subTest(code=code), self.assertRaises(self.agent_exec.ContractError) as raised:
+                self.revise(ended, "Implement the card layout", "impl-" + code, **overrides)
+            self.assertEqual(raised.exception.code, code)
+            self.assertIn(hint, str(raised.exception))
+        saved = self.agent_exec.safe_read_json(Path(ended["statePath"]))
+        self.assertEqual((saved.get("userRevisions", []), len(self.runtime.dispatches)), ([], before))
+        revised = self.revise(ended, "Also cite the second source", "same-profile", **{"work-profile": "explore"})
+        self.assertEqual(len(self.runtime.dispatches), before + 1)
+        self.assertEqual(revised["userRevisions"][-1]["message"], "Also cite the second source")
 
     def test_user_corrections_keep_identity_session_and_receipts_without_repeating_original(self):
         state = self.start(["--task-mode", "work"])

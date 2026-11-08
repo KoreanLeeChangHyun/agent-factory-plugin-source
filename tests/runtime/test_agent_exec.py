@@ -235,31 +235,6 @@ class AgentExecTests(unittest.TestCase):
             self.assertNotIn("backend", current)
             self.assertEqual(run_path.read_bytes(), historical)
 
-    def test_removed_performer_run_fails_without_starting_provider(self):
-        from conductor import domains
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(self.module, "spawn_worker", return_value=123), \
-                mock.patch.object(self.module, "emit") as emit:
-            root = Path(directory)
-            args = self.module.parse_args(["submit", "--project-root", directory, "--agent", "pool-a",
-                "--role", "work", "--message", "bounded request", "--model", "gpt-5.6-sol", "--codex", sys.executable,
-                "--task-list-file", str(self.task_list(directory)), "--task-id", "bounded-task"])
-            self.module.submit(args, True)
-            run = emit.call_args.args[0]
-            private = Path(self.module.runtime_paths.resolve(root)["runtimeRoot"])
-            document = domains.empty()
-            document["removedWorkers"] = {"pool-a": {"removedBy": {"actor": "human", "at": "2026-10-29T00:00:00Z", "source": "test"}}}
-            (private / domains.FILE).write_text(json.dumps(document))
-            with mock.patch.object(self.module, "run_codex_attempt") as launch, \
-                    mock.patch.object(self.module, "Heartbeat"), \
-                    mock.patch("signal.signal"):
-                self.module.worker(argparse.Namespace(project_root=root, agent="pool-a", run_id=run["runId"]))
-                launch.assert_not_called()
-            failed = self.module.safe_read_json(Path(run["statePath"]))
-            self.assertEqual(failed["status"], "failed")
-            self.assertEqual(failed["error"]["code"], "worker_removed")
-            self.assertNotIn("domainAdmission", failed)
-
     def test_reset_conversation_rejects_active_run_without_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(self.module, "spawn_worker", return_value=123), \

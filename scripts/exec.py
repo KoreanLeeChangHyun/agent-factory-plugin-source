@@ -785,17 +785,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             # `workIsolation`: Main runs accept --work-isolation on|off and loops inherit it.
             # `restrictedWorkProfiles`: --work-profile also accepts explore and scribe; the name is historical, they limit no permissions.
             # `designerWorkProfile`: --work-profile also accepts designer, which makes images and runs only on OpenAI or Google models.
-            # `taskDomain`: allocation evidence accepts an optional `domain` work-area name.
-            # `projectDomains`: domains.py keeps the shared editable domain list; loop start links the allocation domain.
-            # `domainMembership`: every worker belongs to a real domain; loop start refuses an unplaced worker without an
-            # allocation domain, and domains.py has no placeholder/unclassified options (list reports unresolved workers).
+            # Work-area domains were removed (Human decision 2026-11-05): `taskDomain`, `projectDomains` and
+            # `domainMembership` are no longer advertised, so hosts send no domain guidance.
             # `modelRecommendation`: allocation `taskType` plus loop start --model-catalog-file records a detected-model recommendation.
             # `providerHandoff`: loop.py handoff moves the current Work task to a new linked session on another provider/model.
             # `conductorGuidance`: the orchestrate route instruction is the complete conductor-mode guidance; hosts add only
             # Human-selected settings (models, permissions, Work isolation) and no conductor rules of their own.
             for operation in ("submit", "send"):
                 capabilities[operation] = {**capabilities[operation], "workProfile": True, "restrictedWorkProfiles": True, "designerWorkProfile": True, "roleDirectExceptions": True,
-                                           "taskAllocation": True, "taskDomain": True, "projectDomains": True, "domainMembership": True, "failureClass": True,
+                                           "taskAllocation": True, "failureClass": True,
                                            "modelRecommendation": True, "providerHandoff": True, "conductorGuidance": True,
                                            "pendingLessons": True, "documentContext": True,
                                            # `roleModelCandidates`: --agent-models captures role settings with the

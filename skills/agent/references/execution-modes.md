@@ -22,7 +22,9 @@
   `workLight` on a light model with evidence (paths, lines, record IDs) to spot-check.
   Classify by this one-look test, never by time, size or file-count limits. A single-fact
   web lookup is one look when one search or one read of a known page answers it; Main
-  answers it with its source.
+  answers it with its source. A question that needs more than one look is answered after
+  the delegated read-only lookup reports ([evidence answers](../prompt/main.md#evidence-answers)),
+  never with "unknown" in its place.
 - The work request (brief) is the only handoff from Main to a performer. It carries only
   what the performer needs for the task; Main's allocation reasons (profile, model,
   session), preparation steps and own preparation errors stay in Main's run records or
@@ -30,8 +32,13 @@
 - <a id="rerun-or-new"></a>Re-run or new execution: Main relays the Human's correction or
   addition to performed work verbatim to the same performer and session, with `loop.py
   steer` while its run is active or `loop.py revise` after it ended. A new brief, whose
-  References name the earlier run, is used only for a separate request or when the Human
-  asks to start fresh. Right after dispatch Main tells the Human in one line where the
+  References name the earlier run, is used only for a separate request, when the Human
+  asks to start fresh or when the follow-up needs a different Work profile. Main first
+  chooses the profile the follow-up's own work needs, by the same profile rule as a new
+  request, and passes it as `--work-profile`; the runtime refuses a profile other than the
+  loop's (`work_profile_mismatch`). For example, implementation added to an `explore`
+  research task starts a new `workLight` or `work` loop and is never relayed to the
+  explorer's session. Right after dispatch Main tells the Human in one line where the
   message went.
 - An orchestrator brief is the short-term contract of its change, not a long-term work
   contract. It starts with a `Title:` line naming the work in a few words of the Human's
@@ -39,7 +46,9 @@
   sections: Goal (the Human's original message, attachments and corrections verbatim, in order),
   Scope (`### Do` and `### Do not` subheadings), Done and References (the Human's source
   message ID/time, attachment references as supplied and prior runs). Scope and Done hold
-  only what the Human stated; when the Human stated none, they say so. Its content follows
+  only what the Human stated; when the Human stated none, they say so. A step of a
+  multi-performer plan names its part in `### Do` in the Human's words ([plan and
+  follow-through](../prompt/main.md#plan-and-follow-through)). Its content follows
   Main's [relay](../prompt/main.md#relay). It has no Report
   section: the runtime result form already requires the result, changed paths and checks.
   Headings stay English; the extension translates them for display. Its loop state is the

@@ -34,7 +34,15 @@ class Roles:
             import exec as runtime
             from conductor import team
             roster = team.roster(runtime, root)
+            # The team roster carries no domains any more (Human decision 2026-11-05); this experimental queue
+            # still keys areas by its own store, so it adds each worker's placement and removal from there.
+            store = domains.read(self.store.path.parent)
+            names = {item['id']: item.get('name') for item in store.get('domains', [])}
             for worker in roster['workers']:
+                assignment = store.get('assignments', {}).get(worker['agentId']) or {}
+                worker['domain'] = ({'domainId': assignment['domainId'], 'name': names.get(assignment['domainId'])}
+                                    if assignment.get('domainId') in names else None)
+                worker['removed'] = worker['agentId'] in store.get('removedWorkers', {})
                 if worker.get('role') == 'work' and not worker.get('workProfile'):
                     from storage.files import safe_read_json
                     try:

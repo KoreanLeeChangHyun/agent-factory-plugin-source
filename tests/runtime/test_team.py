@@ -96,10 +96,11 @@ class TeamAssignmentTests(unittest.TestCase):
         first = self.finish(first, "first result\n")
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["teamAssignment"]["workers"][0]["disposition"], "new")
-        code, candidates = self.cli("team-candidates", "--role", "work", "--domain", "team runtime")
+        code, candidates = self.cli("team-candidates", "--role", "work")
         self.assertEqual(code, 0)
         self.assertEqual([item["agentId"] for item in candidates["eligible"]], ["team-worker"])
-        self.assertTrue(candidates["eligible"][0]["sameDomain"])
+        # Work-area domains were removed (Human decision 2026-11-05): candidates carry no domain evidence.
+        self.assertNotIn("sameDomain", candidates["eligible"][0])
 
         second = self.start("second", strategy="reuse")
         self.assertEqual(second["status"], "active")
@@ -131,7 +132,7 @@ class TeamAssignmentTests(unittest.TestCase):
         code, missing = self.cli("team-history", "--agent", "team-worker", "--task-id", "no-such-task")
         self.assertEqual((code, missing["error"]["code"]), (2, "team_task_missing"))
 
-    def test_roster_groups_workers_by_domain_with_current_queued_and_paged_output(self):
+    def test_roster_lists_workers_with_current_queued_and_paged_output(self):
         document = {"id": "flow-team", "title": "Team flow", "tasks": []}
         for index, agent in enumerate(("team-worker", "team-other")):
             request = self.root / f"flow-{index}.md"
@@ -151,9 +152,9 @@ class TeamAssignmentTests(unittest.TestCase):
         self.assertEqual([task["taskId"] for task in workers["team-worker"]["currentTasks"]], ["part-0"])
         self.assertEqual(workers["team-other"]["availability"], "queued")
         self.assertEqual([task["taskId"] for task in workers["team-other"]["queuedTasks"]], ["part-1"])
-        group = next(item for item in roster["domains"] if item["name"] == "team runtime")
-        # team-other has no session or run yet; its queued task still lists it in its domain.
-        self.assertEqual(group["workers"], ["team-other", "team-worker"])
+        # team-other has no session or run yet; its queued task still lists it. Workers are not grouped by domain.
+        self.assertEqual(sorted(workers), ["team-other", "team-worker"])
+        self.assertNotIn("domains", roster)
         self.assertIsNone(workers["team-other"]["role"])
         # Lossless pages reassemble the same document.
         code, page = self.cli("team-roster", "--offset", "0", "--length", "500")

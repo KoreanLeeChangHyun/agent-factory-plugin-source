@@ -373,14 +373,14 @@
     "--project-id"
    ],
    "command": "claim",
-   "description": "Conductor: claim files or directories your domain is about to change; an overlap with another domain's claim is reported to both at once Conductor (Main) only.",
+   "description": "Conductor: claim files or directories your performers are about to change; an overlap with another conductor's claim is reported to both at once Conductor (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
      "intent": {
-      "description": "What your domain changes there and why",
+      "description": "What your performers change there and why",
       "type": "string"
      },
      "paths": {
@@ -428,7 +428,7 @@
     "--project-id"
    ],
    "command": "release",
-   "description": "Conductor: release your domain's claims when that work is done Give exactly one of: claim, all. Conductor (Main) only.",
+   "description": "Conductor: release your claims when that work is done Give exactly one of: claim, all. Conductor (Main) only.",
    "effect": "records",
    "groups": [
     {
@@ -443,7 +443,7 @@
     "additionalProperties": false,
     "properties": {
      "all": {
-      "description": "Release every claim of your domain",
+      "description": "Release every claim you hold",
       "type": "boolean"
      },
      "claim": {
@@ -495,7 +495,7 @@
     "--project-id"
    ],
    "command": "change",
-   "description": "Conductor: announce a finished change other domains may depend on (an interface, message format or shared file) Give exactly one of: message, message_file. Conductor (Main) only.",
+   "description": "Conductor: announce a finished change other conductors may depend on (an interface, message format or shared file) Give exactly one of: message, message_file. Conductor (Main) only.",
    "effect": "records",
    "groups": [
     {
@@ -544,7 +544,7 @@
     "--project-id"
    ],
    "command": "status",
-   "description": "Conductor: the project status board, per domain its conductor, working performers and claims Conductor (Main) only.",
+   "description": "Conductor: the project status board, per working conductor its working performers and claims Conductor (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -4482,6 +4482,14 @@
      "negatable": false,
      "repeat": false,
      "storeFalse": false
+    },
+    {
+     "flag": "--work-profile",
+     "key": "work_profile",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
     }
    ],
    "bound": [
@@ -4524,6 +4532,17 @@
       "type": "string"
      },
      "work_agent": {
+      "type": "string"
+     },
+     "work_profile": {
+      "description": "Work profile this follow-up needs; required for actor main and must equal the loop's profile, otherwise start a new loop with that profile",
+      "enum": [
+       "work",
+       "workLight",
+       "explore",
+       "scribe",
+       "designer"
+      ],
       "type": "string"
      },
      "workflow_id": {
@@ -4946,6 +4965,14 @@
      "negatable": false,
      "repeat": false,
      "storeFalse": false
+    },
+    {
+     "flag": "--work-profile",
+     "key": "work_profile",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
     }
    ],
    "bound": [
@@ -4987,6 +5014,17 @@
       "type": "string"
      },
      "work_agent": {
+      "type": "string"
+     },
+     "work_profile": {
+      "description": "Work profile this follow-up needs; required for actor main and must equal the loop's profile, otherwise start a new loop with that profile",
+      "enum": [
+       "work",
+       "workLight",
+       "explore",
+       "scribe",
+       "designer"
+      ],
       "type": "string"
      }
     },
@@ -5869,7 +5907,7 @@
     "--project-id"
    ],
    "command": "team-roster",
-   "description": "Workers by domain with availability, current, queued, waiting and failed tasks Conductor (Main) only.",
+   "description": "Workers with availability, current, queued, waiting and failed tasks Conductor (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -6113,365 +6151,6 @@
     "main"
    ],
    "script": "commit.py"
-  },
-  {
-   "arguments": [],
-   "bound": [
-    "--project-root",
-    "--runtime-home",
-    "--project-id"
-   ],
-   "command": "list",
-   "description": "Read the project's domains, worker memberships, unresolved workers and recent change history Conductor (Main) only.",
-   "effect": "read",
-   "groups": [],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {},
-    "type": "object"
-   },
-   "name": "domains_list",
-   "roles": [
-    "main"
-   ],
-   "script": "domains.py"
-  },
-  {
-   "arguments": [
-    {
-     "flag": "--actor",
-     "key": "actor",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--source",
-     "key": "source",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--expected-revision",
-     "key": "expected_revision",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--name",
-     "key": "name",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    }
-   ],
-   "bound": [
-    "--project-root",
-    "--runtime-home",
-    "--project-id"
-   ],
-   "command": "create",
-   "description": "Create a domain with a real work-area name; for ai an existing matching name is reused Conductor (Main) only.",
-   "effect": "records",
-   "groups": [],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "actor": {
-      "description": "human for control-center edits; ai for Main. Main may not change Human edits",
-      "enum": [
-       "human",
-       "ai"
-      ],
-      "type": "string"
-     },
-     "expected_revision": {
-      "description": "Fail with domain_conflict if the list changed since this revision",
-      "type": "string"
-     },
-     "name": {
-      "type": "string"
-     },
-     "source": {
-      "description": "Evidence for the change, such as the Main run ID",
-      "type": "string"
-     }
-    },
-    "required": [
-     "actor",
-     "name",
-     "source"
-    ],
-    "type": "object"
-   },
-   "name": "domains_create",
-   "roles": [
-    "main"
-   ],
-   "script": "domains.py"
-  },
-  {
-   "arguments": [
-    {
-     "flag": "--actor",
-     "key": "actor",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--source",
-     "key": "source",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--expected-revision",
-     "key": "expected_revision",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--agent",
-     "key": "agent",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--name",
-     "key": "name",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    }
-   ],
-   "bound": [
-    "--project-root",
-    "--runtime-home",
-    "--project-id"
-   ],
-   "command": "link",
-   "description": "Main: reuse or create the named domain and place the worker unless the Human placed it Conductor (Main) only.",
-   "effect": "records",
-   "groups": [],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "actor": {
-      "description": "human for control-center edits; ai for Main. Main may not change Human edits",
-      "enum": [
-       "human",
-       "ai"
-      ],
-      "type": "string"
-     },
-     "agent": {
-      "type": "string"
-     },
-     "expected_revision": {
-      "description": "Fail with domain_conflict if the list changed since this revision",
-      "type": "string"
-     },
-     "name": {
-      "type": "string"
-     },
-     "source": {
-      "description": "Evidence for the change, such as the Main run ID",
-      "type": "string"
-     }
-    },
-    "required": [
-     "actor",
-     "agent",
-     "name",
-     "source"
-    ],
-    "type": "object"
-   },
-   "name": "domains_link",
-   "roles": [
-    "main"
-   ],
-   "script": "domains.py"
-  },
-  {
-   "arguments": [
-    {
-     "flag": "--agent",
-     "key": "agent",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    }
-   ],
-   "bound": [
-    "--project-root",
-    "--runtime-home",
-    "--project-id"
-   ],
-   "command": "conductors",
-   "description": "Read one chat's conductor (Main) sessions and the domain label of each Conductor (Main) only.",
-   "effect": "read",
-   "groups": [],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "agent": {
-      "description": "Any Main session of the chat, such as your own agent ID",
-      "type": "string"
-     }
-    },
-    "required": [
-     "agent"
-    ],
-    "type": "object"
-   },
-   "name": "domains_conductors",
-   "roles": [
-    "main"
-   ],
-   "script": "domains.py"
-  },
-  {
-   "arguments": [
-    {
-     "flag": "--actor",
-     "key": "actor",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--source",
-     "key": "source",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--expected-revision",
-     "key": "expected_revision",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--agent",
-     "key": "agent",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--domain-id",
-     "key": "domain_id",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--name",
-     "key": "name",
-     "kind": "string",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    },
-    {
-     "flag": "--clear",
-     "key": "clear",
-     "kind": "boolean",
-     "negatable": false,
-     "repeat": false,
-     "storeFalse": false
-    }
-   ],
-   "bound": [
-    "--project-root",
-    "--runtime-home",
-    "--project-id"
-   ],
-   "command": "label-conductor",
-   "description": "Label a conductor (Main) session with a domain; ai cannot change a label the Human set Give exactly one of: domain_id, name, clear. Conductor (Main) only.",
-   "effect": "records",
-   "groups": [
-    {
-     "keys": [
-      "domain_id",
-      "name",
-      "clear"
-     ],
-     "required": true
-    }
-   ],
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "actor": {
-      "description": "human for control-center edits; ai for Main. Main may not change Human edits",
-      "enum": [
-       "human",
-       "ai"
-      ],
-      "type": "string"
-     },
-     "agent": {
-      "description": "The Main session to label, from conductors",
-      "type": "string"
-     },
-     "clear": {
-      "description": "Remove the session's label",
-      "type": "boolean"
-     },
-     "domain_id": {
-      "description": "A listed domain",
-      "type": "string"
-     },
-     "expected_revision": {
-      "description": "Fail with domain_conflict if the list changed since this revision",
-      "type": "string"
-     },
-     "name": {
-      "description": "A domain name: an existing domain is reused, otherwise it is created",
-      "type": "string"
-     },
-     "source": {
-      "description": "Evidence for the change, such as the Main run ID",
-      "type": "string"
-     }
-    },
-    "required": [
-     "actor",
-     "agent",
-     "source"
-    ],
-    "type": "object"
-   },
-   "name": "domains_label_conductor",
-   "roles": [
-    "main"
-   ],
-   "script": "domains.py"
   }
  ]
 }

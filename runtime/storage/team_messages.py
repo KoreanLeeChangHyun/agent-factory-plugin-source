@@ -182,7 +182,7 @@ def after_queue(runtime_root: Path, agents_root: Path, message: dict[str, Any], 
     if idle(agents_root, message["to"]):
         notify_lead(runtime_root, agents_root, message["to"], [message],
                     "it had already finished its work when the message arrived.")
-    from conductor import rooms  # Rooms read the domain store; messages themselves do not.
+    from conductor import rooms  # Rooms import messages, so this import stays local.
     rooms.share_direct(runtime_root, agents_root, message)
 
 

@@ -31,10 +31,9 @@ metadata:
 | [`loop.py`](references/usage/loop.md) | Announced Work/Verification loop | [Agent](../agent/SKILL.md) |
 | [`conductor.py`](references/usage/conductor.md) | Durable chat execution routing, observation and report delivery | [Agent](../agent/SKILL.md) |
 | [`conductor_queue.py`](references/usage/conductor_queue.md) | Multi-conductor chat queue: durable ingress, fenced turns, delivery recovery and UI feed | [Agent](../agent/SKILL.md) |
-| [`messages.py`](references/usage/messages.md) | Provider-neutral teammate list, direct messages, domain and project rooms (claims, change notices, status board) and inbox | [Team messages](../agent/references/team-messages.md) |
+| [`messages.py`](references/usage/messages.md) | Provider-neutral teammate list, direct messages, conductor and project rooms (claims, change notices, status board) and inbox | [Team messages](../agent/references/team-messages.md) |
 | [`memory.py`](references/usage/memory.md) | Shared project memory: index, search, candidate entries, Human approval | [Shared memory](../agent/references/team-messages.md#memory) |
 | [`tool_server.py`](references/usage/tool_server.md) | Local stdio tool server each provider starts per run; offers these actions as native tools. Agents call the tools, not this script | [Native tools](../agent/references/team-messages.md#native-tools) |
-| [`domains.py`](references/usage/domains.md) | Shared project domain list and worker memberships (Human-protected) | [Task allocation](../agent/references/task-allocation.md#project-domains) |
 | [`evidence.py`](references/usage/evidence.md) | Screen capture with browser log, baseline-compared checks, shared environment holds | [Verification environment](../convention/references/verification-environment.md) |
 | [`testing.py`](references/usage/testing.md) | Test dependency detection/setup, saved environments and catalog; persistent browser/command/VS Code sessions, real actions, frozen checks and human review | [Test harness](references/testing-harness.md) |
 | [`operation_records.py`](references/usage/operation_records.md) | Read-only Task/Session/Decision/Observation lookup and record search | [Agent](../agent/SKILL.md) |

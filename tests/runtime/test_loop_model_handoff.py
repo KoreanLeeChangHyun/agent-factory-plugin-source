@@ -152,10 +152,8 @@ class LoopModelAndHandoffTests(unittest.TestCase):
         self.assertEqual(state["workflow"]["tasks"][0]["workAgentId"], "work-claude")
         self.assertEqual(state["execution"]["agentModels"]["work"], {"model": "claude-opus-5-5"})
         self.assertEqual(moved["handoffs"], [handoff])
-        # The new session continues the same task, so it joins the prior worker's domain.
-        from conductor import domains
-        stored = domains.read(Path(self.agent_exec.runtime_paths.resolve(self.root)["runtimeRoot"]))["assignments"]
-        self.assertEqual((moved["domainLink"]["basis"], stored["work-claude"]["domainId"]), ("prior-worker", stored["work-agent"]["domainId"]))
+        # Work-area domains were removed (Human decision 2026-11-05): a handoff places the new session nowhere.
+        self.assertNotIn("domainLink", moved)
         # The new session's result continues the same graph: its run is the one Verification checks.
         self.runtime.complete_work("work-claude", moved["latestWorkRunId"])
         verifying = self.reconcile(moved)
@@ -207,21 +205,3 @@ class LoopModelAndHandoffTests(unittest.TestCase):
         for message in ('{"message": "exceeded retry limit, last status: 429 Too Many Requests"}', "Claude execution failed: Claude AI usage limit reached|1792300000"):
             self.assertRegex(message, attempt.QUOTA_MESSAGE)
         self.assertNotRegex("Claude execution failed: error_during_execution", attempt.QUOTA_MESSAGE)
-
-    def test_handoff_without_a_domain_for_the_new_session_is_refused_before_stopping_the_writer(self):
-        from conductor import domains
-        started = self.start()
-        runtime_root = Path(self.agent_exec.runtime_paths.resolve(self.root)["runtimeRoot"])
-        legacy = domains.read(runtime_root)
-        del legacy["assignments"]["work-agent"]  # A worker recorded before membership was required.
-        (runtime_root / domains.FILE).write_text(json.dumps(legacy))
-        with self.assertRaises(self.agent_exec.ContractError) as raised:
-            self.handoff(started)
-        self.assertEqual(raised.exception.code, "domain_membership_required")
-        self.assertEqual(self.runtime.calls, [], "The running writer is not cancelled")
-        self.assertNotIn("handoffs", self.state(started))
-        self.assertNotIn("work-claude", domains.read(runtime_root)["assignments"])
-
-
-if __name__ == "__main__":
-    unittest.main()

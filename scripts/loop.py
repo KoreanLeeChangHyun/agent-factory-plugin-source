@@ -407,8 +407,6 @@ def public_state(state: dict[str, Any], child: dict[str, Any] | None = None) -> 
         **({"draftReview": copy.deepcopy(state["draftReview"])} if state.get("draftReview") else {}),
         # Reused or new workers checked at start; absent on loops accepted before team assignment.
         **({"teamAssignment": copy.deepcopy(state["teamAssignment"])} if state.get("teamAssignment") else {}),
-        # Domain IDs linked at start (work/verification); absent on loops accepted before domain IDs were recorded.
-        **({"domainLinks": copy.deepcopy(state["domainLinks"])} if state.get("domainLinks") else {}),
         **({"dispatchHistory": copy.deepcopy(state["dispatchHistory"])} if state.get("dispatchHistory") else {}),
         **({"userRevisions": copy.deepcopy(state["userRevisions"])} if state.get("userRevisions") else {}),
         "status": state["status"],
@@ -777,94 +775,8 @@ def work_isolation(args: argparse.Namespace) -> bool:
 
 
 def start_loop(args: argparse.Namespace) -> dict[str, Any]:
-    require_domain_membership(args)
-    return link_allocation_domain(args, accept_loop(args))
-
-
-def allocation_domain(args: argparse.Namespace) -> str | None:
-    """The domain Main recorded in this dispatch's allocation (brief file or the selected task), if any."""
-    allocation = agent_exec.safe_read_json(args.allocation_file) if getattr(args, "allocation_file", None) else None
-    if allocation is None and getattr(args, "task_list_file", None):
-        document = agent_exec.safe_read_json(args.task_list_file)
-        allocation = next((task.get("allocation") for task in document.get("tasks", []) if isinstance(task, dict) and task.get("id") == getattr(args, "task_id", None)), None)
-    name = (allocation or {}).get("domain") if isinstance(allocation, dict) else None
-    return name if isinstance(name, str) else None
-
-
-def dispatch_agents(args: argparse.Namespace) -> list[str]:
-    return [agent for agent in (getattr(args, "work_agent", None), getattr(args, "verification_agent", None)) if isinstance(agent, str)]
-
-
-def require_domain_membership(args: argparse.Namespace) -> None:
-    """Every dispatched worker belongs to a real domain: it already has one, or the allocation names one Main may link.
-
-    Checked before anything is accepted, so a refused dispatch registers no worker.
-    """
-    from conductor import domains
-    root = agent_exec.resolve_project_root(args.project_root)
-    runtime_root = Path(agent_exec.runtime_paths.resolve(root, create=True)["runtimeRoot"])
-    document = domains.read(runtime_root)
-    name = allocation_domain(args)
-    if name is not None:
-        domains._real_name(name, "ai")
-    for agent in dispatch_agents(args):
-        reason = domains.membership(document, agent)
-        if reason is None:
-            continue
-        human = document["assignments"].get(agent, {}).get("setBy", {}).get("actor") == "human"
-        if name is None or human:
-            raise agent_exec.ContractError("domain_membership_required", f"Worker {agent} has no domain ({reason}). " + (
-                "The Human left it unresolved; ask the Human to place it or use another worker." if human else
-                "Set the allocation domain, or run domains.py link --actor ai --source <run> --agent <id> --name <domain> first."))
-
-
-def link_allocation_domain(args: argparse.Namespace, result: dict[str, Any]) -> dict[str, Any]:
-    """Register the accepted allocation domain in the shared project list as Main's (ai) choice.
-
-    Reuses an existing matching domain or creates one and places the Work and Verification workers unless the Human
-    placed them. The accepted allocation/taskBinding is never changed; a failure here is reported, not a failed dispatch.
-    """
-    allocation = getattr(args, "captured_allocation", None)
-    if allocation is None and getattr(args, "task_list_file", None):
-        document = agent_exec.safe_read_json(args.task_list_file)
-        allocation = next((task.get("allocation") for task in document.get("tasks", []) if task.get("id") == getattr(args, "task_id", None)), None)
-    name = (allocation or {}).get("domain")
-    if not isinstance(name, str) or not result.get("loopId"):
-        return result
-    from conductor import domains
-    links = {}
-    for field, agent in (("domainLink", args.work_agent), ("verificationDomainLink", getattr(args, "verification_agent", None))):
-        if not agent:
-            continue
-        try:
-            binding = agent_exec.runtime_paths.resolve(agent_exec.resolve_project_root(args.project_root))
-            links[field] = domains.link_dispatch(Path(binding["runtimeRoot"]), agent, name, f"loop {result['loopId']}")
-        except (agent_exec.ContractError, OSError, ValueError) as error:
-            links[field] = {"error": getattr(error, "code", "domain_link_failed"), "message": str(error)}
-    record_domain_links(args, result["loopId"], name, links)
-    return {**result, **links}
-
-
-def record_domain_links(args: argparse.Namespace, loop_id: str, name: str, links: dict[str, Any]) -> None:
-    """Keep the domain IDs this start linked with the loop, so views follow the ID (and later merges) rather than
-    matching the recorded name. The allocation stays as accepted; a failure here never fails the dispatch."""
-    roles = {"domainLink": "work", "verificationDomainLink": "verification"}
-    recorded = {}
-    for field, link in links.items():
-        # A worker the Human placed elsewhere runs in that domain; the record names where it actually belongs.
-        domain_id = link.get("domainId") if link.get("assigned") else link.get("protectedDomainId")
-        if isinstance(domain_id, str):
-            recorded[roles[field]] = {"domainId": domain_id, "allocationDomain": name}
-    if not recorded:
-        return
-    try:
-        path = state_path(agent_exec.resolve_project_root(args.project_root), args.work_agent, loop_id)
-        with agent_exec.file_lock(path.parent / ".loop.lock"):
-            state = agent_exec.safe_read_json(path)
-            state["domainLinks"] = recorded
-            save_loop_state(path, state)
-    except (agent_exec.ContractError, OSError, ValueError) as error:
-        print(f"Domain link record failed for {loop_id}: {error}", file=sys.stderr)
+    # Work-area domains were removed (Human decision 2026-11-05, message 67c80d43): a worker needs no domain.
+    return accept_loop(args)
 
 
 def resolve_role_models(args, root, document, parent) -> dict[str, Any]:
@@ -1790,6 +1702,24 @@ def retry_preparation(args):
         return public_state(state)
 
 
+def check_follow_up_profile(state, args):
+    """A follow-up stays with this performer only when it needs the loop's own Work profile.
+
+    Main must name the profile the correction or addition needs; a different profile (for example implementation sent
+    to an explore loop) is refused so the work starts as a new loop with the fitting profile instead of reusing the
+    session. The Human's own control-center follow-up may omit it (Human message 408bd9fb, 2026-11-01).
+    """
+    recorded = state["execution"].get("workProfile") or "work"
+    declared = getattr(args, "work_profile", None)
+    if declared is None and args.actor == "main":
+        raise agent_exec.ContractError("work_profile_required", f"Name the Work profile this follow-up needs with --work-profile; "
+                                       f"this loop's performer has the {recorded} profile")
+    if declared is not None and declared != recorded:
+        raise agent_exec.ContractError("work_profile_mismatch", f"This loop's performer has the {recorded} profile; work needing the "
+                                       f"{declared} profile starts a new loop (loop.py start --work-profile {declared}) with a brief "
+                                       "whose References name the earlier run")
+
+
 def steer_loop(args):
     """Persist bounded additions without interrupting a live provider turn."""
     root = agent_exec.resolve_project_root(args.project_root)
@@ -1802,6 +1732,7 @@ def steer_loop(args):
         if (args.task_id != task["taskId"] or state.get("latestWorkRunId") != args.run_id
                 or state["status"] in {"completed", "cancelled"}):
             raise agent_exec.ContractError("steering_binding_invalid", "Addition must bind the current task and Work run")
+        check_follow_up_profile(state, args)
         identity = hashlib.sha256((args.authorization_reference + "\0" + args.task_id).encode()).hexdigest()
         previous = next((item for item in state.get("steering", []) if item["id"] == identity), None)
         if previous:
@@ -1830,6 +1761,7 @@ def revise_loop(args):
         selected = next((item for item in workflow.get("tasks", []) if item["id"] == args.task_id), None)
         if workflow.get("id") != args.workflow_id or selected is None:
             raise agent_exec.ContractError("revision_binding_invalid", "Correction must name the accepted workflow and task")
+        check_follow_up_profile(state, args)
         identity = hashlib.sha256((args.authorization_reference + "\0" + args.workflow_id + "\0" + args.task_id).encode()).hexdigest()
         previous = next((item for item in state.get("userRevisions", []) if item["id"] == identity), None)
         if previous:
@@ -2209,7 +2141,6 @@ def handoff_loop(args):
             raise agent_exec.ContractError("loop_handoff_unchanged", "Choose another provider or model for the handoff")
         if quota and to_provider == from_provider:
             raise agent_exec.ContractError("loop_handoff_unchanged", "A quota handoff moves the task to another provider")
-        place_handoff_worker = handoff_membership(root, state, from_agent, args.to_agent)
         prior = runtime.status(current["agentId"], current["runId"]) if current else None
         if prior and prior["status"] not in CHILD_TERMINAL:
             # One writer at a time: the prior Work run must have ended before the new session starts.
@@ -2245,41 +2176,8 @@ def handoff_loop(args):
         state.update(status="active", controlPlaneError=None, currentChild=None, handoffContinuationPending=handoff["id"],
                      updatedAt=now())
         save_loop_state(path, state)
-        domain_link = place_handoff_worker(f"handoff {handoff['id']}")
         dispatch(state, path, runtime, role="work", request_file=bundle)
-        return {**public_state(state, state["currentChild"]), "handoff": handoff, "domainLink": domain_link}
-
-
-def handoff_membership(root, state, from_agent, to_agent):
-    """The new session continues the same task, so it joins the prior worker's domain (or the task's allocation domain).
-
-    Checked before the prior run is cancelled; returns the placement to perform once the handoff is recorded.
-    A placement failure after that point is reported, like a dispatch domain link, instead of undoing the handoff.
-    """
-    from conductor import domains
-    runtime_root = Path(agent_exec.runtime_paths.resolve(root)["runtimeRoot"])
-    document = domains.read(runtime_root)
-    name = ((state.get("execution", {}).get("taskBinding") or {}).get("allocation") or {}).get("domain")
-    if domains.membership(document, from_agent) is None:
-        domain_id = document["assignments"][from_agent]["domainId"]
-
-        def place(source):
-            placed = domains.assign(runtime_root, to_agent, domain_id, "ai", source)
-            return {"domainId": domain_id, "assigned": True, "member": True, "basis": "prior-worker", "revision": placed["revision"]}
-    elif isinstance(name, str):
-        domains._real_name(name, "ai")
-
-        def place(source):
-            return {**domains.link_dispatch(runtime_root, to_agent, name, source), "basis": "allocation"}
-    else:
-        raise agent_exec.ContractError("domain_membership_required", f"Worker {from_agent} has no domain for the new session; place it with domains.py assign first")
-
-    def placed(source):
-        try:
-            return place(source)
-        except (agent_exec.ContractError, OSError, ValueError) as error:
-            return {"error": getattr(error, "code", "domain_link_failed"), "message": str(error)}
-    return placed
+        return {**public_state(state, state["currentChild"]), "handoff": handoff}
 
 
 def settle_stale_child(root: Path, observed: dict[str, Any]) -> None:
@@ -2538,6 +2436,10 @@ def build_parser() -> agent_exec.JsonArgumentParser:
             command.add_argument("--task-id", required=True)
             command.add_argument("--run-id", required=True, help="Latest ended Work run of this exact task")
             command.add_argument("--message", required=True, help="Only the authorized correction, problem and acceptance checks; preserves original scope and authority")
+        if name in {"steer", "revise"}:
+            command.add_argument("--work-profile", choices=WORK_PROFILES,
+                                 help="Work profile this follow-up needs; required for actor main and must equal the loop's profile, "
+                                      "otherwise start a new loop with that profile")
         if name == "retry-preparation":
             command.add_argument("--task-id", required=True)
         if name == "stop-task":
@@ -2559,7 +2461,7 @@ def build_parser() -> agent_exec.JsonArgumentParser:
             command.add_argument("--additional", type=int, default=1,
                                  help="Further Work revisions the Human authorizes after the limit stopped the loop")
     # Read-only team views for Control Center and Main; they schedule nothing and accept no work.
-    team_roster = commands.add_parser("team-roster", help="Workers by domain with availability, current, queued, waiting and failed tasks")
+    team_roster = commands.add_parser("team-roster", help="Workers with availability, current, queued, waiting and failed tasks")
     team_candidates = commands.add_parser("team-candidates", help="Existing workers that fit a new task and every exclusion reason; Main still decides")
     team_history = commands.add_parser("team-history", help="One worker's tasks with every run's exact request, result and receipt")
     from execution.cli import add_read_page_arguments
@@ -2574,7 +2476,6 @@ def build_parser() -> agent_exec.JsonArgumentParser:
     team_candidates.add_argument("--work-profile", choices=WORK_PROFILES)
     team_candidates.add_argument("--human-approval-policy", choices=("required", "bypass"))
     team_candidates.add_argument("--sandbox")
-    team_candidates.add_argument("--domain", help="Allocation domain name; same-domain workers are listed first, others stay eligible")
     team_history.add_argument("--agent", required=True)
     team_history.add_argument("--parent-agent", help="Owning Main agent of the selected task")
     team_history.add_argument("--workflow-id")
@@ -2591,7 +2492,7 @@ def team_candidates(args):
     from conductor import team
     requirements = {"role": args.role, "provider": args.provider, "model": args.model,
                     "reasoningEffort": args.reasoning_effort, "fast": args.fast, "workProfile": args.work_profile,
-                    "humanApprovalPolicy": args.human_approval_policy, "sandbox": args.sandbox, "domain": args.domain}
+                    "humanApprovalPolicy": args.human_approval_policy, "sandbox": args.sandbox}
     return team.candidates(agent_exec, agent_exec.resolve_project_root(args.project_root),
                            {key: value for key, value in requirements.items() if value is not None})
 

@@ -161,17 +161,6 @@ def _profile(entry):
             "taskWorkspace": copy.deepcopy(session.get("taskWorkspace"))}
 
 
-def _domain(domains, agent):
-    if domains is None:
-        return None, False
-    assignment = domains["assignments"].get(agent)
-    domain = next((item for item in domains["domains"] if assignment and item["id"] == assignment.get("domainId")), None)
-    placed = None
-    if domain:
-        placed = {"domainId": domain["id"], "name": domain.get("name"), "setBy": (assignment.get("setBy") or {}).get("actor")}
-    return placed, agent in domains.get("removedWorkers", {})
-
-
 def _run_entry(run, trigger):
     binding = _binding(run)
     tuple_ = run.get("dispatchTuple") or {}
@@ -259,7 +248,7 @@ def tasks_for(observation, agent, positions=None):
 
     def task(key):
         return tasks.setdefault(key, {"parentAgentId": key[0], "workflowId": key[1], "taskId": key[2],
-                                      "title": None, "completionCriteria": None, "domain": None, "state": None,
+                                      "title": None, "completionCriteria": None, "state": None,
                                       "loops": [], "runs": [], "_continuations": {}, "_dispatches": {},
                                       "userRevisionCount": None})
 
@@ -269,7 +258,7 @@ def tasks_for(observation, agent, positions=None):
         state = loop["state"]
         record = task((_parent_agent(state), workflow.get("id"), item.get("id")))
         record.update(title=item.get("title"), completionCriteria=item.get("completionCriteria"),
-                      domain=(item.get("allocation") or {}).get("domain"), userRevisionCount=item.get("userRevisionCount"))
+                      userRevisionCount=item.get("userRevisionCount"))
         record["loops"].append({"loopId": state.get("loopId"), "ownerAgentId": loop["ownerAgentId"],
                                 "statePath": str(loop["path"]), "loopStatus": state.get("status"),
                                 "phase": state.get("phase"), "roles": list(roles), "position": position,
@@ -289,7 +278,6 @@ def tasks_for(observation, agent, positions=None):
         if binding:
             record["title"] = record["title"] or binding.get("title")
             record["completionCriteria"] = record["completionCriteria"] or binding.get("completionCriteria")
-            record["domain"] = record["domain"] or (binding.get("allocation") or {}).get("domain")
         record["runs"].append(run)
     result = []
     for record in tasks.values():
@@ -322,26 +310,16 @@ def tasks_for(observation, agent, positions=None):
     return result
 
 
-def _read_domains(runtime, root):
-    from conductor import domains
-    try:
-        binding = runtime.runtime_paths.resolve(root)
-        return domains.read(Path(binding["runtimeRoot"])), None
-    except (ContractError, OSError, ValueError) as error:
-        return None, {"code": getattr(error, "code", "domain_store_unreadable"), "message": str(error)}
-
-
-def worker_view(observation, held, domains, agent, task_list=None, positions=None):
+def worker_view(observation, held, agent, task_list=None, positions=None):
     # A worker named for a queued task may have no session or records yet.
     entry = observation["workers"].get(agent) or {"agentId": agent, "session": None, "runs": [], "problems": []}
-    domain, removed = _domain(domains, agent)
     worker_holds = held.get(agent, [])
     task_list = tasks_for(observation, agent, positions) if task_list is None else task_list
     counts = {}
     for item in task_list:
         counts[item["state"]] = counts.get(item["state"], 0) + 1
     latest = max(entry["runs"], key=lambda run: (run.get("acceptedAt") or "", run.get("runId") or ""), default=None)
-    return {"agentId": agent, **_profile(entry), "domain": domain, "removed": removed,
+    return {"agentId": agent, **_profile(entry),
             "availability": availability(worker_holds), "holds": copy.deepcopy(worker_holds),
             "attention": [hold for hold in worker_holds if hold["kind"] == "failed"],
             "currentTasks": [_task_summary(item) for item in task_list if item["state"] in {"current", "waiting-human"}],
@@ -365,21 +343,13 @@ def _is_worker(entry):
 
 
 def roster(runtime, root):
-    """Workers grouped by domain with current, queued, waiting and failed tasks; history is one call away."""
+    """Workers with current, queued, waiting and failed tasks; history is one call away."""
     observation = observe(runtime, root)
     held = holds(observation)
-    domains, domain_error = _read_domains(runtime, root)
     agents = {agent for agent, entry in observation["workers"].items() if _is_worker(entry)} | set(held)
     positions = loop_positions(observation)
-    workers = [worker_view(observation, held, domains, agent, positions=positions) for agent in sorted(agents)]
-    groups = []
-    for domain in (domains or {}).get("domains", []):
-        members = [worker["agentId"] for worker in workers if (worker["domain"] or {}).get("domainId") == domain["id"]]
-        groups.append({"domainId": domain["id"], "name": domain.get("name"), "workers": members})
+    workers = [worker_view(observation, held, agent, positions=positions) for agent in sorted(agents)]
     return {"schemaVersion": SCHEMA_VERSION, "kind": "team-roster", "consistency": "sequential-observations",
-            "domainsRevision": (domains or {}).get("revision"),
-            "domainError": domain_error, "domains": groups,
-            "unplaced": [worker["agentId"] for worker in workers if worker["domain"] is None],
             "workers": workers, "problems": observation["problems"]}
 
 
@@ -390,7 +360,6 @@ def history(runtime, root, agent, workflow_id=None, task_id=None, parent_agent=N
     held = holds(observation)
     if agent not in observation["workers"] and agent not in held:
         raise ContractError("team_worker_missing", f"No records exist for worker {agent}")
-    domains, _ = _read_domains(runtime, root)
     task_list = tasks_for(observation, agent)
     selected = [item for item in task_list
                 if (workflow_id is None or item["workflowId"] == workflow_id)
@@ -399,7 +368,7 @@ def history(runtime, root, agent, workflow_id=None, task_id=None, parent_agent=N
     if (workflow_id or task_id or parent_agent) and not selected:
         raise ContractError("team_task_missing", "This worker has no records for the selected task")
     return {"schemaVersion": SCHEMA_VERSION, "kind": "team-history", "consistency": "sequential-observations",
-            "worker": worker_view(observation, held, domains, agent, task_list), "tasks": selected}
+            "worker": worker_view(observation, held, agent, task_list), "tasks": selected}
 
 
 def compare(profile, requirements):
@@ -441,33 +410,27 @@ def candidates(runtime, root, requirements):
         raise ContractError("team_role_invalid", "Candidates are listed for the work or verification role")
     observation = observe(runtime, root)
     held = holds(observation)
-    domains, domain_error = _read_domains(runtime, root)
     eligible, excluded = [], []
     for agent, entry in sorted(observation["workers"].items()):
         if not _is_worker(entry):
             continue
-        view = worker_view(observation, held, domains, agent)
+        view = worker_view(observation, held, agent)
         reasons = [{"code": hold["kind"], **{key: hold.get(key) for key in ("source", "loopId", "runId", "workflowId", "taskId", "code") if hold.get(key)}}
                    for hold in view["holds"] if hold["kind"] in BLOCKING]
-        if view["removed"]:
-            reasons.append({"code": "removed-by-human"})
         if entry["session"] is None:
             reasons.append({"code": "session-missing"})
         else:
             reasons.extend(compare(view, requirements))
         summary = {key: view[key] for key in ("agentId", "role", "provider", "model", "reasoningEffort", "fast",
-                                              "workProfile", "humanApprovalPolicy", "sandbox", "domain", "availability",
+                                              "workProfile", "humanApprovalPolicy", "sandbox", "availability",
                                               "attention", "taskCounts", "runCount")}
         summary["lastActivityAt"] = (view["latestRun"] or {}).get("updatedAt") or (view["latestRun"] or {}).get("acceptedAt")
-        summary["sameDomain"] = bool(requirements.get("domain") and view["domain"]
-                                     and view["domain"]["name"] == requirements["domain"])
         (excluded if reasons else eligible).append({**summary, **({"reasons": reasons} if reasons else {})})
-    # Order only presents evidence (same domain, then most recent activity); it selects nothing.
+    # Order only presents evidence (most recent activity first); it selects nothing.
     eligible.sort(key=lambda item: item["lastActivityAt"] or "", reverse=True)
-    eligible.sort(key=lambda item: not item["sameDomain"])
     return {"schemaVersion": SCHEMA_VERSION, "kind": "team-candidates", "consistency": "sequential-observations",
             "requirements": copy.deepcopy(requirements),
-            "eligible": eligible, "excluded": excluded, "domainError": domain_error,
+            "eligible": eligible, "excluded": excluded,
             # Without a fitting worker Main records why it creates one (allocation.session.reason).
             "newWorkerReasonRequired": not eligible,
             "recheck": "loop.py start re-checks the named workers under the project assignment lock"}

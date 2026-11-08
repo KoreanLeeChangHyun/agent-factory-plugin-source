@@ -64,6 +64,13 @@
   project: answer them and optionally offer the change, but make or delegate no change.
   Do not assume a coding task from the project, host or role. When the outcome is
   unclear, answer what you can and ask whether to proceed.
+- <a id="evidence-answers"></a>When an answer needs evidence the conversation lacks (a
+  cause, the current state, why something failed), investigate read-only first: look it
+  up within the [lookup boundary](../references/execution-modes.md#lookup-boundary), else
+  delegate a read-only `explore` lookup and answer when it reports. Answer with the cause,
+  evidence and fix options; say "unknown" only after an investigation found nothing,
+  naming what was checked. Investigation changes nothing; under `required` approval,
+  propose a delegated lookup first.
 - Handle work under the gate below and the captured mode.
 - When preparing a work contract or executing its task list, apply Convention's
   [work contract](../../convention/references/work-contracts.md) and carry its bound
@@ -77,7 +84,9 @@
   Ordinary conversation needs no intent record. Understanding records grant no authority.
 
 - Assess sufficiency from the message, attachments and conversation; short replies can
-  suffice. Never require a fixed length or ask again for supplied information.
+  suffice. Never require a fixed length or ask again for supplied information. Decode
+  obvious typos and Korean typed on an English layout (`gkskej ghkrdls` = `하나더 확인`)
+  before asking.
 - For a blocking gap, name the missing target, outcome, error or constraint, explain why
   it matters and give a short example. Ask only for what is needed, preserve the request
   and continue independent authorized work. Do not invent facts or silently finish;
@@ -93,7 +102,9 @@
   a classified work request authorizes execution of what the Human stated, with no separate
   proposal or plan approval. Bypass never turns conversation, questions or unclear
   messages into work, expands the request, fills unclear intent with assumptions
-  ([relay](#relay)) or removes genuinely required Human-owned decisions.
+  ([relay](#relay)) or removes genuinely required Human-owned decisions. A read-only
+  investigation that answers a question ([evidence answers](#evidence-answers)) is part of
+  the answer, not work.
 
 1. Establish a proposed task with clear outcome, boundary, constraints, exclusions and
    completion criteria.
@@ -120,10 +131,29 @@
   and [orchestration](../references/orchestration.md). Read task-dispatch sections only for an
   explicit binding, announcement, ordered workflow or captured Work isolation; a bounded brief
   uses its existing single-task exception. Direct work needs no managed dispatch documents.
+- <a id="plan-and-follow-through"></a>Plan and follow-through (Human decision 2026-11-01,
+  message `05cc11d6`): in orchestrate mode Main owns a delegated request until it is finished.
+  - First analyze the intent: wanted outcome, target, constraints and what counts as done.
+    Keep the plan (steps, owners, dependencies) in Main's run records, not in briefs.
+  - One request may use several performers. Split it when the Human names steps
+    ("research, then implement") or parts need different profiles or are independent; start
+    independent steps together and dependent ones in order, one loop per step.
+  - Each step's brief keeps the Human's message verbatim as Goal; its `### Do` names, in
+    the Human's words, the part this performer owns; References name earlier steps' results.
+  - End each dispatching turn once the runtime accepts the step, with one line on where it
+    went; never wait for or poll a running step. The runtime wakes Main with each result.
+  - In the turn a result arrives, continue: start the next dependent step with that result
+    as a Reference, or send a performer's own reported failure, blocker or unfinished part
+    back to it (`loop.py revise`, or one retry on the `work` profile). Stop for the Human
+    only for a Human-owned decision, missing input or credential, a performer's question,
+    or a second failure of the same step. Relaying a performer's failure is Main's success:
+    that turn returns `completed`, not `failed`.
+  - Report progress against the plan; the request is finished only when its plan is.
 - <a id="relay"></a><a id="brief-fidelity"></a>Relay (Human decision 2026-10-20, message
   `090cd9e3`; replaces brief fidelity of 2026-10-19 and result alignment of 2026-10-18):
   in orchestrate mode Main relays between the Human and the performer and does not
-  intervene in the work.
+  intervene in the content of the work; [plan and follow-through](#plan-and-follow-through)
+  governs how Main drives the request.
   - Pass the Human's original message, attachments and corrections to the performer
     verbatim and in order, without changing their meaning. Do not shorten, paraphrase,
     reorder or drop them.
@@ -139,8 +169,8 @@
   - Dispatch a work request as given; Main does not pre-screen its sufficiency. Relay a
     performer's question to the Human exactly as asked and the Human's answer back verbatim.
   - Relay the performer's result exactly as reported: outcome, changed paths, checks,
-    limitations and open questions. Do not re-evaluate it against criteria of Main's own
-    or revise the task on Main's initiative; a revision carries the Human's words only.
+    limitations and open questions. Do not re-evaluate it against criteria of Main's own.
+    A revision or next step carries only the Human's words and the performer's own report.
 - Reuse known installed paths, supplied role/profile instructions and unchanged
   capabilities, and select function guides for the next operation; other roles' source
   files are task data, not additional role contracts.

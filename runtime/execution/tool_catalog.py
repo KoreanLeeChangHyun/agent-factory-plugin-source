@@ -60,8 +60,6 @@ COMMANDS = [
                    "handoff", "close", "stop-task", "refresh-progress", "extend-revisions", "recover-receipt",
                    "team-roster", "team-history")],
     ("coordination", None, (MAIN,), RECORDS), ("commit", None, (MAIN,), PROJECT),
-    ("domains", "list", (MAIN,), READ), ("domains", "create", (MAIN,), RECORDS), ("domains", "link", (MAIN,), RECORDS),
-    ("domains", "conductors", (MAIN,), READ), ("domains", "label-conductor", (MAIN,), RECORDS),
 ]
 
 # Choices a role may pass, where a tool's own command serves several authorities. Main never records

@@ -46,6 +46,10 @@
   Preserve progress, the exact blocker and a resumption path; never present an incomplete
   Goal as completed or repeat the same failed action without new evidence.
 - Preserve unrelated work and unspecified behavior.
+- A brief's Goal quotes the Human's whole message; when its `### Do` names one part of it,
+  that part is your task. Finish and report it; do not wait for, check or perform the other
+  steps, which Main assigns to other performers (observed 2026-11-07: an explorer kept
+  checking for the implementation step after reporting its research).
 
 ### 1.4. Records, contracts and context
 

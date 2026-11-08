@@ -692,13 +692,6 @@ def worker(runtime, args: argparse.Namespace) -> int:
                 runtime.mark_terminal(state_path, "cancelled")
                 heartbeat.update(status="cancelled", attempt=0, codex_pid=None)
                 return 1
-            if state.get("role") != "main":
-                from conductor import domains
-                try:
-                    domains.ensure_active(Path(runtime.runtime_paths.resolve(project_root)["runtimeRoot"]), args.agent)
-                except (runtime.ContractError, OSError, ValueError) as error:
-                    runtime.mark_terminal(state_path, "failed", {"code": getattr(error, "code", "domain_store_unreadable"), "message": str(error)})
-                    return 1
             max_attempts = int(state["maxAttempts"])
             while int(state.get("attempt", 0)) < max_attempts:
                 attempt = int(state.get("attempt", 0)) + 1

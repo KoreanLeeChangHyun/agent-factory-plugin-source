@@ -1,4 +1,10 @@
-"""One editable project list of work-area domains and worker memberships, shared by the Human and Main.
+"""Area store of the experimental conductor queue (conductor_queue.py, off by default).
+
+Work-area domains were removed from the product (Human decision 2026-11-05, message 67c80d43): conductors, loops,
+rooms and views no longer read or write this store, and domains.py is gone. Only the experimental conductor queue
+still keys its areas, hires and pool limits by these records. The text below describes the original store.
+
+One editable project list of work-area domains and worker memberships, shared by the Human and Main.
 
 Immutable execution evidence (allocation, taskBinding, receipts, run states) is never rewritten here: a task keeps
 the domain name Main recorded when it was accepted. This store only names domains and links workers to them.
@@ -13,6 +19,10 @@ Every project also has one common domain (Human decision 2026-10-29): the real a
 domains, not a fallback for unclassified work. It exists from the first read and is never deleted or merged away.
 Main ("conductor") sessions carry a domain label in the same store, so the conductor and the control center
 read and write one record; the same Human protection applies to those labels.
+Common-agent model (Human decision 2026-11-01): the conductor labeled with the common domain is the common agent. It
+creates domains and summarizes the overall situation; once a domain exists, the chat's distributor routes the user's
+requests for it to that domain's conductor, which works with its performers. The distributor may label a session the
+chat is opening (`<primary>-c<N>` of a recorded Main session) before its first run, so that run starts as the conductor.
 """
 from __future__ import annotations
 
@@ -298,6 +308,13 @@ def _main_session(runtime_root, agent_id):
         return False
 
 
+def _opening_session(runtime_root, agent_id):
+    """A `<primary>-c<N>` session the chat is opening: not recorded yet, but its chat's first Main session is."""
+    match = CONDUCTOR_LANE.fullmatch(agent_id)
+    return bool(match and match["primary"] != agent_id and _main_session(runtime_root, match["primary"])
+                and not (Path(runtime_root) / "agents" / agent_id / "session.json").exists())
+
+
 def conductors(runtime_root, agent_id):
     """One chat's conductor sessions with the domain each is labeled with (following merges)."""
     document = read(runtime_root)
@@ -314,10 +331,13 @@ def conductors(runtime_root, agent_id):
 def label_conductor(runtime_root, agent_id, actor, source, domain_id=None, name=None, clear=False, expected_revision=None):
     """Label a recorded Main session with one domain (by ID, or by name: reused, or created as for `create`), or clear
     the label. The label names the session in the chat and its routing; it changes no run, task or worker placement.
+    A session the chat is opening (`<primary>-c<N>` of a recorded Main session, not recorded yet) may be labeled
+    before its first run, so the distributor's new domain conductor starts with its domain.
     Main cannot change or clear a label the Human set."""
     if sum((domain_id is not None, name is not None, bool(clear))) != 1:
         raise ContractError("domain_label_invalid", "Give exactly one of a domain ID, a domain name or clear")
-    if not isinstance(agent_id, str) or not AGENT_ID.fullmatch(agent_id) or not _main_session(runtime_root, agent_id):
+    if (not isinstance(agent_id, str) or not AGENT_ID.fullmatch(agent_id)
+            or not (_main_session(runtime_root, agent_id) or _opening_session(runtime_root, agent_id))):
         raise ContractError("conductor_unknown", "Not a recorded Main session of this project; list them with conductors")
     by = _actor(actor, source)
     name = _real_name(name, actor) if name is not None else None
@@ -441,8 +461,11 @@ def delete(runtime_root, domain_id, actor, source, expected_revision=None):
             raise ContractError("domain_common_protected", COMMON_KEPT)
         if any(item.get("domainId") == domain_id for item in document["assignments"].values()):
             raise ContractError("domain_in_use", "This domain holds workers; merge or archive it instead")
-        if any(item.get("domainId") == domain_id for item in document["conductors"].values()):
+        labeled = [agent for agent, item in document["conductors"].items() if item.get("domainId") == domain_id]
+        if any(_main_session(runtime_root, agent) for agent in labeled):
             raise ContractError("domain_in_use", "Conductor sessions carry this domain as their label; relabel them or merge it instead")
+        for agent in labeled:  # A label given to a session that was opened but never recorded holds nothing.
+            del document["conductors"][agent]
         document["domains"] = [item for item in document["domains"] if item["id"] != domain_id]
         _event(document, by, "delete", domainId=domain_id, name=domain["name"])
         return {"domainId": domain_id, "deleted": True}
