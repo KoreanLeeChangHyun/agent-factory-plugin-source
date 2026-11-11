@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from adapters.antigravity.control import goal_commands
+from execution import conversation_fork
 from adapters.antigravity.policy import NOTICES, effort_arguments, native_model, permission_arguments, sandbox, validate
 from storage.errors import ContractError
 from hooks import orchestrator_guard, team_inbox
@@ -267,7 +268,8 @@ def cli_command(session, state, parts, phase=None):
         text = ("<agent-factory-instructions>\n" + parts.fixed + bindings
                 + f"\nWorking directory (resolve relative paths here): {working_directory}"
                 + "\n</agent-factory-instructions>\n\n"
-                + parts.dynamic + ("\n\n" + PLAN_REQUEST if phase == "plan" else ""))
+                + conversation_fork.history_prefix(session) + parts.dynamic
+                + ("\n\n" + PLAN_REQUEST if phase == "plan" else ""))
     notice = NOTICES.get("plan" if phase == "plan" else sandbox(session)["type"])
     if notice:
         text += "\n\n" + notice

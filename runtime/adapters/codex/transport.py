@@ -20,6 +20,7 @@ from contracts.receipts import receipt_judgment_defect
 from execution.prompts import PromptParts
 from execution.streaming import DeltaBuffer
 from execution.interview import codex_request_events, extract_markers
+from execution import conversation_fork
 from adapters.codex.capabilities import (  # noqa: F401 - re-exported; callers patch these names here
     NativeError, RpcError, CAPABILITY_CACHE_TTL, _cached_capabilities, _capability_identity, _probe_capabilities, inspect_capabilities,
 )
@@ -508,7 +509,8 @@ class Bridge(NotificationHandlers):
         if parts is not None:
             developer_instructions = prompt.fixed + codex_policy.PLAN_TOOL_INSTRUCTION
             full_prompt = prompt.full
-            prompt = prompt.dynamic
+            # A fork without a recorded turn continues from the earlier conversation as text (F04).
+            prompt = conversation_fork.history_prefix(self.session) + prompt.dynamic
         else:
             # Historical direct adapter callers retain full-prompt semantics.
             developer_instructions = full_prompt = prompt
@@ -555,6 +557,16 @@ class Bridge(NotificationHandlers):
             params["developerInstructions"] += "\nHost phase contract: while actual collaboration mode is plan, inspect and plan only, produce the planning output schema and no receipt. In default mode implement and follow the original final result/receipt contract. For taskMode plan, stop after planning; the host records its read-only completion receipt. Other Plan routes automatically transition within this same Work session after a planned result; required unresolved Human choices stop execution.\n"
         if self.session.get("model"):
             params["model"] = self.session["model"]
+        fork = conversation_fork.pending(self.session)
+        if fork and (fork.get("point") or {}).get("turnId"):
+            # A forked agent's first run continues the source thread through the fork point in a new thread
+            # (contract WC-cli-feature-parity F04); the source thread is not changed.
+            forked = self.rpc.call("thread/fork", {"threadId": fork["sessionId"], "lastTurnId": fork["point"]["turnId"],
+                                                   "excludeTurns": True, "cwd": params["cwd"]}, timeout=None)
+            fork_id = (forked.get("thread") or {}).get("id") if isinstance(forked, dict) else None
+            if not isinstance(fork_id, str) or not fork_id or fork_id == fork["sessionId"]:
+                raise NativeError("Codex did not create a distinct forked thread")
+            self.session["sessionId"] = fork_id
         prior = self.session.get("sessionId")
         if prior:
             params["threadId"] = prior

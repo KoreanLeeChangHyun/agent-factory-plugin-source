@@ -24,6 +24,7 @@ from adapters.claude.control import goal_record, publish_goal
 from adapters.claude.events import Events  # noqa: F401
 from adapters.claude.policy import validate
 from adapters.claude.task_progress import TaskProgress
+from execution import conversation_fork
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
@@ -169,10 +170,18 @@ def main():
             environment.update(orchestrator_guard.environment(state))
         phases = planning_phases(state)
         session_id = session.get("sessionId")
+        # A forked agent's first run continues the source session from the fork point in a new session
+        # (contract WC-cli-feature-parity F04); without a recorded point it gets the earlier conversation as text.
+        fork = conversation_fork.pending(session)
+        if fork and not (fork.get("point") or {}).get("assistantUuid"):
+            parts = PromptParts(parts.fixed, conversation_fork.history_prefix(session) + parts.dynamic)
         goal = None
         tasks = TaskProgress()  # One list across the plan and execute phases of this session.
         for index, phase in enumerate(phases):
             command, message = cli_command({**session, "sessionId": session_id}, state, parts, phase)
+            if session_id is None and fork and (fork.get("point") or {}).get("assistantUuid"):
+                command += ["--resume", fork["sessionId"], "--fork-session",
+                            "--resume-session-at", fork["point"]["assistantUuid"]]
             setup = setup_messages(session, state, phase) if goal is None else []
             if setup:
                 goal = GoalTracker(session, state)
