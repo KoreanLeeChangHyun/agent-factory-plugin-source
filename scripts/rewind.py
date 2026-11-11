@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Rewind the files an agent changed back to how they were before one of its runs.
+
+Everything that run and the agent's later runs changed is undone. Claude agents use Claude Code's own file
+checkpoints (`rewind_files`), which restore only files changed through its Write/Edit tools. Other providers keep no
+file checkpoints, so Agent Factory restores the Git snapshot it stored before the run, after storing the current
+state the same way so the rewind can be undone. Without --apply this only previews the files that would change.
+The conversation itself is not rewound.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from execution import checkpoints  # noqa: E402
+from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
+from storage import paths as runtime_paths  # noqa: E402
+from storage.errors import ContractError  # noqa: E402
+from storage.files import AGENT_ID, emit, error_document, safe_read_json  # noqa: E402
+from system.containment import now  # noqa: E402
+
+ACTIVE = ("accepted", "queued", "starting", "running")
+CLAUDE_LIMITATION = "Claude restores only files changed by its Write and Edit tools; shell-command changes stay."
+# Claude Code process markers of a host session must not describe the rewind process.
+HOST_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID")
+
+
+def build_parser():
+    parser = JsonArgumentParser(prog="rewind.py", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    files = commands.add_parser("files", help="Preview or restore files to their state before one of an agent's runs")
+    add_project_argument(files)
+    files.add_argument("--agent", required=True, help="Agent whose runs changed the files")
+    files.add_argument("--to-run", required=True, help="Run to undo, together with every later run of the agent")
+    files.add_argument("--apply", action="store_true", help="Restore the files; without it only the preview is returned")
+    return parser
+
+
+def claude_rewind(session: dict, user_message_id: str, apply: bool) -> dict:
+    """Ask Claude Code to rewind its own checkpoints in the agent's session; no model turn starts."""
+    session_id = session.get("sessionId")
+    if not session_id:
+        raise ContractError("rewind_session_missing", "The agent has no Claude session to rewind")
+    request_id = f"rewind-{uuid.uuid4()}"
+    request = {"type": "control_request", "request_id": request_id,
+               "request": {"subtype": "rewind_files", "user_message_id": user_message_id, **({} if apply else {"dry_run": True})}}
+    environment = {key: value for key, value in os.environ.items() if key not in HOST_MARKERS}
+    environment["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"] = "1"
+    result = subprocess.run([session.get("claude") or "claude", "-p", "--input-format", "stream-json", "--output-format",
+                             "stream-json", "--verbose", "--resume", session_id],
+                            input=json.dumps(request) + "\n", capture_output=True, text=True, encoding="utf-8",
+                            cwd=session.get("workingDirectory") or session["projectRoot"], env=environment, timeout=300, check=False)
+    for line in result.stdout.splitlines():
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        response = message.get("response") if message.get("type") == "control_response" else None
+        if isinstance(response, dict) and response.get("request_id") == request_id:
+            if response.get("subtype") != "success":
+                raise ContractError("rewind_failed", str(response.get("error") or "Claude could not rewind the files"))
+            return response.get("response") or {}
+    raise ContractError("rewind_failed", (result.stderr or "Claude returned no rewind response").strip()[-600:])
+
+
+def main(argv=None):
+    try:
+        args = build_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
+        project_root = args.project_root.resolve()
+        binding = runtime_paths.resolve(project_root, home=args.runtime_home, project_id=args.project_id)
+        if not binding["registered"]:
+            raise ContractError("project_uninitialized", "project has no registered runtime")
+        if not AGENT_ID.match(args.agent) or not checkpoints_run_id(args.to_run):
+            raise ContractError("rewind_target_invalid", "Invalid agent or run ID")
+        agent_directory = Path(binding["agentsRoot"]) / args.agent
+        if not (agent_directory / "session.json").is_file():
+            raise ContractError("rewind_target_invalid", "The agent does not exist")
+        session = safe_read_json(agent_directory / "session.json")
+        if session.get("agentId") != args.agent or session.get("projectRoot") != str(project_root):
+            raise ContractError("rewind_target_invalid", "The agent does not belong to this project")
+        run_directory = agent_directory / "runs" / args.to_run
+        if not (run_directory / "state.json").is_file():
+            raise ContractError("rewind_target_invalid", "The run does not exist")
+        for state_path in (agent_directory / "runs").glob("*/state.json"):
+            if safe_read_json(state_path).get("status") in ACTIVE:
+                raise ContractError("rewind_agent_busy", "Wait until the agent's running work finishes")
+        checkpoint = checkpoints.read(run_directory)
+        if not checkpoint:
+            raise ContractError("rewind_checkpoint_missing", "This run has no file checkpoint (it ran before checkpoints existed)")
+        result = {"schemaVersion": 1, "kind": "rewind-result", "agentId": args.agent, "runId": args.to_run, "applied": args.apply}
+        if checkpoint.get("kind") == "native":
+            # The preview names the files; an applied rewind reports none, so the preview runs first either way.
+            preview = claude_rewind(session, checkpoint["userMessageId"], False)
+            if preview.get("canRewind") is False:
+                raise ContractError("rewind_unavailable", str(preview.get("error") or "Claude cannot rewind to this run"))
+            if args.apply:
+                applied = claude_rewind(session, checkpoint["userMessageId"], True)
+                if applied.get("canRewind") is False:
+                    raise ContractError("rewind_failed", str(applied.get("error") or "Claude could not rewind the files"))
+            result.update(mode="native", provider="claude", limitation=CLAUDE_LIMITATION,
+                          files=[{"path": relative(Path(path), project_root)} for path in preview.get("filesChanged") or []])
+        else:
+            if checkpoint.get("error") or not checkpoint.get("repositories"):
+                raise ContractError("rewind_checkpoint_missing", checkpoint.get("error") or "The run's folder is not in a Git repository")
+            files, safety = [], []
+            # Only paths this run or a later run of the agent changed are restored; the user's other edits stay.
+            later = [checkpoints.read(directory) for directory in sorted((agent_directory / "runs").iterdir())
+                     if directory.is_dir() and directory.name >= args.to_run]
+            for repository in checkpoint["repositories"]:
+                root = Path(repository["path"])
+                rows = checkpoints.changed_paths(root, repository["commit"])
+                changed: set[str] = set()
+                for record in later:
+                    for entry in (record or {}).get("repositories", []) if (record or {}).get("kind") == "snapshot" else []:
+                        if entry.get("path") == repository["path"]:
+                            paths = checkpoints.touched(entry)
+                            changed |= paths if paths is not None else {row["path"] for row in checkpoints.changed_paths(root, entry["commit"])}
+                rows = [row for row in rows if row["path"] in changed]
+                if args.apply and rows:
+                    ref = f"{repository['ref'].rsplit('/', 1)[0]}/rewound-{now().replace(':', '').replace('.', '')}"
+                    safety.append({"path": str(root), "ref": ref,
+                                   "commit": checkpoints.snapshot(root, ref, f"Agent Factory state before rewinding {args.agent} {args.to_run}")})
+                    checkpoints.restore(root, repository["commit"], rows)
+                files += [{"path": relative(root / row["path"], project_root), "change": row["status"][0]} for row in rows]
+            result.update(mode="snapshot", files=files, **({"safety": safety} if safety else {}))
+        emit(result, sys.stdout)
+        return 0
+    except (ContractError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        emit(error_document(getattr(error, "code", "rewind_failed"), str(error)), sys.stdout)
+        return 1
+
+
+def relative(path: Path, project_root: Path) -> str:
+    return str(path.relative_to(project_root)) if path.is_absolute() and path.is_relative_to(project_root) else str(path)
+
+
+def checkpoints_run_id(value: str) -> bool:
+    return isinstance(value, str) and value.startswith("run-") and AGENT_ID.match(value) is not None
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -24,7 +24,7 @@ from adapters.claude.control import goal_record, publish_goal
 from adapters.claude.events import Events  # noqa: F401
 from adapters.claude.policy import validate
 from adapters.claude.task_progress import TaskProgress
-from execution import conversation_fork
+from execution import checkpoints, conversation_fork
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
@@ -37,6 +37,8 @@ RESULT_EXIT_GRACE_SECONDS = 3
 # session opts in (code.claude.com/docs/en/agent-sdk/todo-tracking, checked 2026-11-11). Step progress wraps those
 # tools (contract WC-cli-feature-parity F18), so every run opts in.
 TODO_TOOLS_ENVIRONMENT = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
+# Claude Code's own file checkpoints, restored later through its `rewind_files` control request (contract F14).
+FILE_CHECKPOINT_ENVIRONMENT = {"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"}
 # The tools alone are not enough: current models seldom keep a list unprompted (observed 2026-11-11 on Haiku 5.5 and
 # Opus 5.5, including a five-step request with this request present only as a hint), so ask for it plainly.
 TASK_LIST_INSTRUCTION = ("\n\nStep progress: before you start a request with three or more distinct steps, call TaskCreate "
@@ -166,6 +168,7 @@ def main():
         from hooks import orchestrator_guard
         environment.pop(orchestrator_guard.ENV, None)
         environment.update(TODO_TOOLS_ENVIRONMENT)
+        environment.update(FILE_CHECKPOINT_ENVIRONMENT)
         if orchestrator_guard.orchestrating(state, session):
             environment.update(orchestrator_guard.environment(state))
         phases = planning_phases(state)
@@ -179,6 +182,9 @@ def main():
         tasks = TaskProgress()  # One list across the plan and execute phases of this session.
         for index, phase in enumerate(phases):
             command, message = cli_command({**session, "sessionId": session_id}, state, parts, phase)
+            if index == 0:
+                # The request message is the restore point of everything this run changes (F14).
+                checkpoints.record_native(state, "claude", message["uuid"])
             if session_id is None and fork and (fork.get("point") or {}).get("assistantUuid"):
                 command += ["--resume", fork["sessionId"], "--fork-session",
                             "--resume-session-at", fork["point"]["assistantUuid"]]

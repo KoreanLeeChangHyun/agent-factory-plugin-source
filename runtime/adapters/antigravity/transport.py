@@ -23,6 +23,7 @@ from adapters.antigravity.control import goal_record, publish_goal
 from adapters.antigravity.events import Events  # noqa: F401
 from adapters.antigravity.capabilities import effort_levels
 from adapters.antigravity.policy import effort, native_model, validate
+from execution import checkpoints
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
@@ -173,6 +174,9 @@ def main():
                     process.wait()
             if process.stdout:
                 process.stdout.close()
+        if state.get("statePath"):
+            # The run's end state bounds what a later rewind restores (contract F14).
+            checkpoints.capture_after(state)
 
 
 if __name__ == "__main__":

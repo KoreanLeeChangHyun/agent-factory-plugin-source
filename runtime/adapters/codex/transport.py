@@ -20,7 +20,7 @@ from contracts.receipts import receipt_judgment_defect
 from execution.prompts import PromptParts
 from execution.streaming import DeltaBuffer
 from execution.interview import codex_request_events, extract_markers
-from execution import conversation_fork
+from execution import checkpoints, conversation_fork
 from adapters.codex.capabilities import (  # noqa: F401 - re-exported; callers patch these names here
     NativeError, RpcError, CAPABILITY_CACHE_TTL, _cached_capabilities, _capability_identity, _probe_capabilities, inspect_capabilities,
 )
@@ -1153,6 +1153,14 @@ def main():
     state = runtime.safe_read_json(Path(sys.argv[1]))
     runtime.runtime_paths.bind(state["runtimeBinding"])
     session = runtime.safe_read_json(Path(state["nativeSessionPath"]))
+    try:
+        return run_request(runtime, state, session)
+    finally:
+        # The run's end state bounds what a later rewind restores (contract F14).
+        checkpoints.capture_after(state)
+
+
+def run_request(runtime, state, session):
     if (os.environ.get("AGENT_FACTORY_CODEX_POOL") and session.get("role") == "main"
             and not session.get("goalMode") and not session.get("goal") and not state.get("goalAction")):
         return pooled_request()
