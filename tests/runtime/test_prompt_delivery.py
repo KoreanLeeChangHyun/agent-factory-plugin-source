@@ -11,6 +11,7 @@ from unittest import mock
 
 from native_fixtures import native, runtime, native_fixture
 from execution.prompts import PromptParts, inline_request
+from adapters.codex.policy import PLAN_TOOL_INSTRUCTION
 from system import transport as process_transport
 
 
@@ -67,7 +68,7 @@ class PromptDeliveryTests(unittest.TestCase):
             parts = self.parts()
             bridge.setup(parts)
             start = next(p for m, p in rpc.calls if m == "thread/start")
-            self.assertEqual(start["developerInstructions"], inherited + "\n\n" + parts.fixed)
+            self.assertEqual(start["developerInstructions"], inherited + "\n\n" + parts.fixed + PLAN_TOOL_INSTRUCTION)
             bridge.session["sessionId"] = "thread-exact"
             for changed, expected_updates in ((False, 0), (True, 1)):
                 if changed:
@@ -368,7 +369,7 @@ class PromptDeliveryTests(unittest.TestCase):
                 native.Bridge(runtime, bridge.session, state, rpc).setup(parts)
                 resume = next(p for m, p in rpc.calls if m == "thread/resume")
                 turn = next(p for m, p in rpc.calls if m == "turn/start")
-                self.assertEqual(resume["developerInstructions"], parts.fixed)
+                self.assertEqual(resume["developerInstructions"], parts.fixed + PLAN_TOOL_INSTRUCTION)
                 self.assertEqual(turn["input"][0]["text"], parts.dynamic)
                 self.assertEqual(sum(m == "thread/inject_items" for m, _ in rpc.calls), updates)
                 if updates:
@@ -376,7 +377,7 @@ class PromptDeliveryTests(unittest.TestCase):
                     self.assertLess(methods.index("thread/inject_items"), methods.index("turn/start"))
                     item = next(p for m, p in rpc.calls if m == "thread/inject_items")["items"][0]
                     self.assertEqual(item["role"], "developer")
-                    self.assertEqual(item["content"][0]["text"], parts.fixed)
+                    self.assertEqual(item["content"][0]["text"], parts.fixed + PLAN_TOOL_INSTRUCTION)
 
     def test_legacy_session_gets_fixed_developer_update_before_work(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
@@ -415,7 +416,7 @@ class PromptDeliveryTests(unittest.TestCase):
             self.assertEqual(sum(m == "turn/start" for m, _ in rpc.calls), 1)
             self.assertFalse(any(m == "thread/inject_items" for m, _ in rpc.calls))
             start = next(p for m, p in rpc.calls if m == "thread/start")
-            self.assertEqual(start["developerInstructions"], parts.fixed)
+            self.assertEqual(start["developerInstructions"], parts.fixed + PLAN_TOOL_INSTRUCTION)
 
     def test_missing_update_api_falls_back_but_ambiguous_failure_never_starts_work(self):
         for code, planning in ((-32601, False), (-32000, False), (-32601, True), (-32000, True)):

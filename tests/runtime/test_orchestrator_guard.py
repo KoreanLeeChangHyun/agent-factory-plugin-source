@@ -216,9 +216,9 @@ class ProviderWiringTests(unittest.TestCase):
         for state in ({**self.state, "taskMode": "direct"}, {**self.state, "role": "verification", "taskMode": "verification"}):
             with mock.patch.dict(os.environ, {guard.ENV: "stale"}):
                 command, environment = codex_policy.app_server({"codex": "codex"}, state)
-            # Without the guard only the tool server configuration remains.
+            # Without the guard only the tool server and to-do tool configuration remain.
             self.assertFalse(any("hooks.PreToolUse" in part for part in command))
-            self.assertEqual(command[4:], codex_policy.tool_server_config())
+            self.assertEqual(command[4:], [*codex_policy.tool_server_config(), *codex_policy.PLAN_TOOL_CONFIG])
             self.assertNotIn(guard.ENV, environment)
         self.assertNotEqual(codex_policy.guard_signature(self.state, {}), codex_policy.guard_signature({**self.state, "taskMode": "direct"}, {}))
 

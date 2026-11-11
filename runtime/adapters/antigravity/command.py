@@ -6,6 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
+import shlex
 import sys
 import tempfile
 
@@ -215,6 +216,16 @@ def user(text):
     return {"event": "user", "message": {"content": [{"type": "text", "text": text}]}}
 
 
+def progress_instruction(plugin_root, project_root):
+    """agy offers no to-do tool to wrap, so step progress uses Agent Factory's own command (contract
+    WC-cli-feature-parity F18: wrap what the CLIs offer, build the rest)."""
+    command = (f"python3 {shlex.quote(str(Path(plugin_root) / 'scripts' / 'progress.py'))} update "
+               f"--project-root {shlex.quote(str(project_root))}")
+    return ("\nStep progress: before you start a request with three or more distinct steps, record them with "
+            f"`{command} --steps '[{{\"step\": TEXT, \"status\": \"pending\"}}, ...]'`, then run it again with the whole "
+            "list as each step becomes in_progress or completed. Agent Factory shows it to the user as the run's progress.\n")
+
+
 def cli_command(session, state, parts, phase=None):
     """Return argv and the phase's stream-json turns as (kind, message) pairs.
 
@@ -227,6 +238,7 @@ def cli_command(session, state, parts, phase=None):
     bindings = f"\n\nAgent Factory plugin root (`<plugin-root>`): {root}\n" + \
         "Agent Factory installed skill sources (read only when needed):\n" + "\n".join(
         f"- agent-factory:{name}: {root / 'skills' / name / 'SKILL.md'}" for name in ("agent", "convention", "document", "tool"))
+    bindings += progress_instruction(root, session.get("projectRoot"))
     schema, _ = result_schema(state)
     if phase == "plan":
         schema = result_only_schema(schema)  # A plan completes no Work, so it returns no receipt fields.

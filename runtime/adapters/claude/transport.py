@@ -23,6 +23,7 @@ from adapters.claude.command import (  # noqa: F401 - re-exported for callers an
 from adapters.claude.control import goal_record, publish_goal
 from adapters.claude.events import Events  # noqa: F401
 from adapters.claude.policy import validate
+from adapters.claude.task_progress import TaskProgress
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
@@ -31,6 +32,17 @@ from runs import trace
 
 # How long a session may take to exit by itself after its result before it is stopped.
 RESULT_EXIT_GRACE_SECONDS = 3
+# Claude Code 2.1.233+ offers its to-do tools (TaskCreate/TaskUpdate, or TodoWrite) only on older models unless a
+# session opts in (code.claude.com/docs/en/agent-sdk/todo-tracking, checked 2026-11-11). Step progress wraps those
+# tools (contract WC-cli-feature-parity F18), so every run opts in.
+TODO_TOOLS_ENVIRONMENT = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
+# The tools alone are not enough: current models seldom keep a list unprompted (observed 2026-11-11 on Haiku 5.5 and
+# Opus 5.5, including a five-step request with this request present only as a hint), so ask for it plainly.
+TASK_LIST_INSTRUCTION = ("\n\nStep progress: before you start a request with three or more distinct steps, call TaskCreate "
+                         "once for each step (TaskCreate and TaskUpdate are deferred; load them with ToolSearch "
+                         "\"select:TaskCreate,TaskUpdate\" first). Then mark each step in_progress when you start it and "
+                         "completed when it is done with TaskUpdate. Agent Factory shows this list to the user as the "
+                         "run's progress; without it the user sees none.")
 
 
 def descendants(pid):
@@ -146,16 +158,19 @@ def main():
         session = safe_read_json(Path(sys.argv[2]))
         validate({**session, **state.get("executionOptions", {})})
         parts = PromptParts.decode(sys.stdin.read())
+        parts = PromptParts(parts.fixed + TASK_LIST_INSTRUCTION, parts.dynamic)
         # The host's Codex thread and Claude Code nesting markers must not describe this child.
         environment = {key: value for key, value in os.environ.items()
                        if key not in ("CODEX_THREAD_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
         from hooks import orchestrator_guard
         environment.pop(orchestrator_guard.ENV, None)
+        environment.update(TODO_TOOLS_ENVIRONMENT)
         if orchestrator_guard.orchestrating(state, session):
             environment.update(orchestrator_guard.environment(state))
         phases = planning_phases(state)
         session_id = session.get("sessionId")
         goal = None
+        tasks = TaskProgress()  # One list across the plan and execute phases of this session.
         for index, phase in enumerate(phases):
             command, message = cli_command({**session, "sessionId": session_id}, state, parts, phase)
             setup = setup_messages(session, state, phase) if goal is None else []
@@ -185,6 +200,8 @@ def main():
                     translated = translated[2:]
                 if setup:
                     goal.observe(events)
+                if events.visible and not events.finished:
+                    translated += tasks.observe(json.loads(line))
                 for event in translated:
                     emit(event)
                 if events.finished:

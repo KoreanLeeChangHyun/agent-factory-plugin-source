@@ -17,6 +17,7 @@ from unittest import mock
 
 from native_fixtures import runtime, native, native_fixture
 from execution.prompts import PromptParts
+from adapters.codex.policy import PLAN_TOOL_INSTRUCTION
 from runs import trace
 
 
@@ -311,7 +312,7 @@ class RunTraceTests(unittest.TestCase):
             events = rows(state)
             deliveries = [row for row in events if row["event"] == "provider.delivery.requested"]
             documents = [json.loads(Path(row["data"]["snapshot"]["path"]).read_text()) for row in deliveries]
-            self.assertEqual(documents[0]["payload"]["developerInstructions"], "Inherited rule\n\nFixed rule")
+            self.assertEqual(documents[0]["payload"]["developerInstructions"], "Inherited rule\n\nFixed rule" + PLAN_TOOL_INSTRUCTION)
             self.assertEqual(documents[1]["payload"]["input"][0]["text"], "Current request")
             self.assertNotIn("never-collected", json.dumps(documents))
             self.assertEqual(events[-1]["event"], "provider.delivery.acknowledged")

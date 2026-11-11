@@ -18,6 +18,7 @@ from unittest import mock
 
 import memory as memory_cli
 import messages as messages_cli
+import progress as progress_cli
 from execution import team_context
 from execution.prompts import PromptParts
 from hooks import team_inbox
@@ -68,6 +69,25 @@ class TeamMessagesTests(unittest.TestCase):
 
     def inbox(self, agent_id):
         return team_messages.read_messages(self.runtime_root, agent_id)
+
+    def test_step_progress_is_recorded_on_the_calling_run_for_every_provider(self):
+        steps = [{"step": "Read code", "status": "completed"}, {"step": "Edit  panel", "status": "in_progress"},
+                 {"step": "Run checks", "status": "pending"}]
+        for state in (self.main, self.work, self.agy):
+            result = self.cli(progress_cli, "update", "--steps", json.dumps(steps), state=state)
+            self.assertEqual((result["completed"], result["total"], result["current"]), (1, 3, "Edit panel"))
+            recorded = json.loads(Path(state["statePath"]).read_text())
+            self.assertEqual(recorded["planProgress"], {"completed": 1, "total": 3})
+            self.assertEqual(recorded["activity"], "Edit panel")
+        finished = self.cli(progress_cli, "update", "--steps", json.dumps([{**step, "status": "completed"} for step in steps]),
+                            state=self.work)
+        self.assertEqual((finished["completed"], finished["total"], "current" in finished), (3, 3, False))
+        # Outside a run, and with an unusable list, nothing is recorded.
+        self.assertEqual(self.cli(progress_cli, "update", "--steps", json.dumps(steps))["error"]["code"], "progress_caller_required")
+        for bad in ("not json", "[]", json.dumps([{"step": "x", "status": "done"}]), json.dumps([{"step": " ", "status": "pending"}]),
+                    json.dumps([{"step": "x", "status": "pending", "extra": 1}])):
+            self.assertEqual(self.cli(progress_cli, "update", "--steps", bad, state=self.main)["error"]["code"], "progress_steps_invalid")
+        self.assertEqual(json.loads(Path(self.main["statePath"]).read_text())["planProgress"], {"completed": 1, "total": 3})
 
     def test_agent_message_is_relayed_from_its_outbox_with_the_runtime_sender(self):
         sent = self.cli(messages_cli, "send", "--to", "work-b", "--message", "API path is /v2/items", state=self.main)

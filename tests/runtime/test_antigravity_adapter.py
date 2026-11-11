@@ -152,6 +152,8 @@ class AntigravityProviderTests(unittest.TestCase):
             self.assertTrue(text.startswith("<agent-factory-instructions>\nFIXED"))
             self.assertIn("DYNAMIC", text)
             self.assertIn(f"Working directory (resolve relative paths here): {directory}", text)
+            # agy has no to-do tool to wrap, so its step progress uses Agent Factory's own command.
+            self.assertIn("/scripts/progress.py update --project-root " + directory, text)
             plan, turns = command.cli_command(session, state, PromptParts("FIXED", "DYNAMIC"), "plan")
             message = turns[-1][1]
             self.assertNotIn("--dangerously-skip-permissions", plan)

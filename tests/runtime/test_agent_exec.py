@@ -1927,7 +1927,7 @@ class AgentExecTests(unittest.TestCase):
                 policy = runtime_test_home.policy(sandbox, "/tmp/project")
                 grant = self.module.execution_policy.arguments(policy, Path('/tmp/run'))
                 self.assertEqual(command[len(prefix):], ['--json','--output-schema','/tmp/schema.json',
-                    *grant, '-c','features.goals=false', *codex_policy.tool_server_config(), 'session-1','-'])
+                    *grant, '-c','features.goals=false', *codex_policy.PLAN_TOOL_CONFIG, *codex_policy.tool_server_config(), 'session-1','-'])
                 self.assertNotIn(
                     "--dangerously-bypass-approvals-and-sandbox", command
                 )

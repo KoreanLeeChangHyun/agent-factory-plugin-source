@@ -1,6 +1,7 @@
-"""Step progress an agent reports through its own to-do list (Claude TodoWrite, Codex plan updates).
+"""Step progress an agent reports: Agent Factory's own progress tool, or a provider to-do list (Claude TodoWrite or
+TaskCreate/TaskUpdate, Codex plan updates).
 
-Only the provider's list is counted: completed steps over all steps. A run whose agent keeps
+Only the agent's own list is counted: completed steps over all steps. A run whose agent keeps
 no list reports no progress, never an estimate."""
 from __future__ import annotations
 

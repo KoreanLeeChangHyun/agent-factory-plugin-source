@@ -506,7 +506,7 @@ class Bridge(NotificationHandlers):
         # retained history can confirm delivery after a fork or sidecar recovery.
         parts = prompt if isinstance(prompt, PromptParts) else None
         if parts is not None:
-            developer_instructions = prompt.fixed
+            developer_instructions = prompt.fixed + codex_policy.PLAN_TOOL_INSTRUCTION
             full_prompt = prompt.full
             prompt = prompt.dynamic
         else:
@@ -540,7 +540,7 @@ class Bridge(NotificationHandlers):
         # Loading a persisted active goal must not race schema installation.
         # Native lifecycle RPCs remain available with continuation disabled.
         # Reasoning items carry an empty summary unless one is requested; the chat shows this summary.
-        config = {"features.goals": False, "model_reasoning_summary": "auto"}
+        config = {"features.goals": False, "model_reasoning_summary": "auto", "tools.update_plan.enabled": True}
         if self.session.get("fast") is False:
             config["service_tier"] = "default"
         if self.session.get("reasoningEffort"):
