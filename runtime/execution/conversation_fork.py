@@ -59,12 +59,16 @@ def human_words(text: str) -> str:
 
 
 def history(agent_directory: Path, through_run: str) -> str:
-    """The source conversation up to and including one run, oldest first, as plain text."""
+    """The source conversation up to and including one run, oldest first, as plain text.
+
+    Only runs of that run's conversation count; runs before a cleared conversation are not part of it."""
     runs = sorted(path for path in (agent_directory / "runs").iterdir() if path.is_dir() and RUN_ID.match(path.name))
+    through = agent_directory / "runs" / through_run / "state.json"
+    conversation = safe_read_json(through).get("conversationId") if through.is_file() else None
     entries = []
     for run in runs:
         state = safe_read_json(run / "state.json") if (run / "state.json").is_file() else {}
-        if state.get("status") in FORKABLE:
+        if state.get("status") in FORKABLE and state.get("conversationId") == conversation:
             request = (run / "request.md").read_text(encoding="utf-8", errors="replace") if (run / "request.md").is_file() else ""
             result = (run / "result.md").read_text(encoding="utf-8", errors="replace") if (run / "result.md").is_file() else ""
             entries.append(f"### User\n\n{human_words(request)[:MAX_ENTRY_CHARACTERS]}\n\n"
@@ -99,19 +103,59 @@ def create(agents_root: Path, project_root: Path, source: str, run_id: str, targ
         raise ContractError("fork_run_unfinished", "Fork only from a finished run (completed or waiting for a decision)")
     if target_directory.exists():
         raise ContractError("fork_agent_exists", "The new agent already exists")
-    provider = session.get("provider")
-    session_id = state.get("sessionId")
-    point = native_point(provider, run_directory, session_id) if provider in ("claude", "codex") else None
     target_directory.mkdir(parents=True)
-    history_path = target_directory / HISTORY_FILE
-    atomic_write(history_path, history(source_directory, run_id).encode("utf-8"))
+    fork = binding(source_directory, session.get("provider"), run_id, target_directory, created_at)
     forked = {key: value for key, value in session.items() if key != "sessionId"}
-    forked.update(agentId=target, sessionId=None, createdAt=created_at, updatedAt=created_at,
-                  forkFrom={"agentId": source, "runId": run_id, "provider": provider, "sessionId": session_id,
-                            "point": point, "history": str(history_path), "createdAt": created_at})
+    forked.update(agentId=target, sessionId=None, createdAt=created_at, updatedAt=created_at, forkFrom=fork)
     atomic_write_json(target_directory / "session.json", forked)
-    return {"agentId": target, "from": {"agentId": source, "runId": run_id}, "provider": provider,
-            "mode": "native" if point else "history"}
+    return {"agentId": target, "from": {"agentId": source, "runId": run_id}, "provider": fork["provider"],
+            "mode": "native" if fork["point"] else "history"}
+
+
+def binding(source_directory: Path, provider: str | None, run_id: str, history_directory: Path, created_at: str,
+            write: bool = True) -> dict[str, Any]:
+    """The `forkFrom` binding that continues a conversation from the end of one finished run."""
+    run_directory = source_directory / "runs" / run_id
+    session_id = safe_read_json(run_directory / "state.json").get("sessionId")
+    point = native_point(provider, run_directory, session_id) if provider in ("claude", "codex") else None
+    history_path = history_directory / HISTORY_FILE
+    if write:
+        atomic_write(history_path, history(source_directory, run_id).encode("utf-8"))
+    return {"agentId": source_directory.name, "runId": run_id, "provider": provider, "sessionId": session_id,
+            "point": point, "history": str(history_path), "createdAt": created_at}
+
+
+def rewind(agents_root: Path, project_root: Path, agent: str, run_id: str, created_at: str, conversation_id: str,
+           write: bool = True) -> dict[str, Any]:
+    """Continue an agent's conversation as if one of its runs and every later run never happened (contract F15).
+
+    The conversation restarts from the end of the run before it: Claude and Codex fork their own session there,
+    other providers get the earlier conversation as text. Undone runs stay recorded in the previous conversation.
+    Returns the session change for the caller to apply under the agent's session lock."""
+    directory = agents_root / agent
+    session = safe_read_json(directory / "session.json")
+    if session.get("agentId") != agent or session.get("projectRoot") != str(project_root):
+        raise ContractError("rewind_target_invalid", "The agent does not belong to this project")
+    state = safe_read_json(directory / "runs" / run_id / "state.json")
+    if state.get("agentId") != agent or state.get("runId") != run_id:
+        raise ContractError("rewind_target_invalid", "The run does not belong to the agent")
+    conversation = state.get("conversationId")
+    earlier = sorted(path.name for path in (directory / "runs").iterdir() if path.is_dir() and RUN_ID.match(path.name)
+                     and path.name < run_id and (path / "state.json").is_file()
+                     and (lambda value: value.get("status") in FORKABLE and value.get("conversationId") == conversation)(safe_read_json(path / "state.json")))
+    previous = session.get("forkFrom") if isinstance(session.get("forkFrom"), dict) else None
+    if earlier:
+        # The run before it in the same conversation is the new end of the conversation.
+        fork = binding(directory, session.get("provider"), earlier[-1], directory, created_at, write)
+    elif previous and previous.get("runId") and conversation == session.get("conversationId"):
+        # The first run of a forked or rewound conversation: continue from where that conversation began.
+        source = agents_root / previous["agentId"]
+        fork = binding(source, safe_read_json(source / "session.json").get("provider"), previous["runId"], directory, created_at, write)
+    else:
+        fork = None
+    return {"sessionId": None, "conversationId": conversation_id, "conversationStartedAt": created_at, "forkFrom": fork,
+            "from": ({"agentId": fork["agentId"], "runId": fork["runId"]} if fork else None),
+            "mode": ("native" if fork and fork["point"] else "history") if fork else "empty"}
 
 
 def pending(session: dict[str, Any]) -> dict[str, Any] | None:

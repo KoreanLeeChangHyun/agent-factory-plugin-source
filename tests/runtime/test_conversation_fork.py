@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import fork as fork_cli
+import rewind as rewind_cli
 from adapters.antigravity import command as agy_command
 from execution import conversation_fork
 from execution.prompts import PromptParts
@@ -35,12 +36,13 @@ class ConversationForkTests(unittest.TestCase):
         directory.mkdir(parents=True)
         (directory / "session.json").write_text(json.dumps(
             {"agentId": agent, "provider": provider, "role": "main", "sessionId": "session-latest", "model": "m",
-             "projectRoot": str(self.project), "reasoningEffort": "high"}))
-        for run_id, status, request, result, journal in runs:
+             "projectRoot": str(self.project), "reasoningEffort": "high", "conversationId": "conversation-1"}))
+        for run_id, status, request, result, journal, *conversation in runs:
             run = directory / "runs" / run_id
             run.mkdir(parents=True)
             (run / "state.json").write_text(json.dumps({"agentId": agent, "runId": run_id, "status": status,
-                                                        "sessionId": "session-1"}))
+                                                        "sessionId": "session-1",
+                                                        "conversationId": conversation[0] if conversation else "conversation-1"}))
             (run / "request.md").write_text(request + "\n\n[Chat proposal references; chat data, not Human text]\n{}")
             (run / "result.md").write_text(result)
             (run / "provider.jsonl").write_text("\n".join(journal) + "\n")
@@ -99,6 +101,49 @@ class ConversationForkTests(unittest.TestCase):
         _, turns = agy_command.cli_command({**session, "agy": "agy", "executionPolicy": full}, state, PromptParts("FIXED", "NOW"))
         text = turns[-1][1]["message"]["content"][0]["text"]
         self.assertLess(text.index("Remembered APPLE"), text.index("NOW"))
+
+    def test_fork_text_holds_only_the_fork_runs_conversation(self):
+        source = self.source("antigravity", [("run-1", "completed", "Before the clear", "Old", [], "conversation-0"),
+                                             ("run-2", "completed", "Remember APPLE", "OK", [])])
+        self.fork("--from-agent", source, "--from-run", "run-2", "--agent", "main-fork")
+        prefix = conversation_fork.history_prefix(json.loads((self.agents / "main-fork" / "session.json").read_text()))
+        self.assertIn("Remember APPLE", prefix)
+        self.assertNotIn("Before the clear", prefix)
+
+    def rewind(self, *arguments):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            rewind_cli.main(["conversation", *arguments, "--project-root", str(self.project)])
+        return json.loads(output.getvalue())
+
+    def test_conversation_rewind_restarts_from_the_run_before_and_keeps_the_undone_runs(self):
+        journal = lambda uuid: [receive({"type": "assistant", "uuid": uuid, "session_id": "session-1"})]
+        source = self.source("claude", [("run-1", "completed", "Remember APPLE", "OK", journal("a-1")),
+                                        ("run-2", "completed", "Remember BANANA", "OK", journal("a-2")),
+                                        ("run-3", "completed", "Remember CHERRY", "OK", journal("a-3"))])
+        preview = self.rewind("--agent", source, "--to-run", "run-3")
+        self.assertEqual((preview["applied"], preview["mode"], preview["from"]["runId"], preview["undoneRuns"]),
+                         (False, "native", "run-2", ["run-3"]))
+        session_path = self.agents / source / "session.json"
+        self.assertEqual(json.loads(session_path.read_text())["sessionId"], "session-latest", "A preview changes nothing")
+        applied = self.rewind("--agent", source, "--to-run", "run-3", "--apply")
+        session = json.loads(session_path.read_text())
+        self.assertIsNone(session["sessionId"])
+        self.assertEqual(session["conversationId"], applied["conversationId"])
+        self.assertEqual((session["forkFrom"]["agentId"], session["forkFrom"]["runId"], session["forkFrom"]["point"]),
+                         (source, "run-2", {"assistantUuid": "a-2"}))
+        self.assertTrue((self.agents / source / "runs" / "run-3" / "state.json").is_file(), "Undone runs stay recorded")
+        # Rewinding the first run of the new conversation continues from where it began.
+        run = self.agents / source / "runs" / "run-4"
+        run.mkdir()
+        (run / "state.json").write_text(json.dumps({"agentId": source, "runId": "run-4", "status": "completed",
+                                                    "sessionId": "session-2", "conversationId": session["conversationId"]}))
+        again = self.rewind("--agent", source, "--to-run", "run-4", "--apply")
+        self.assertEqual((again["from"]["runId"], again["undoneRuns"]), ("run-2", ["run-4"]))
+        # The first run of a conversation that began fresh leaves an empty conversation.
+        empty = self.rewind("--agent", source, "--to-run", "run-1", "--apply")
+        self.assertEqual((empty["mode"], empty["from"]), ("empty", None))
+        self.assertNotIn("forkFrom", json.loads(session_path.read_text()))
 
     def test_only_a_finished_run_of_this_project_forks_into_a_new_agent(self):
         source = self.source("claude", [("run-1", "running", "Busy", "", []), ("run-2", "completed", "Done", "OK", [])])

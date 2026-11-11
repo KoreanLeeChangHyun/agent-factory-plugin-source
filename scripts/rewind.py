@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Rewind the files an agent changed back to how they were before one of its runs.
+"""Rewind the files an agent changed, or its conversation, back to before one of its runs.
 
 Everything that run and the agent's later runs changed is undone. Claude agents use Claude Code's own file
 checkpoints (`rewind_files`), which restore only files changed through its Write/Edit tools. Other providers keep no
 file checkpoints, so Agent Factory restores the Git snapshot it stored before the run, after storing the current
 state the same way so the rewind can be undone. Without --apply this only previews the files that would change.
-The conversation itself is not rewound.
+`conversation` restarts the conversation from the end of the run before it instead: Claude and Codex fork
+their own session there, other providers continue from the earlier conversation as text; undone runs stay recorded.
 """
 from __future__ import annotations
 
@@ -18,11 +19,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from execution import checkpoints  # noqa: E402
+from execution import checkpoints, conversation_fork  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
-from storage.files import AGENT_ID, emit, error_document, safe_read_json  # noqa: E402
+from storage.files import AGENT_ID, emit, error_document, file_lock, safe_read_json, update_json  # noqa: E402
 from system.containment import now  # noqa: E402
 
 ACTIVE = ("accepted", "queued", "starting", "running")
@@ -39,7 +40,38 @@ def build_parser():
     files.add_argument("--agent", required=True, help="Agent whose runs changed the files")
     files.add_argument("--to-run", required=True, help="Run to undo, together with every later run of the agent")
     files.add_argument("--apply", action="store_true", help="Restore the files; without it only the preview is returned")
+    conversation = commands.add_parser("conversation", help="Continue an agent's conversation from before one of its runs")
+    add_project_argument(conversation)
+    conversation.add_argument("--agent", required=True, help="Agent whose conversation is rewound")
+    conversation.add_argument("--to-run", required=True, help="Run to undo in the conversation, together with every later run")
+    conversation.add_argument("--apply", action="store_true", help="Rewind; without it only the preview is returned")
     return parser
+
+
+def rewind_conversation(args, project_root: Path, agents_root: Path, agent_directory: Path, session: dict) -> dict:
+    """Restart the agent's conversation at the end of the run before --to-run; its provider session forks there (F15)."""
+    goal = session.get("goal")
+    if session.get("goalError") or (isinstance(goal, dict) and goal.get("status") == "active"):
+        raise ContractError("goal_active", "Pause or cancel the active Goal before rewinding the conversation")
+    started = now()
+    plan = conversation_fork.rewind(agents_root, project_root, args.agent, args.to_run, started,
+                                    f"conversation-{uuid.uuid4().hex}", write=args.apply)
+    undone = sorted(path.name for path in (agent_directory / "runs").iterdir() if path.is_dir() and path.name >= args.to_run
+                    and safe_read_json(path / "state.json").get("conversationId") == safe_read_json(
+                        agent_directory / "runs" / args.to_run / "state.json").get("conversationId"))
+    if args.apply:
+        with file_lock(agent_directory / ".dispatch.lock"):
+            def change(value):
+                value.update(sessionId=None, conversationId=plan["conversationId"], conversationStartedAt=started)
+                if plan["forkFrom"]:
+                    value["forkFrom"] = plan["forkFrom"]
+                else:
+                    value.pop("forkFrom", None)
+                for key in ("backend", "goal", "goalObservedAt", "goalError"):
+                    value.pop(key, None)
+            update_json(agent_directory / "session.json", agent_directory / ".session-state.lock", change)
+    return {"mode": plan["mode"], "from": plan["from"], "undoneRuns": undone,
+            **({"conversationId": plan["conversationId"]} if args.apply else {})}
 
 
 def claude_rewind(session: dict, user_message_id: str, apply: bool) -> dict:
@@ -90,6 +122,11 @@ def main(argv=None):
         for state_path in (agent_directory / "runs").glob("*/state.json"):
             if safe_read_json(state_path).get("status") in ACTIVE:
                 raise ContractError("rewind_agent_busy", "Wait until the agent's running work finishes")
+        if args.command == "conversation":
+            result = {"schemaVersion": 1, "kind": "rewind-conversation-result", "agentId": args.agent, "runId": args.to_run,
+                      "applied": args.apply, **rewind_conversation(args, project_root, Path(binding["agentsRoot"]), agent_directory, session)}
+            emit(result, sys.stdout)
+            return 0
         checkpoint = checkpoints.read(run_directory)
         if not checkpoint:
             raise ContractError("rewind_checkpoint_missing", "This run has no file checkpoint (it ran before checkpoints existed)")
