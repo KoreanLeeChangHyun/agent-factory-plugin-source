@@ -145,6 +145,27 @@ class ConversationForkTests(unittest.TestCase):
         self.assertEqual((empty["mode"], empty["from"]), ("empty", None))
         self.assertNotIn("forkFrom", json.loads(session_path.read_text()))
 
+    def test_edit_replay_keeps_the_same_conversation_and_preserves_archived_runs(self):
+        source = self.source("claude", [("run-1", "completed", "APPLE", "OK", []),
+                                        ("run-2", "completed", "BANANA", "OK", [])])
+        first = self.rewind("--agent", source, "--to-run", "run-2", "--edit-id", "edit-1", "--apply")
+        path = self.agents / source / "session.json"
+        before = path.read_bytes()
+        self.assertEqual(self.rewind("--agent", source, "--to-run", "run-2", "--edit-id", "edit-1", "--apply"), first)
+        self.assertEqual(path.read_bytes(), before, "Retry must not create another conversation")
+        self.assertEqual(first["undoneRuns"], ["run-2"])
+        self.assertTrue((self.agents / source / "runs" / "run-2" / "request.md").is_file())
+        wrong = self.rewind("--agent", source, "--to-run", "run-1", "--edit-id", "edit-1", "--apply")
+        self.assertEqual(wrong["error"]["code"], "edit_request_invalid")
+        self.assertEqual(path.read_bytes(), before)
+        # A second edit may change an inherited prefix. The old request cannot rewind it again.
+        second = self.rewind("--agent", source, "--to-run", "run-1", "--edit-id", "edit-2", "--apply")
+        self.assertNotEqual(second["conversationId"], first["conversationId"])
+        after = path.read_bytes()
+        stale = self.rewind("--agent", source, "--to-run", "run-2", "--edit-id", "edit-1", "--apply")
+        self.assertEqual(stale["error"]["code"], "edit_request_superseded")
+        self.assertEqual(path.read_bytes(), after)
+
     def test_only_a_finished_run_of_this_project_forks_into_a_new_agent(self):
         source = self.source("claude", [("run-1", "running", "Busy", "", []), ("run-2", "completed", "Done", "OK", [])])
         for arguments, code in ((("--from-run", "run-1", "--agent", "main-fork"), "fork_run_unfinished"),

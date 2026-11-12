@@ -10,3 +10,4 @@ Required: `--agent AGENT`, `--to-run TO_RUN`
 
 ## `conversation`: Continue an agent's conversation from before one of its runs
 Required: `--agent AGENT`, `--to-run TO_RUN`
+- `--edit-id EDIT_ID`: Stable edit request ID; replaying it never rewinds twice

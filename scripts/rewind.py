@@ -44,34 +44,66 @@ def build_parser():
     add_project_argument(conversation)
     conversation.add_argument("--agent", required=True, help="Agent whose conversation is rewound")
     conversation.add_argument("--to-run", required=True, help="Run to undo in the conversation, together with every later run")
+    conversation.add_argument("--edit-id", help="Stable edit request ID; replaying it never rewinds twice")
     conversation.add_argument("--apply", action="store_true", help="Rewind; without it only the preview is returned")
     return parser
 
 
 def rewind_conversation(args, project_root: Path, agents_root: Path, agent_directory: Path, session: dict) -> dict:
-    """Restart the agent's conversation at the end of the run before --to-run; its provider session forks there (F15)."""
+    """Serialize an edit/rewind with sends and duplicate edit requests."""
+    with file_lock(agent_directory / ".dispatch.lock"):
+        return _rewind_conversation(args, project_root, agents_root, agent_directory,
+                                    safe_read_json(agent_directory / "session.json"))
+
+
+def _rewind_conversation(args, project_root: Path, agents_root: Path, agent_directory: Path, session: dict) -> dict:
+    edit_id = getattr(args, "edit_id", None)
+    if edit_id and (not AGENT_ID.fullmatch(edit_id) or not args.apply):
+        raise ContractError("edit_request_invalid", "An edit ID requires --apply and a valid identifier")
+    previous = (session.get("conversationEdits") or {}).get(edit_id)
+    if edit_id and isinstance(previous, dict) and previous.get("id") == edit_id:
+        if previous.get("runId") != args.to_run:
+            raise ContractError("edit_request_invalid", "The edit ID already names another run")
+        if previous["result"]["conversationId"] != session.get("conversationId"):
+            raise ContractError("edit_request_superseded", "A later conversation change superseded this edit")
+        return previous["result"]
+    for path in (agent_directory / "runs").glob("*/state.json"):
+        if safe_read_json(path).get("status") in ACTIVE:
+            raise ContractError("rewind_agent_busy", "Wait until the agent's running work finishes")
     goal = session.get("goal")
     if session.get("goalError") or (isinstance(goal, dict) and goal.get("status") == "active"):
         raise ContractError("goal_active", "Pause or cancel the active Goal before rewinding the conversation")
+    target = safe_read_json(agent_directory / "runs" / args.to_run / "state.json")
+    if edit_id and target.get("conversationId") != session.get("conversationId"):
+        fork = session.get("forkFrom") or {}
+        boundary = safe_read_json(agent_directory / "runs" / str(fork.get("runId", "")) / "state.json")
+        if not (fork.get("agentId") == args.agent and args.to_run <= fork.get("runId", "")
+                and boundary.get("conversationId") == target.get("conversationId")):
+            raise ContractError("edit_target_stale", "This message is no longer in the current conversation")
     started = now()
     plan = conversation_fork.rewind(agents_root, project_root, args.agent, args.to_run, started,
                                     f"conversation-{uuid.uuid4().hex}", write=args.apply)
     undone = sorted(path.name for path in (agent_directory / "runs").iterdir() if path.is_dir() and path.name >= args.to_run
                     and safe_read_json(path / "state.json").get("conversationId") == safe_read_json(
                         agent_directory / "runs" / args.to_run / "state.json").get("conversationId"))
+    if edit_id and target.get("conversationId") != session.get("conversationId"):
+        undone = sorted(set(undone) | {path.name for path in (agent_directory / "runs").iterdir()
+                         if path.is_dir() and safe_read_json(path / "state.json").get("conversationId") == session.get("conversationId")})
+    result = {"mode": plan["mode"], "from": plan["from"], "undoneRuns": undone,
+              **({"conversationId": plan["conversationId"], "startedAt": started} if args.apply else {})}
     if args.apply:
-        with file_lock(agent_directory / ".dispatch.lock"):
-            def change(value):
-                value.update(sessionId=None, conversationId=plan["conversationId"], conversationStartedAt=started)
-                if plan["forkFrom"]:
-                    value["forkFrom"] = plan["forkFrom"]
-                else:
-                    value.pop("forkFrom", None)
-                for key in ("backend", "goal", "goalObservedAt", "goalError"):
-                    value.pop(key, None)
-            update_json(agent_directory / "session.json", agent_directory / ".session-state.lock", change)
-    return {"mode": plan["mode"], "from": plan["from"], "undoneRuns": undone,
-            **({"conversationId": plan["conversationId"]} if args.apply else {})}
+        def change(value):
+            value.update(sessionId=None, conversationId=plan["conversationId"], conversationStartedAt=started)
+            if edit_id:
+                value.setdefault("conversationEdits", {})[edit_id] = {"id": edit_id, "runId": args.to_run, "result": result}
+            if plan["forkFrom"]:
+                value["forkFrom"] = plan["forkFrom"]
+            else:
+                value.pop("forkFrom", None)
+            for key in ("backend", "goal", "goalObservedAt", "goalError"):
+                value.pop(key, None)
+        update_json(agent_directory / "session.json", agent_directory / ".session-state.lock", change)
+    return result
 
 
 def claude_rewind(session: dict, user_message_id: str, apply: bool) -> dict:
