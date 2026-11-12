@@ -3,7 +3,7 @@ import runtime_test_home  # noqa: F401 - imported for its side effect: isolates 
 import unittest
 
 from adapters.claude import transport
-from adapters.claude.task_progress import TaskProgress
+from adapters.claude.transport import TaskProgress
 
 
 def used(tool_id, name, arguments, parent=None):
