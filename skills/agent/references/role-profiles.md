@@ -57,7 +57,8 @@
 ### 6.3. Standalone settings and authority
 
 - For standalone `exec.py submit/send`, use `--model`, `--reasoning-effort`, and `--fast`/`--no-fast`.
-- Fast selects Codex's service tier independently of reasoning effort. Preserve both values exactly. Role Fast is omitted for non-Codex providers.
+- Fast selects Codex's service tier, or Claude Code's fast mode on Opus 5.5, Opus 5 and Opus 4.8, independently of
+  reasoning effort. Preserve both values exactly. Role Fast is omitted for models without either.
 - Model settings do not change execution authority or add an agent to the route.
 
 ### 6.4. Profile tools

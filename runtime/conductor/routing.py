@@ -212,7 +212,7 @@ class Conductor:
         try:
             accepted = backend.submit(request) if first else backend.lookup(request)
         except (OSError, ContractError) as error:
-            def failed(s):
+            def failed(s, error=error):
                 run=s['runs'][run_id]
                 detail={'code':getattr(error,'code','start_ack_unknown'),'message':str(error)}
                 run['startError']=detail

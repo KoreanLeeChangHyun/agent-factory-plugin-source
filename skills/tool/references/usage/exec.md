@@ -56,6 +56,9 @@ Read the selected command's linked options before running it.
 ## `handoff`: Inspect or control an explicitly opted-in Main handoff experiment; launches no sessions
 - [Options](exec-handoff.md)
 
+## `migrate`: Move an idle Main conversation to a model on another provider; the next send starts the new provider session with the recorded conversation
+- [Options](exec-migrate.md)
+
 ## `goal`
 - [Options](exec-goal.md)
 

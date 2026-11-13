@@ -18,7 +18,8 @@ def record_goal_uncertainty(path: Path, message: str) -> None:
     fields = {"goalError": message}
     state = update_json(path, path.parent / ".state.lock", lambda value: value.update(fields))
     target = session_file(runtime_paths.project_for(path), str(state["agentId"]))
-    update_json(target, target.parent / ".session-state.lock", lambda value: value.update(fields))
+    update_json(target, target.parent / ".session-state.lock", lambda value: value.update(fields)
+                if value.get("conversationId") == state.get("conversationId") else None)
     # A full log cannot conceal the diagnostic: status/result and session are
     # authoritative fallbacks even when no more bounded events fit.
     with contextlib.suppress(Exception):

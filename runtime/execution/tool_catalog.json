@@ -113,7 +113,7 @@
       "type": "string"
      },
      "room": {
-      "description": "project for the project room (conductors); otherwise a run reads its own room",
+      "description": "project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run reads its own room",
       "type": "string"
      }
     },
@@ -259,7 +259,7 @@
       "type": "string"
      },
      "to": {
-      "description": "Recipient agent id (see peers)",
+      "description": "Recipient agent id (see peers); an owner may name another owner of its chat by number (A02)",
       "type": "string"
      }
     },
@@ -310,7 +310,7 @@
     "--project-id"
    ],
    "command": "post",
-   "description": "Post to your room (or a conductor to the project room): every member receives it, and members named with @agent-id receive the full text Give exactly one of: message, message_file.",
+   "description": "Post to your room (or a conductor to the project room or its chat's owners' room): every member receives it, and members named with @agent-id receive the full text Give exactly one of: message, message_file.",
    "effect": "records",
    "groups": [
     {
@@ -333,7 +333,7 @@
       "type": "string"
      },
      "room": {
-      "description": "project for the project room (conductors); otherwise a run posts to its own room",
+      "description": "project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run posts to its own room",
       "type": "string"
      }
     },
@@ -553,6 +553,193 @@
     "type": "object"
    },
    "name": "messages_status",
+   "roles": [
+    "main"
+   ],
+   "script": "messages.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--in",
+     "key": "minutes",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--at",
+     "key": "at",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--note",
+     "key": "note",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--importance",
+     "key": "importance",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "reserve",
+   "description": "Owner: reserve one later start of yourself, to check back on work the user already gave you (one-time; at most 3 pending, 1 minute to 24 hours ahead) Give exactly one of: minutes, at. Conductor (Main) only.",
+   "effect": "records",
+   "groups": [
+    {
+     "keys": [
+      "minutes",
+      "at"
+     ],
+     "required": true
+    }
+   ],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "description": "ISO 8601 time, such as 2026-11-11T15:30:00+09:00",
+      "type": "string"
+     },
+     "importance": {
+      "description": "How closely the chat watches the time: high every 5 seconds, normal every 10, low every 30",
+      "enum": [
+       "high",
+       "normal",
+       "low"
+      ],
+      "type": "string"
+     },
+     "minutes": {
+      "description": "Minutes from now",
+      "type": "string"
+     },
+     "note": {
+      "description": "What the start is for, in one line",
+      "type": "string"
+     }
+    },
+    "required": [
+     "note"
+    ],
+    "type": "object"
+   },
+   "name": "messages_reserve",
+   "roles": [
+    "main"
+   ],
+   "script": "messages.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--room",
+     "key": "room",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--all",
+     "key": "all",
+     "kind": "boolean",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "reservations",
+   "description": "List pending reservations of your conductor chat's owners Conductor (Main) only.",
+   "effect": "read",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "all": {
+      "description": "Also fired, skipped and cancelled ones",
+      "type": "boolean"
+     },
+     "room": {
+      "description": "Outside an agent run: the chat's owners' room",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "messages_reservations",
+   "roles": [
+    "main"
+   ],
+   "script": "messages.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--room",
+     "key": "room",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "unreserve",
+   "description": "Cancel a pending reservation: an owner its own, the Human any Conductor (Main) only.",
+   "effect": "records",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "description": "Reservation id",
+      "type": "string"
+     },
+     "room": {
+      "description": "Outside an agent run: the chat's owners' room",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "messages_unreserve",
    "roles": [
     "main"
    ],

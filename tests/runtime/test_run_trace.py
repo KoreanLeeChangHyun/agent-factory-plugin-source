@@ -394,7 +394,7 @@ class RunTraceTests(unittest.TestCase):
                 indexed = [row["data"]["source"] for row in events if row["event"] == "provider.event"]
                 content = Path(state["eventsPath"]).read_bytes()
                 self.assertEqual(len(indexed), len(lines))
-                for reference, line in zip(indexed, lines):
+                for reference, line in zip(indexed, lines, strict=True):
                     start = reference["offsetBytes"]
                     part = content[start:start + reference["lengthBytes"]]
                     self.assertEqual(part, trace.redact(line).encode())

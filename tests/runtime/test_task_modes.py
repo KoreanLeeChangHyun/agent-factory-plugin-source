@@ -184,10 +184,20 @@ class PlanWorkTests(TaskModeTests):
         instruction = route_instruction("direct", "main")
         for expected in ("Single-session mode", "messages are turns, not task assignments",
                          "a performer/session test needs only a brief acknowledgement",
-                         "Do not ask for a task assignment, performer profile or a switch to conductor mode",
-                         "Do not dispatch Work or Verification for this task"):
+                         "Do not ask for a task assignment, performer profile or a switch to conductor mode"):
             self.assertIn(expected, instruction)
-        self.assertNotIn("loop.py start", instruction)
+
+    def test_direct_route_works_itself_with_optional_parallel_helpers(self):
+        # A single session may run experts as helpers like sub-agents and integrates them itself (Human decision 2026-11-10).
+        instruction = route_instruction("direct", "main")
+        for expected in ("Work yourself.", "independent and running them at the same time clearly saves time",
+                         "loop.py start --project-root PROJECT --task-mode work", "keep doing your own part",
+                         "Start no helper for small, sequential or tightly coupled work",
+                         "the runtime wakes you with each result", "Check each helper's result as you would your own work",
+                         "answer the Human once with the integrated result", "Start separate Verification only when the Human asks"):
+            self.assertIn(expected, instruction)
+        self.assertNotIn("Do not dispatch Work or Verification", instruction)
+        self.assertNotIn("Relay, do not intervene", instruction)
 
     def test_main_guidance_reports_work_checks_without_reverification(self):
         instruction = route_instruction("plan-work", "main")

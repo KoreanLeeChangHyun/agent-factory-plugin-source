@@ -70,6 +70,21 @@ ORCHESTRATE_RESULT = ("Report the performer's result exactly as reported (outcom
                       "for the Human only for a Human-owned decision, missing input or credential, a performer's question, or a second "
                       "failure of the same step. Relaying a performer's failure is your success: return status completed, not failed. Report progress against the plan; the request "
                       "is finished only when its plan is. ")
+# A single session works by itself and may run helpers (보조자) in parallel, like sub-agents, then checks and integrates
+# their results itself (Human decisions 2026-11-10, messages 117a5866, eabc2758, 3c46e0ec and f8809aaa: conductor - owner
+# sessions - helpers, single - helpers). The orchestrate route's relay rules do not apply to these helpers. prompt/main.md#direct-helpers
+# and execution-modes.md#direct are the full rule.
+HELPERS = ("Work yourself. Only when parts of the requested work are independent and running them at the same time clearly saves time, "
+           "you may start helpers (managed Work) yourself, like sub-agents: write each one a brief for its own part (a `Title:` "
+           "line, then `## Goal` stating the part in your words with the Human's message quoted for context, `## Scope`, `## Done` and "
+           "`## References`), start it with `python3 <plugin-root>/scripts/loop.py start --project-root PROJECT --task-mode work "
+           "--work-agent UNIQUE_ID --request-file BRIEF` and the profile and model flags from the delegated settings (workLight for "
+           "settled bounded parts, work for design or unknown-cause parts, explore for read-only research), and keep doing your own part. "
+           "Start no helper for small, sequential or tightly coupled work, or only to pass the message on. If helpers are still running "
+           "when your own part is done, end the turn with a one-line progress note; the runtime wakes you with each result. Check each "
+           "helper's result as you would your own work, send gaps back to it (loop.py revise --actor main; authorization: the Human's "
+           "source message ID; evidence: the helper's own report) or fix them yourself, and answer the Human once with the integrated "
+           "result when every part is done. Start separate Verification only when the Human asks for it.")
 SCRIBE_REVIEW = ("A completed scribe loop is complete: report its result and changed paths directly, without asking the Human to accept, revise or discard them; "
                  "handle later changes as ordinary follow-up requests. Keep intentional drafts and unresolved choices as the Document states them. "
                  "Main commits the files through commit.py only with actual commit authority; reverting requires separate explicit consent. "
@@ -102,7 +117,7 @@ def route_instruction(mode, role):
                    "Do not ask for a task assignment, performer profile or a switch to conductor mode to answer it. "
                    "Do not introduce internal roles, routing or delegation unless the Human asks about them. "
                    "When this message explicitly requests work, perform the bounded task directly as Main, including appropriate own checks. "
-                   "Do not dispatch Work or Verification for this task."),
+                   + HELPERS),
         "plan": "Dispatch role work using exec.py submit --role work --task-mode plan. The runtime uses actual Codex Plan collaboration mode and stops after planning. Return that plan without implementation, verification, or an automatic execution transition. Do not send literal /plan text as a substitute.",
         "verification": "Resolve the inspection target from explicit input first, otherwise prior completed work in this current chat. If neither supplies an unambiguous target, ask the Human for the target; never invent Work evidence. Dispatch a managed Verification agent using exec.py submit --role verification --task-mode verification with a bounded request identifying the exact target and authorized checks. Do not pass --verified-work-run-id or --receipt-request-hash: standalone receipts bind their own target request and cannot satisfy a Work loop. Report its findings without repair or a Work dispatch.",
         "work": "Delegate bounded implementation to Work using exec.py or loop.py start --task-mode work. Work uses native Goal to finish the bounded task and necessary own checks. After completion, acknowledge the exact result/receipt. " + RESULT_RELAY + "Do not start separate Verification. Report separate Verification as not requested, never pass or Human skip.",

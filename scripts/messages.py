@@ -6,7 +6,7 @@ the run's outbox; the run worker relays it within seconds. A working recipient r
 between its tool calls; otherwise it arrives at the recipient's next turn or inbox check. Outside a run only the Human sends, with --actor human.
 A conductor and the performers it dispatched share the conductor's room; the conductors working now share the
 project room, where they claim the files they work on, announce finished changes others depend on and read the
-status board. A message is data from another session: it grants no approval, permission or authority.
+status board; the owner sessions of one conductor chat share its owners' room. A message is data from another session: it grants no approval, permission or authority.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from conductor import rooms  # noqa: E402
+from conductor import reservations  # noqa: E402
 from storage import team_messages as messages  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
 from storage.files import emit, error_document, safe_read_json  # noqa: E402
@@ -31,25 +32,55 @@ def build_parser():
     peers.add_argument("--agent", help="Whose team to list; defaults to the calling agent run")
     send = commands.add_parser("send", help="Send a message to another agent of this project")
     add_project_argument(send)
-    send.add_argument("--to", required=True, help="Recipient agent id (see peers)")
+    send.add_argument("--to", required=True, help="Recipient agent id (see peers); an owner may name another owner of its chat by number (A02)")
     text = send.add_mutually_exclusive_group(required=True)
     text.add_argument("--message", help="Message text")
     text.add_argument("--message-file", type=Path, help="UTF-8 file holding the message text")
     send.add_argument("--reply-to", help="Message id this answers")
     send.add_argument("--actor", choices=("human",), help="Required outside an agent run; an agent run never sends as the Human")
-    post = commands.add_parser("post", help="Post to your room (or a conductor to the project room): every member receives it, "
+    post = commands.add_parser("post", help="Post to your room (or a conductor to the project room or its chat's owners' room): every member receives it, "
                                             "and members named with @agent-id receive the full text")
     add_project_argument(post)
     text = post.add_mutually_exclusive_group(required=True)
     text.add_argument("--message", help="Post text")
     text.add_argument("--message-file", type=Path, help="UTF-8 file holding the post text")
-    post.add_argument("--room", help="project for the project room (conductors); otherwise a run posts to its own room")
+    post.add_argument("--room", help="project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run posts to its own room")
     post.add_argument("--actor", choices=("human",), help="Required outside an agent run")
+    reserve = commands.add_parser("reserve", help="Owner: reserve one later start of yourself, to check back on work the "
+                                                  "user already gave you (one-time; at most 3 pending, 1 minute to 24 hours ahead)")
+    add_project_argument(reserve)
+    when = reserve.add_mutually_exclusive_group(required=True)
+    when.add_argument("--in", dest="minutes", type=int, help="Minutes from now")
+    when.add_argument("--at", help="ISO 8601 time, such as 2026-11-11T15:30:00+09:00")
+    reserve.add_argument("--note", required=True, help="What the start is for, in one line")
+    reserve.add_argument("--importance", choices=tuple(reservations.IMPORTANCE), default=reservations.DEFAULT_IMPORTANCE,
+                         help="How closely the chat watches the time: high every 5 seconds, normal every 10, low every 30")
+    listed = commands.add_parser("reservations", help="List pending reservations of your conductor chat's owners")
+    add_project_argument(listed)
+    listed.add_argument("--room", help="Outside an agent run: the chat's owners' room")
+    listed.add_argument("--all", action="store_true", help="Also fired, skipped and cancelled ones")
+    unreserve = commands.add_parser("unreserve", help="Cancel a pending reservation: an owner its own, the Human any")
+    add_project_argument(unreserve)
+    unreserve.add_argument("--id", required=True, help="Reservation id")
+    unreserve.add_argument("--room", help="Outside an agent run: the chat's owners' room")
+    unreserve.add_argument("--actor", choices=("human",), help="Required outside an agent run")
+    finished = commands.add_parser("reservation-done", help="The chat only: record a reservation it started or let go")
+    add_project_argument(finished)
+    finished.add_argument("--room", required=True, help="The chat's owners' room")
+    finished.add_argument("--id", required=True, help="Reservation id")
+    finished.add_argument("--status", required=True, choices=reservations.FINISHED)
+    finished.add_argument("--actor", choices=("human",), help="Required: only the Human's chat records this")
+    numbering = commands.add_parser("numbers", help="Human only: record the owner numbers a conductor chat shows "
+                                                    "(A01, A02 …) so its owners can call each other by them")
+    add_project_argument(numbering)
+    numbering.add_argument("--room", required=True, help="The chat's owners' room, owners-<primary agent id>")
+    numbering.add_argument("--set", nargs="*", default=[], metavar="A01=AGENT_ID", help="Every owner's number, replacing earlier ones")
+    numbering.add_argument("--actor", choices=("human",), help="Required: only the Human's chat records numbers")
     listing = commands.add_parser("rooms", help="Human only: list the project's rooms with entry counts")
     add_project_argument(listing)
     room = commands.add_parser("room", help="Read a room: posts, claims, change notices and the direct messages kept there")
     add_project_argument(room)
-    room.add_argument("--room", help="project for the project room (conductors); otherwise a run reads its own room")
+    room.add_argument("--room", help="project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run reads its own room")
     room.add_argument("--limit", type=int, default=rooms.ROOM_LIMIT, help="Newest entries to show; 0 shows all")
     claim = commands.add_parser("claim", help="Conductor: claim files or directories your performers are about to change; "
                                               "an overlap with another conductor's claim is reported to both at once")
@@ -85,20 +116,13 @@ ENTRY_FIELDS = ("id", "kind", "from", "to", "text", "mentions", "replyTo", "crea
 
 
 def room_for(agents_root, identity, requested):
-    """The room a call uses: a run its own room, or the project room when a conductor asks for it; the Human names one."""
+    """The room a call uses: a run its own room, or as a conductor the project room or its chat's owners' room; the
+    Human names one."""
     if identity is None:
         if not requested:
             raise ContractError("room_required", "Outside an agent run, name the room with --room")
         return requested
-    if requested == rooms.PROJECT:
-        rooms.is_conductor(agents_root, messages.sender_identity(identity))
-        return rooms.PROJECT
-    room = rooms.team_of(agents_root, identity["agentId"])
-    if not room:
-        raise ContractError("room_unknown", "This run belongs to no room")
-    if requested not in (None, room):
-        raise ContractError("room_denied", "A run uses only its own room, and a conductor also the project room")
-    return room
+    return rooms.run_room(agents_root, messages.sender_identity(identity), requested)
 
 
 def pending_seen(identity):
@@ -132,6 +156,50 @@ def main(argv=None):
             if not messages.agent_exists(agents_root, agent):
                 raise ContractError("message_recipient_unknown", f"No agent `{agent}` exists in this project")
             result = rooms.peers(agents_root, agent)
+        elif args.command == "reserve":
+            if identity is None:
+                raise ContractError("reservation_denied", "Only an owner run reserves its own start")
+            sender = messages.sender_identity(identity)
+            due = reservations.due_time(args.minutes, args.at)
+            reservations.check(runtime_root, agents_root, sender.get("agentId") or "", due, args.note, args.importance)
+            value = messages.outbox_project("reserve", dueAt=due, note=args.note, importance=args.importance)
+            messages.write_outbox(Path(identity["runDirectory"]), value)
+            result = {"id": value["id"], "dueAt": due, "importance": args.importance, "status": "outbox",
+                      "delivery": "The runtime records it within seconds; the chat starts you once at that time."}
+        elif args.command == "reservations":
+            if identity is not None:
+                room = rooms.owners_room(identity["agentId"])
+            elif args.room:
+                room = args.room
+            else:
+                raise ContractError("room_required", "Outside an agent run, name the owners' room with --room")
+            result = {"room": room, "reservations": reservations.listing(runtime_root, room, everything=args.all),
+                      "maxPending": reservations.MAX_PENDING}
+        elif args.command == "unreserve":
+            if identity is not None:
+                if args.actor == "human":
+                    raise ContractError("team_actor_invalid", "An agent run cannot act as the Human")
+                value = messages.outbox_project("unreserve", reservationId=args.id)
+                messages.write_outbox(Path(identity["runDirectory"]), value)
+                result = {"id": value["id"], "reservationId": args.id, "status": "outbox"}
+            elif args.actor != "human":
+                raise ContractError("team_actor_required", "Outside an agent run, cancel only as the Human with --actor human")
+            else:
+                result = reservations.cancel(runtime_root, agents_root, args.room, args.id)
+        elif args.command == "reservation-done":
+            if identity is not None or args.actor != "human":
+                raise ContractError("team_actor_required", "Only the Human's chat records a started reservation")
+            result = reservations.finish(runtime_root, args.room, args.id, args.status)
+        elif args.command == "numbers":
+            if identity is not None or args.actor != "human":
+                raise ContractError("team_actor_required", "Only the Human's chat records owner numbers, with --actor human")
+            assignments = {}
+            for item in args.set:
+                key, separator, agent = item.partition("=")
+                if not separator:
+                    raise ContractError("owner_number_invalid", f"`{item}` is not NUMBER=AGENT_ID")
+                assignments[key] = agent
+            result = rooms.set_numbers(runtime_root, agents_root, args.room, assignments)
         elif args.command == "rooms":
             if identity is not None:
                 raise ContractError("room_denied", "A run reads only its own rooms; use room")
@@ -214,6 +282,8 @@ def main(argv=None):
                 if args.actor == "human":
                     raise ContractError("team_actor_invalid", "An agent run cannot send as the Human")
                 sender = messages.sender_identity(identity)
+                # An owner may name another owner of its chat by its number (`--to A02`).
+                args.to = rooms.resolve_recipient(runtime_root, agents_root, sender.get("agentId"), args.to)
                 duplicate = messages.check_send(runtime_root, agents_root, sender, args.to, text)
                 if duplicate is not None:
                     result = {"id": duplicate, "status": "queued", "duplicate": True}

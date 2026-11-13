@@ -677,7 +677,7 @@ class Session:
             except (ContractError, OSError) as error:
                 self.event("browser.close.error", error=str(error))
             self.browser = None
-        for identity, process in reversed(list(zip(self.state["owned"], self.processes))):
+        for identity, process in reversed(list(zip(self.state["owned"], self.processes, strict=False))):
             terminate_verified_group(identity, process)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(timeout=1)

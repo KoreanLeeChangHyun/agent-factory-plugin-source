@@ -260,7 +260,7 @@ def main():
             if setup:
                 goal = GoalTracker(session, state)
             reference = trace.snapshot(state, "provider.delivery.requested",
-                lambda: {"fixed": Path(command[command.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8"),
+                lambda command=command, setup=setup, message=message: {"fixed": Path(command[command.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8"),
                  "messages": [*setup, message]}, phase=phase, sessionId=session_id)
             trace.record(state, "provider.process.launching", phase=phase, command=command,
                          workingDirectory=session.get("workingDirectory", session["projectRoot"]))

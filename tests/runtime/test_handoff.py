@@ -23,7 +23,7 @@ class HandoffTests(unittest.TestCase):
                 root = Path(directory).resolve()
                 reference = root / "original.json"
                 reference.write_text('{"goal":"retain decisions and approvals"}')
-                def allocate(agent, native):
+                def allocate(agent, native, *, root=root):
                     session = dict(agentId=agent, role="main", projectRoot=str(root), sessionId=native,
                         provider="codex", model="fixed-model", reasoningEffort="high", fast=False,
                         executionPolicy=runtime_test_home.policy("danger-full-access"), humanApprovalPolicy="bypass",
@@ -32,7 +32,7 @@ class HandoffTests(unittest.TestCase):
                     return session
                 main = allocate("main-a", "thread-0")
                 allocate("donor-0", "thread-1")
-                def apply(action, payload=None):
+                def apply(action, payload=None, *, root=root):
                     path = root / "control.json"
                     path.write_text(json.dumps(payload or {}))
                     with redirect_stdout(io.StringIO()):
@@ -63,7 +63,7 @@ class HandoffTests(unittest.TestCase):
                     donor = runtime.load_session(root, donor_id) if cycle == 0 else allocate(donor_id, f"thread-{cycle+1}")
                     check_dispatch(donor, preparation_for="main-a", runtime=runtime, root=root)
                     begin_preparation(runtime, root, donor, "main-a")
-                    def prepare_receipt():
+                    def prepare_receipt(root=root, donor_id=donor_id, donor=donor, cycle=cycle):
                         current = runtime.load_session(root, "main-a")["handoff"]
                         prepared = runtime.create_run(project_root=root, agent_id=donor_id, actor="main",
                             request=b"read originals", session=donor)
@@ -179,9 +179,9 @@ class HandoffTests(unittest.TestCase):
                     state = transition(state, {"type": action_type, "slot": state["owner"], "epoch": state["epoch"], **fields})
                 def observe(percent):
                     obs = context_observation({"type": "provider.context", "usedTokens": percent,
-                        "contextWindowTokens": 100, "session_id": state["sessions"][state["owner"]],
-                        "turn_id": "turn"}, provider="codex", observed_at=now)
-                    act("observe", observation=obs, now=now, turnId="turn")
+                        "contextWindowTokens": 100, "session_id": state["sessions"][state["owner"]],  # noqa: B023 - observe the current transition state, not the initial one
+                        "turn_id": "turn"}, provider="codex", observed_at=now)  # noqa: B023 - current iteration clock
+                    act("observe", observation=obs, now=now, turnId="turn")  # noqa: B023 - called synchronously within this iteration
                 for cycle in range(6):
                     act("event", id=f"message-{cycle}", reference=f"original/message/{cycle}")
                     act("turn-start", id="turn")

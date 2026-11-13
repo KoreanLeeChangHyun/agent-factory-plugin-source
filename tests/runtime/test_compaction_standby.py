@@ -1,6 +1,5 @@
 """Main conversations switch to a compacted fork instead of compacting inline."""
-import runtime_test_home  # Isolate all runtime subprocesses from the real home.
-import json
+import runtime_test_home  # noqa: F401  Isolate all runtime subprocesses from the real home.
 import os
 import queue
 import subprocess

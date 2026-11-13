@@ -47,6 +47,21 @@ class RevisionContracts(unittest.TestCase):
             self.assertEqual(saved['goalError'], 'pause unconfirmed')
             self.assertEqual(runtime.public_state(runtime.safe_read_json(Path(state['statePath'])))['goalError'], 'pause unconfirmed')
 
+    def test_old_goal_observations_do_not_restore_a_reset_conversation(self):
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            bridge, _, state = native_fixture(Path(directory))
+            target = runtime.session_file(Path(directory), state['agentId'])
+            runtime.update_json(target, target.parent / '.session-state.lock',
+                                lambda value: value.update({'conversationId': 'conversation-new'}))
+            before = runtime.safe_read_json(target)
+            bridge.publish_goal(None)
+            runtime.record_goal_uncertainty(Path(state['statePath']), 'old goal uncertainty')
+            after = runtime.safe_read_json(target)
+            before.pop("updatedAt", None)
+            after.pop("updatedAt", None)
+            self.assertEqual(after, before)
+            self.assertEqual(runtime.safe_read_json(Path(state['statePath']))['goalError'], 'old goal uncertainty')
+
     def test_stalled_pause_records_uncertainty(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
             _, _, state = native_fixture(Path(directory))

@@ -57,8 +57,7 @@ def append_record(root, state, value):
             reject("Existing contract must contain its unique execution-record marker")
         # Append only: never rewrite the accepted contract, other records, state or approval facts.
         lines = [f"\n- {record['kind']} · {record['time']}"]
-        for key in ("source", "scope", "note"):
-            lines.append(f"  - {key}: " + record[key].replace("\n", "\n    "))
+        lines.extend(f"  - {key}: " + record[key].replace("\n", "\n    ") for key in ("source", "scope", "note"))
         addition = ("\n".join(lines) + "\n").encode()
         if has_symlink(target) or target.read_bytes() != original:
             reject("Contract record changed concurrently; preserve it and retry from current evidence")

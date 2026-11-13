@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -47,7 +46,7 @@ class FakeRpc:
 
     def event(self):
         try: return next(self.events)
-        except StopIteration: raise NativeError("unexpected EOF containing private provider detail")
+        except StopIteration: raise NativeError("unexpected EOF containing private provider detail") from None
 
 
 class ImageGenerationTests(unittest.TestCase):

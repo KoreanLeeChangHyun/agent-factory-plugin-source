@@ -220,7 +220,9 @@ class PrintCapabilityCacheTests(unittest.TestCase):
                                          {**success, "backend": "wrong-provider"},
                                          {**success, "submit": {**flags, "model": 1}},
                                          {**success, "send": {**flags, "plan": 1}},
-                                         {**success, "submit": {**flags, "fast": True}, "send": {**flags, "fast": True}},
+                                         # Claude's Fast follows its CLI version; any other print provider has none.
+                                         {**success, "submit": {**flags, "fast": 1 if name == "claude" else True},
+                                          "send": {**flags, "fast": 1 if name == "claude" else True}},
                                          {**success, "send": {**flags, "plan": False}}):
                         cached = paths.read(cache)
                         cached["capabilities"] = capabilities

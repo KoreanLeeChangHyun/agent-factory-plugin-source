@@ -56,13 +56,16 @@ def work_subagent_hook():
             "hooks": [{"type": "command", "command": subagent_guard.HOOK_COMMAND, "timeout": 30}]}
 
 
-def settings_arguments(pre_tool_use=()):
-    """One settings payload per launch: the PreToolUse guards the role needs and, for every run, the
-    PostToolUse hook that delivers queued team messages next to each tool result while the run works."""
+def settings_arguments(pre_tool_use=(), *, fast=False):
+    """One settings payload per launch: the PreToolUse guards the role needs, for every run the PostToolUse
+    hook that delivers queued team messages next to each tool result while the run works, and fast mode.
+
+    fastMode is always explicit: a preference saved by `/fast` in an interactive Claude Code session must not
+    make a run fast (and billed to usage credits) unless its role setting asked for Fast."""
     hooks = {"PostToolUse": [{"hooks": [{"type": "command", "command": team_inbox.HOOK_COMMAND, "timeout": 10}]}]}
     if pre_tool_use:
         hooks["PreToolUse"] = list(pre_tool_use)
-    return ["--settings", json.dumps({"hooks": hooks})]
+    return ["--settings", json.dumps({"hooks": hooks, "fastMode": fast is True})]
 
 
 def team_tools(plugin_root):

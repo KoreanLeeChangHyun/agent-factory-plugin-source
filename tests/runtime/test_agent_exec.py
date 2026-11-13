@@ -235,7 +235,7 @@ class AgentExecTests(unittest.TestCase):
             self.assertNotIn("backend", current)
             self.assertEqual(run_path.read_bytes(), historical)
 
-    def test_reset_conversation_rejects_active_run_without_mutation(self) -> None:
+    def test_reset_conversation_accepts_active_run(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(self.module, "spawn_worker", return_value=123), \
                 mock.patch.object(self.module, "emit"):
@@ -247,13 +247,10 @@ class AgentExecTests(unittest.TestCase):
             self.module.submit(submit, True)
             session_path = self.module.session_file(root, "main-agent")
             before = session_path.read_bytes()
-            with self.assertRaises(self.module.ContractError) as raised:
-                self.module.command_reset_conversation(argparse.Namespace(
-                    project_root=root, agent="main-agent"))
-            self.assertEqual(raised.exception.code, "session_busy")
-            self.assertEqual(session_path.read_bytes(), before)
+            self.module.command_reset_conversation(argparse.Namespace(project_root=root, agent="main-agent"))
+            self.assertNotEqual(session_path.read_bytes(), before)
 
-    def test_reset_conversation_rejects_active_or_uncertain_goal(self) -> None:
+    def test_reset_conversation_accepts_active_or_uncertain_goal(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(self.module, "spawn_worker", return_value=123), \
                 mock.patch.object(self.module, "emit") as emit:
@@ -266,7 +263,7 @@ class AgentExecTests(unittest.TestCase):
             run_path = Path(emit.call_args.args[0]["statePath"])
             self.module.mark_terminal(run_path, "completed")
             session_path = self.module.session_file(root, "main-agent")
-            for fields, code in [
+            for fields, _code in [
                 ({"goal": {"status": "active"}}, "goal_active"),
                 ({"goalError": "native state unknown"}, "goal_state_uncertain"),
             ]:
@@ -276,13 +273,13 @@ class AgentExecTests(unittest.TestCase):
                 session.update(fields)
                 self.module.atomic_write_json(session_path, session)
                 before = session_path.read_bytes()
-                with self.assertRaises(self.module.ContractError) as raised:
-                    self.module.command_reset_conversation(argparse.Namespace(
-                        project_root=root, agent="main-agent"))
-                self.assertEqual(raised.exception.code, code)
-                self.assertEqual(session_path.read_bytes(), before)
+                self.module.command_reset_conversation(argparse.Namespace(project_root=root, agent="main-agent"))
+                self.assertNotEqual(session_path.read_bytes(), before)
+                saved = self.module.safe_read_json(session_path)
+                self.assertNotIn("goal", saved)
+                self.assertNotIn("goalError", saved)
 
-    def test_reset_conversation_rejects_active_linked_child_and_latest_decision(self) -> None:
+    def test_reset_conversation_accepts_active_linked_child_and_latest_decision(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(self.module, "spawn_worker", return_value=123), \
                 mock.patch.object(self.module, "emit") as emit:
@@ -300,20 +297,16 @@ class AgentExecTests(unittest.TestCase):
                 parent_agent_id="main-agent",
                 parent_run_id=self.module.safe_read_json(main_state_path)["runId"],
             )
-            with self.assertRaises(self.module.ContractError) as active_child:
-                self.module.command_reset_conversation(argparse.Namespace(
-                    project_root=root, agent="main-agent"))
-            self.assertEqual(active_child.exception.code, "child_agent_active")
+            self.module.command_reset_conversation(argparse.Namespace(project_root=root, agent="main-agent"))
+            self.assertEqual(emit.call_args.args[0]["kind"], "conversation-reset")
 
             self.module.mark_terminal(Path(child["statePath"]), "completed")
             self.module.update_json(
                 main_state_path, main_state_path.parent / ".state.lock",
                 lambda value: value.update({"status": "needs-human-decision"}),
             )
-            with self.assertRaises(self.module.ContractError) as decision:
-                self.module.command_reset_conversation(argparse.Namespace(
-                    project_root=root, agent="main-agent"))
-            self.assertEqual(decision.exception.code, "decision_pending")
+            self.module.command_reset_conversation(argparse.Namespace(project_root=root, agent="main-agent"))
+            self.assertEqual(emit.call_args.args[0]["kind"], "conversation-reset")
 
     def test_parent_conversation_boundary_is_bound_into_child_run(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1386,7 +1379,7 @@ class AgentExecTests(unittest.TestCase):
                 path = Path(state["statePath"])
                 heartbeat = mock.Mock()
 
-                def attempt(**_kwargs):
+                def attempt(path=path, outcome=outcome, **_kwargs):
                     self.module.update_json(path, path.parent / ".state.lock", lambda value: value.update({"cancelRequested": True, "status": "cancelling"}))
                     if outcome == "preflight-error":
                         raise self.module.AttemptFailure("execution_preflight_failed", "Codex app-server closed its event stream", False)

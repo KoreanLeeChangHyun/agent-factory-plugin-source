@@ -123,6 +123,10 @@ def run_codex_attempt(
         raise runtime.AttemptFailure("document_context_invalid", str(error), False) from error
     from execution import team_context
     prompt_parts = team_context.prepare(runtime, project_root, state, attempt, prompt_parts)
+    from execution import provider_migration
+    migration_guidance = provider_migration.guidance(session)
+    if migration_guidance:
+        prompt_parts = PromptParts(prompt_parts.fixed, prompt_parts.dynamic + migration_guidance)
     try:
         if "executionPolicy" not in session:
             raise ValueError("Legacy queued run lacks a verified permission snapshot; resubmit with current parent or explicit policy")
@@ -472,7 +476,18 @@ def run_codex_attempt(
                 saved = {key: session[key] for key in ("model", "reasoningEffort", "fast", "goalMode") if key in session}
                 saved.update(runtime.adapters.for_session(session).persisted_fields(session))
                 saved["sessionId"] = observed
-                runtime.update_json(session_path, session_path.parent / ".session-state.lock", lambda value: value.update(saved))  # noqa: B023 - update_json calls the lambda before the next iteration
+
+                def save_session(value, saved=saved, observed=observed, migrated=bool(migration_guidance)):
+                    if value.get("conversationId") != state.get("conversationId"):
+                        return
+                    value.update(saved)
+                    if migrated and value.get("pendingMigration"):
+                        # The new provider session received the recorded conversation; later turns continue it.
+                        value.setdefault("providerHistory", []).append({"migrationId": value["pendingMigration"]["migrationId"],
+                                                                        "toProvider": value["pendingMigration"]["toProvider"],
+                                                                        "toSessionId": observed, "startedAt": runtime.now()})
+                        value.pop("pendingMigration")
+                runtime.update_json(session_path, session_path.parent / ".session-state.lock", save_session)
             publication_status = runtime.result_publication_failure(event, state["resultPath"])
             if publication_status is not None:
                 publication_failed = publication_status

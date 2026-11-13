@@ -150,28 +150,7 @@ def command_reset_conversation(runtime, args: argparse.Namespace) -> int:
     runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
     directory = runtime.agent_directory(root, args.agent)
     with runtime.file_lock(directory / ".dispatch.lock"):
-        session = runtime.load_session(root, args.agent)
-        if session.get("role") != "main":
-            from conductor import team
-            held = team.holds(team.observe(runtime, root)).get(args.agent, [])
-            if any(item["kind"] in team.BLOCKING for item in held):
-                raise runtime.ContractError("session_busy", "Finish or close this performer's assigned tasks before resetting its context")
-        if any(state.get("status") in runtime.ACTIVE_STATES for state in runtime.iter_run_states(root, args.agent)):
-            raise runtime.ContractError("session_busy", "Finish or cancel the active run before clearing the conversation")
-        own_runs = list(runtime.iter_run_states(root, args.agent))
-        if own_runs and max(own_runs, key=lambda state: str(state.get("acceptedAt", state.get("runId", "")))).get("status") == "needs-human-decision":
-            raise runtime.ContractError("decision_pending", "Resolve the pending Human decision before clearing the conversation")
-        active_children = [
-            state for state in runtime.iter_run_states(root)
-            if state.get("parentAgentId") == args.agent and state.get("status") in runtime.ACTIVE_STATES
-        ]
-        if active_children:
-            raise runtime.ContractError("child_agent_active", "Wait for active child Agents to finish before clearing the conversation")
-        if session.get("goalError"):
-            raise runtime.ContractError("goal_state_uncertain", "Refresh or resolve the uncertain Goal state before clearing the conversation")
-        goal = session.get("goal")
-        if isinstance(goal, dict) and goal.get("status") == "active":
-            raise runtime.ContractError("goal_active", "Pause or cancel the active Goal before clearing the conversation")
+        runtime.load_session(root, args.agent)
         boundary = f"conversation-{uuid.uuid4().hex}"
         started_at = runtime.now()
 

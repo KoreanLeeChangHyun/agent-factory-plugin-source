@@ -14,7 +14,8 @@
   Work, sizing the Work model light (bounded, already-decided change) or heavy
   (multi-file, design or unknown cause) and retrying a failed light attempt once with the
   heavy profile. It adds Verification only when the Human explicitly requests it. In
-  direct mode Main implements directly.
+  direct mode Main implements directly and may run helpers in parallel that it
+  checks and integrates itself ([direct helpers](../prompt/main.md#direct-helpers)).
 - <a id="lookup-boundary"></a>Lookup boundary: Main looks up only a location it already
   knows (one the Human named, a performer's reported evidence or one already opened in
   this conversation) and handles it directly when that one look answers; when the location
@@ -97,7 +98,7 @@
 | Mode | Implementation | Completion |
 | --- | --- | --- |
 | `orchestrate` (conductor mode, new Main input default) | Main routes; managed Work for changes and research | Completed Work Goal and receipt with own checks; separate Verification only on explicit Human request |
-| `direct` (direct mode) | Main directly | Appropriate Main checks |
+| `direct` (direct mode) | Main directly; optional parallel helpers | Appropriate Main checks, including Main's checks of helper results |
 | `work` | Managed Work | Completed Work Goal and receipt with own checks; separate Verification not requested |
 | `plan` | Actual Work Plan collaboration mode only | Return plan; no execution or Verification |
 | `verification` | Managed standalone Verification | Request-bound standalone receipt and findings; no repairs |
@@ -117,12 +118,14 @@
 - `loop.py start` without `--task-list-file`/`--task-id` is the orchestrator brief route: the
   runtime derives one task (title from the brief's first line) so the panel shows it; no
   announcement check applies. Announced lists keep their full binding contract.
-- Main performs `direct` work itself; do not create a direct-mode loop. `orchestrate` is
-  Main-only: Main starts `loop.py start --task-mode work` (or a verification route on
-  explicit request) and never submits Work with `--task-mode orchestrate`.
+- Main performs `direct` work itself; do not create a direct-mode loop. A direct helper is a
+  `loop.py start --task-mode work` loop whose result Main checks and integrates instead of
+  relaying. `orchestrate` is Main-only: Main starts `loop.py start --task-mode work` (or a
+  verification route on explicit request) and never submits Work with `--task-mode orchestrate`.
 - `loop.py start --task-mode work --work-agent ID --request-file PATH` (also `--task-mode plan-work`) needs no Verification identity. Its completed Work
-  receipt ends the loop with terminal reason `work-completed`. Main relays the bound
-  result/receipt under [result relay](orchestration.md#result-relay).
+  receipt ends the loop with terminal reason `work-completed`. In orchestrate mode Main relays
+  the bound result/receipt under [result relay](orchestration.md#result-relay); a direct helper's
+  result is checked and integrated by Main.
 
 ### 2.2. Verification and revision controls
 

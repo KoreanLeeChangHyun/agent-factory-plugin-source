@@ -159,9 +159,8 @@ def read_checks(args, project_root: Path) -> list[dict]:
         checks.append({"name": named(name.strip(), "check name"), "command": command})
     if args.file:
         document = safe_read_json(args.file if args.file.is_absolute() else project_root / args.file)
-        for item in document.get("checks", []):
-            checks.append({"name": named(str(item.get("name", "")), "check name"), "command": str(item["command"]),
-                           **({"cwd": str(item["cwd"])} if item.get("cwd") else {})})
+        checks.extend({"name": named(str(item.get("name", "")), "check name"), "command": str(item["command"]),
+                       **({"cwd": str(item["cwd"])} if item.get("cwd") else {})} for item in document.get("checks", []))
     names = [check["name"] for check in checks]
     if not checks or len(set(names)) != len(names):
         raise ContractError("checks_invalid", "Give at least one check, each with a unique name")

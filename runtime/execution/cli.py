@@ -179,6 +179,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     handoff_parser.add_argument("--input", type=Path)
     add_read_page_arguments(handoff_parser)
 
+    migrate_parser = commands.add_parser("migrate", help="Move an idle Main conversation to a model on another provider; the next send starts the new provider session with the recorded conversation")
+    add_project_argument(migrate_parser)
+    migrate_parser.add_argument("--agent", required=True)
+    migrate_parser.add_argument("--to-model", required=True, help="Model on the target provider")
+    migrate_parser.add_argument("--reasoning-effort", help="Reasoning effort for the new provider session")
+    migrate_parser.add_argument("--authorization-reference", required=True, help="Source of the Human decision, e.g. message:<id>")
+
     goal_parser = commands.add_parser("goal")
     add_project_argument(goal_parser)
     goal_parser.add_argument("--agent", required=True)

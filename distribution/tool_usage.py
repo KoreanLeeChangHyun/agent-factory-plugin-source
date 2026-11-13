@@ -69,8 +69,7 @@ def render_options(tree: dict, skip: set[str]) -> list[str]:
     required = [option_text(o) for o in tree["options"] if o["required"] or o["positional"]]
     if required:
         lines.append("Required: " + ", ".join(required))
-    for group in tree["groups"]:
-        lines.append("One of: " + " | ".join(f"`{flag}`" for flag in group))
+    lines.extend("One of: " + " | ".join(f"`{flag}`" for flag in group) for group in tree["groups"])
     for option in tree["options"]:
         if option["flags"][0] in skip or option["required"] or option["positional"]:
             continue

@@ -254,7 +254,7 @@ def classify_file(root, state_dir, source, target, base, wanted, actual):
     # Git supplies the common-ancestor text merge only; a clean merge conveys no authority.
     with tempfile.TemporaryDirectory(prefix="document-sync-merge-") as folder:
         files = [Path(folder) / part for part in ("source", "base", "destination")]
-        for path, data in zip(files, (current, original, local)):
+        for path, data in zip(files, (current, original, local), strict=True):
             path.write_bytes(data)
         try:
             merged = subprocess.run(["git", "merge-file", "-p", *map(str, files)],
@@ -491,9 +491,8 @@ def sync_host(root, host, *, reconcile=False, dry_run=False, frozen=None, held_l
                       if name == package or name.startswith(package + "/")}
             now = {name: value for name, value in actual.items()
                    if name == package or name.startswith(package + "/")}
-            for name in sorted(set(before) | set(now)):
-                if before.get(name) != now.get(name):
-                    conflicts.append(f"Independent destination change: {target / name}")
+            conflicts.extend(f"Independent destination change: {target / name}"
+                             for name in sorted(set(before) | set(now)) if before.get(name) != now.get(name))
         if conflicts and not reconcile:
             raise ValueError("; ".join(conflicts) + ". No documents changed. Back up and reconcile "
                              "with --reconcile to preserve existing files and use docs/skills as authoritative.")

@@ -231,7 +231,7 @@ class TeamAssignmentTests(unittest.TestCase):
         code, roster = self.cli("team-roster")
         worker = next(item for item in roster["workers"] if item["agentId"] == "team-worker")
         self.assertEqual([(item["kind"], item["loopStatus"]) for item in worker["attention"]], [("failed", "runtime-error")])
-        retried = self.reconcile(failed)
+        self.reconcile(failed)
         code, history = self.cli("team-history", "--agent", "team-worker")
         [task] = history["tasks"]
         self.assertEqual(task["state"], "current")

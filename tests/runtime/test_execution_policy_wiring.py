@@ -25,10 +25,10 @@ class ExecutionPolicyWiringTests(unittest.TestCase):
                 path = Path(state["statePath"])
                 cancelled = threading.Event()
 
-                def stop():
+                def stop(path=path):
                     runtime.update_json(path, path.parent / ".state.lock", lambda value: value.update({"cancelRequested": True, "status": "cancelling"}))
 
-                def preflight(*_args):
+                def preflight(*_args, stage=stage, cancelled=cancelled):
                     if stage == "signal":
                         cancelled.set()
                     else:

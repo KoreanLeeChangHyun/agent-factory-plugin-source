@@ -33,6 +33,9 @@ COMMANDS = [
     # The project room's fixed forms belong to the conductors labeled with a domain.
     ("messages", "claim", (MAIN,), RECORDS), ("messages", "release", (MAIN,), RECORDS),
     ("messages", "change", (MAIN,), RECORDS), ("messages", "status", (MAIN,), READ),
+    # An owner's own one-time reservations (conductor/reservations.py).
+    ("messages", "reserve", (MAIN,), RECORDS), ("messages", "reservations", (MAIN,), READ),
+    ("messages", "unreserve", (MAIN,), RECORDS),
     ("memory", "list", EVERYONE, READ), ("memory", "search", EVERYONE, READ), ("memory", "show", EVERYONE, READ),
     ("memory", "write", EVERYONE, RECORDS),
     # Documents.

@@ -770,6 +770,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "handoff":
             from execution import handoff
             return handoff.command(_runtime, args)
+        if args.command == "migrate":
+            from execution import provider_migration
+            emit(provider_migration.migrate(sys.modules[__name__], args))
+            return 0
         if args.command == "capabilities":
             session = None
             if args.agent:
@@ -795,6 +799,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 capabilities[operation] = {**capabilities[operation], "workProfile": True, "restrictedWorkProfiles": True, "designerWorkProfile": True, "roleDirectExceptions": True,
                                            "taskAllocation": True, "failureClass": True,
                                            "modelRecommendation": True, "providerHandoff": True, "conductorGuidance": True,
+                                           # `providerMigration`: exec.py migrate moves an idle Main conversation to another provider.
+                                           "providerMigration": True,
                                            "pendingLessons": True, "documentContext": True,
                                            # `roleModelCandidates`: --agent-models captures role settings with the
                                            # Main run; loop.py start resolves a role's candidates with a stated reason.

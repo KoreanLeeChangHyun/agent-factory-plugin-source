@@ -209,9 +209,14 @@ class Events:
             windows = [value for value in windows if type(value) is int and value > 0]
             context = ([{"type": "provider.context", "usedTokens": self.context_tokens, "contextWindowTokens": max(windows)}]
                        if windows and self.context_tokens is not None else [])
+            # Whether the turn actually ran in fast mode, and why not: a run that asked for Fast can still run at
+            # standard speed, for example without usage credits (observed 2026-11-10: `extra_usage_disabled`).
+            fast = ([{"type": "provider.fast", "state": event["fast_mode_state"],
+                      **({"reason": event["fast_mode_disabled_reason"]} if event.get("fast_mode_disabled_reason") else {})}]
+                    if isinstance(event.get("fast_mode_state"), str) else [])
             if not self.terminal:
-                return [*pending, completed, *context]
-            return [*pending, completed, *context, *questions, {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(terminal, ensure_ascii=False)}}]
+                return [*pending, completed, *context, *fast]
+            return [*pending, completed, *context, *fast, *questions, {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(terminal, ensure_ascii=False)}}]
         return []
 
     def stream(self, event):

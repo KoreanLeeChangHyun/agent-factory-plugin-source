@@ -12,7 +12,6 @@ from pathlib import Path
 
 from storage import paths
 
-from conductor import queue as cq
 from conductor.runtime import FakeConductor, FakeExecutor, Runtime
 from test_conductor_queue import QueueTest, POLICY
 

@@ -619,7 +619,7 @@ def test_batch_cli_preserves_order_complete_sources_and_document_roots(tmp_path,
                   for path in paths]
     selections.append(dict(selections[0]))  # Preserve caller order and duplicate selections.
     expected = [read_document(tmp_path, **item, documents_root=docs) for item in selections]
-    for item, read in zip(selections, expected):
+    for item, read in zip(selections, expected, strict=True):
         item['revision'] = read['revision']
     source = tmp_path / 'selections.json'
     source.write_text(json.dumps(selections))

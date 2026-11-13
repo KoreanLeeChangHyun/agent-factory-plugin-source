@@ -3390,7 +3390,7 @@ class WorkspacePlanDispatchBindingTests(unittest.TestCase):
     def test_scribe_runs_in_any_workspace_plan(self):
         # Scribe is not confined to the shared checkout (Human decision 2026-10-20, message 2159d770).
         (self.root / "docs").mkdir()
-        for agent, (_, plan) in zip(("scribe-shared-agent", "scribe-code-agent"), self.plans()):
+        for agent, (_, plan) in zip(("scribe-shared-agent", "scribe-code-agent"), self.plans(), strict=True):
             with self.subTest(mode=plan["mode"]):
                 started = self.start(agent, plan, ["--work-profile", "scribe"])
                 self.assertEqual(started["phase"], "work-running")

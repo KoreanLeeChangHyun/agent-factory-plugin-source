@@ -836,10 +836,9 @@ class Store:
         stopped = []
         family = [req["id"]] + [r["id"] for r in c.execute("SELECT id FROM requests WHERE parent_id=?", (req["id"],))]
         # Unstarted: the current attempt has not begun (waiting for approval, admission or a worker start).
-        for d in [dict(r) for r in c.execute("SELECT d.* FROM delegations d JOIN attempts a ON a.id=d.attempt_id"
+        stopped.extend(self.cancel_delegation(c, d, p["commandId"])["id"] for d in [dict(r) for r in c.execute("SELECT d.* FROM delegations d JOIN attempts a ON a.id=d.attempt_id"
                                              " WHERE d.request_id IN (%s) AND d.status IN ('awaiting-approval','ready','dispatched')"
-                                             " AND a.status='pending'" % ",".join("?" * len(family)), family)]:
-            stopped.append(self.cancel_delegation(c, d, p["commandId"])["id"])
+                                             " AND a.status='pending'" % ",".join("?" * len(family)), family)])
         self.event(c, chat, "request-revised", {"requestId": req["id"], "revision": revision, "inputId": inp["id"],
                                                 "commandId": p["commandId"], "stoppedDelegations": stopped,
                                                 "revisions": self.revisions(c, req["id"])}, key="revised:" + inp["id"])

@@ -570,7 +570,7 @@ def schedule_standby(runtime, root, run):
     try:
         identity = launch_standby(runtime, root, run["agentId"], scheduled["id"])
     except (ContractError, OSError) as error:
-        def failed(session, record):
+        def failed(session, record, error=error):
             if record and record["status"] == "preparing":
                 record.update(status="failed", error=str(error)[:2000], endedAt=runtime.now())
         _update_standby(runtime, root, run["agentId"], scheduled["id"], failed)
@@ -606,7 +606,7 @@ def prepare_standby(runtime, args):
         from adapters.codex import transport
         result = transport.compact_fork_process(session, run, claimed["sourceSessionId"], claimed["sourceTurnId"])
     except Exception as error:  # Reported in the record; the current session keeps answering.
-        def failed(value, record):
+        def failed(value, record, error=error):
             if record and record["status"] == "preparing":
                 record.update(status="failed", error=str(error)[:2000], endedAt=runtime.now())
         _update_standby(runtime, root, args.agent, args.standby_id, failed)

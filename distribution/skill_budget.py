@@ -38,9 +38,8 @@ def measure() -> list[tuple[str, str, int]]:
     for skill_md in sorted(SKILLS.glob("*/SKILL.md")):
         rows.append(("description", f"{skill_md.parent.name} (description)", tokens(description(skill_md))))
         rows.append(("skill", str(skill_md.relative_to(ROOT)), tokens(skill_md.read_text(encoding="utf-8"))))
-        for path in sorted(skill_md.parent.rglob("*.md")):
-            if path != skill_md:
-                rows.append(("reference", str(path.relative_to(ROOT)), tokens(path.read_text(encoding="utf-8"))))
+        rows.extend(("reference", str(path.relative_to(ROOT)), tokens(path.read_text(encoding="utf-8")))
+                    for path in sorted(skill_md.parent.rglob("*.md")) if path != skill_md)
     return rows
 
 

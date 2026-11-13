@@ -36,10 +36,41 @@ class ClaudeAdapterTests(unittest.TestCase):
             return run_process([sys.executable, '-c', source], **kwargs)
 
         with mock.patch.object(subprocess, '_text_encoding', return_value='cp949'), \
-                mock.patch.object(claude.capabilities.subprocess, 'run', side_effect=run):
+                mock.patch.object(claude.capabilities.subprocess, 'run', side_effect=run), \
+                mock.patch.object(claude.capabilities, 'fast_mode_available', return_value=True):
             result = claude.capabilities._probe('claude')
         self.assertTrue(result['submit']['model'], result['diagnostic'])
         self.assertTrue(result['submit']['thinkingDisplay'])
+        self.assertTrue(result['submit']['fast'], 'Claude Code 2.1.205+ runs fast mode in print mode')
+
+    def test_fast_mode_needs_claude_code_2_1_205(self):
+        help_text = ' '.join(claude.capabilities.REQUIRED_OPTIONS)
+        for version, fast in (('2.1.204 (Claude Code)', False), ('2.1.205 (Claude Code)', True), ('2.1.316 (Claude Code)', True)):
+            def run(arguments, version=version, **_kwargs):
+                return mock.Mock(returncode=0, stdout=help_text if arguments[-1] == '--help' else version)
+            with self.subTest(version=version), mock.patch.object(claude.capabilities.subprocess, 'run', side_effect=run), \
+                    mock.patch.object(claude.capabilities, 'fast_mode_available', return_value=True):
+                self.assertIs(claude.capabilities._probe('claude')['submit']['fast'], fast)
+
+    def test_fast_mode_needs_an_account_with_usage_credits(self):
+        # Human decision 2026-11-10: the Fast switch is enabled only for an account that turned usage credits on.
+        help_text = ' '.join(claude.capabilities.REQUIRED_OPTIONS)
+        def run(arguments, **_kwargs):
+            return mock.Mock(returncode=0, stdout=help_text if arguments[-1] == '--help' else '2.1.316 (Claude Code)')
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / '.claude.json'
+            for state, available in (({'penguinModeOrgEnabled': True, 'cachedExtraUsageDisabledReason': None}, True),
+                                     ({'penguinModeOrgEnabled': False, 'cachedExtraUsageDisabledReason': 'org_level_disabled'}, False),
+                                     ({'penguinModeOrgEnabled': True, 'cachedExtraUsageDisabledReason': 'out_of_credits'}, False),
+                                     ({'penguinModeOrgEnabled': True}, False), ({}, False), ([], False)):
+                config.write_text(json.dumps(state))
+                with self.subTest(state=state), mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': directory}), \
+                        mock.patch.object(claude.capabilities.subprocess, 'run', side_effect=run):
+                    self.assertIs(claude.capabilities.fast_mode_available(), available)
+                    self.assertIs(claude.capabilities._probe('claude')['submit']['fast'], available)
+            config.unlink()
+            with mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': directory}):
+                self.assertFalse(claude.capabilities.fast_mode_available(), 'an unreadable account state is unavailable')
 
     def test_capability_probe_reports_missing_output_without_type_error(self):
         with mock.patch.object(claude.capabilities.subprocess, 'run',
@@ -249,6 +280,11 @@ class ClaudeAdapterTests(unittest.TestCase):
                     self.assertEqual("PreToolUse" in settings, mode == "orchestrate")
                     self.assertEqual(other.count("--settings"), 1)
                     self.assertNotIn("--disallowedTools", other)
+                    # Fast mode is always explicit, so a /fast preference saved interactively never applies unasked.
+                    self.assertIs(json.loads(other[other.index("--settings") + 1])["fastMode"], False)
+                    fast, _ = claude.cli_command({**session, "fast": True}, {**state, "role": role, "executionOptions": {"taskMode": mode}},
+                                                 PromptParts("fixed", "request"))
+                    self.assertIs(json.loads(fast[fast.index("--settings") + 1])["fastMode"], True)
             self.assertEqual(set(modes), {"bypassPermissions", "acceptEdits", "dontAsk", "plan"})
 
         def decide(payload):
@@ -343,8 +379,11 @@ class ClaudeAdapterTests(unittest.TestCase):
         normalized = events.translate({"type": "result", "subtype": "success", "is_error": False,
             "session_id": session_id, "structured_output": terminal,
             "modelUsage": {"claude-opus-5-5": {"contextWindow": 1000000}, "claude-haiku-4-5": {"contextWindow": 200000}},
-            "usage": {"input_tokens": 2, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 10, "output_tokens": 7}})
+            "usage": {"input_tokens": 2, "cache_read_input_tokens": 30, "cache_creation_input_tokens": 10, "output_tokens": 7},
+            "fast_mode_state": "off", "fast_mode_disabled_reason": "extra_usage_disabled"})
         self.assertIn({"type": "provider.context", "usedTokens": 1025, "contextWindowTokens": 1000000}, normalized)
+        # A run that asked for Fast but ran at standard speed records why (observed 2026-11-10).
+        self.assertIn({"type": "provider.fast", "state": "off", "reason": "extra_usage_disabled"}, normalized)
         accumulator = UsageAccumulator()
         self.assertTrue(accumulator.observe(normalized[0]))
         self.assertEqual(accumulator.snapshot()["inputTokens"], 42)

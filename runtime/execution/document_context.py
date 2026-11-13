@@ -229,7 +229,7 @@ def collect(project_root, documents_root, requirements, *, run_id, task_id=None,
                     except ValueError:
                         gap(origin=origin, target=target, required=required, reason='outside-document-workspace')
                         if required:
-                            raise ContractError('document_context_unresolved', 'Required reference leaves the document workspace')
+                            raise ContractError('document_context_unresolved', 'Required reference leaves the document workspace') from None
                         continue
                     if required:
                         dependency = dict(path=relative)

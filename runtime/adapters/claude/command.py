@@ -82,7 +82,7 @@ def cli_command(session, state, parts, phase=None):
     if state.get("role") == "work":
         command += work_subagent_arguments()
         guards.append(work_subagent_hook())
-    command += settings_arguments(guards) + tool_server_arguments()
+    command += settings_arguments(guards, fast=session.get("fast") is True) + tool_server_arguments()
     if session.get("sessionId"):
         command += ["--resume", session["sessionId"]]
     if session.get("model"):
@@ -93,9 +93,8 @@ def cli_command(session, state, parts, phase=None):
         return command, {"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": [{"type": "text", "text": EXECUTE_REQUEST}]}}
     text = parts.dynamic if phase != "plan" else parts.dynamic + "\n\n" + PLAN_REQUEST
     content = [{"type": "text", "text": text}]
-    for image in state.get("imageInputs", []):
-        content.append({"type": "image", "source": {"type": "base64", "media_type": image["mediaType"],
-                       "data": base64.b64encode(safe_read_bytes(Path(image["path"]), None)).decode("ascii")}})
+    content.extend({"type": "image", "source": {"type": "base64", "media_type": image["mediaType"],
+                       "data": base64.b64encode(safe_read_bytes(Path(image["path"]), None)).decode("ascii")}} for image in state.get("imageInputs", []))
     return command, {"type": "user", "uuid": str(uuid.uuid4()), "message": {"role": "user", "content": content}}
 
 

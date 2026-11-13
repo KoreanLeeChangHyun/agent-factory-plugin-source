@@ -224,7 +224,7 @@ class Rpc:
                 if self.process.poll() is not None:
                     error = NativeError(f"{method}: app-server exited before acknowledgement; reconcile before replay")
                     error.code, error.stage, error.request_id = "rpc_disconnected", method, request_id
-                    raise error
+                    raise error from None
                 if time.monotonic() >= next_observation:
                     next_observation = time.monotonic() + 30
                     emit({"type": "rpc.waiting", "requestId": request_id, "method": method,
@@ -283,7 +283,7 @@ def compact_fork(rpc, session, source_thread_id, last_turn_id):
             message = rpc.event()
         except queue.Empty:
             if rpc.process.poll() is not None:
-                raise NativeError("Codex app-server exited before the fork compaction finished")
+                raise NativeError("Codex app-server exited before the fork compaction finished") from None
             continue
         params = message.get("params") or {}
         if params.get("threadId") != fork:
@@ -320,9 +320,8 @@ def standby_continuity_text(continuity):
         "request and result in order and treat them as part of this conversation. They are already handled: do not "
         "repeat, re-dispatch or re-approve their work; their tasks, approvals and cancellations keep their recorded owners.",
     ]
-    for run in runs:
-        lines.append(f"- {run.get('runId')} ({run.get('status')}): request {run.get('requestPath')}; "
-                     f"result {run.get('resultPath') or 'none'}; state {run.get('statePath')}")
+    lines.extend(f"- {run.get('runId')} ({run.get('status')}): request {run.get('requestPath')}; "
+                 f"result {run.get('resultPath') or 'none'}; state {run.get('statePath')}" for run in runs)
     return "\n".join(lines)
 
 
@@ -454,7 +453,7 @@ class Bridge(NotificationHandlers):
         state_path = Path(self.state["statePath"])
         self.runtime.update_json(state_path, state_path.parent / ".state.lock", lambda value: value.update(fields))
         session_path = self.runtime.session_file(Path(self.session["projectRoot"]), self.state["agentId"])
-        self.runtime.update_json(session_path, session_path.parent / ".session-state.lock", lambda value: value.update(fields))
+        self.runtime.update_json(session_path, session_path.parent / ".session-state.lock", lambda value: value.update(fields) if value.get("conversationId") == self.state.get("conversationId") else None)
         emit({"type": "goal.updated", "thread_id": self.thread_id, "goal": goal})
 
     def get_goal(self):
@@ -472,7 +471,7 @@ class Bridge(NotificationHandlers):
             return
         if action in ("clear", "disable", "cancel"):
             session_path = self.runtime.session_file(Path(self.session["projectRoot"]), self.state["agentId"])
-            self.runtime.update_json(session_path, session_path.parent / ".session-state.lock", lambda value: value.update({"goalMode": False}))
+            self.runtime.update_json(session_path, session_path.parent / ".session-state.lock", lambda value: value.update({"goalMode": False}) if value.get("conversationId") == self.state.get("conversationId") else None)
             self.rpc.call("thread/goal/clear", {"threadId": self.thread_id})
             self.publish_goal(None)
         elif action == "pause":

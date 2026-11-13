@@ -112,9 +112,8 @@ def differences(expected: Path, actual: Path) -> list[str]:
     found: list[str] = []
 
     def walk(comparison: filecmp.dircmp, prefix: str) -> None:
-        for name in comparison.left_only + comparison.right_only + comparison.funny_files:
-            if name not in PRESERVED and not (prefix == "" and name == PROVENANCE):
-                found.append(prefix + name)
+        found.extend(prefix + name for name in comparison.left_only + comparison.right_only + comparison.funny_files
+                     if name not in PRESERVED and not (prefix == "" and name == PROVENANCE))
         _, mismatch, errors = filecmp.cmpfiles(comparison.left, comparison.right, comparison.common_files, shallow=False)
         found.extend(prefix + name for name in mismatch + errors if not (prefix == "" and name == PROVENANCE))
         for name, child in comparison.subdirs.items():

@@ -152,8 +152,7 @@ class Pool:
         members = []
         if role == 'conductor':
             # Only instances running a turn occupy a slot; an instance merely owning open requests does not.
-            for row in c.execute("SELECT p.area FROM pool_members p JOIN conductors k ON k.id=p.id WHERE p.role='conductor' AND k.status='busy' AND p.id IS NOT ?", (excluding,)):
-                members.append(json.loads(row['area']))
+            members.extend(json.loads(row['area']) for row in c.execute("SELECT p.area FROM pool_members p JOIN conductors k ON k.id=p.id WHERE p.role='conductor' AND k.status='busy' AND p.id IS NOT ?", (excluding,)))
             if sum(a['domainId'] == area['domainId'] for a in members) >= rule['domainLimit']:
                 return 'conductor-turns:domain'
             return None

@@ -67,8 +67,7 @@ class FakeConductor:
                                      "text": say("요청 취소를 확인했습니다. 이미 끝난 수행 결과는 그대로 보존됩니다.",
                                                  "Cancellation acknowledged. Work that already finished keeps its result.")})
                 continue
-            for item in [i for i in items if i['kind'] == 'required-task']:
-                commands.append({'type': 'delegate', 'requestId': request_id, **item['payload']})
+            commands.extend({'type': 'delegate', 'requestId': request_id, **item['payload']} for item in [i for i in items if i['kind'] == 'required-task'])
             for item in [i for i in items if i["kind"] == "user-message"]:
                 if item['payload'].get('instructionId'):
                     coverage = [t['id'] for t in context.get('responsibility', {}).get(request_id, {}).get('tasks', [])]
@@ -105,13 +104,12 @@ class FakeConductor:
                 open_delegations = [d for d in delegations if d["status"] not in DELEGATION_TERMINAL]
                 commands.append({"type": "reply", "requestId": request_id, "messageKey": key, "text": text,
                                  "final": not plan["tasks"] and not open_delegations})
-                for index in range(plan["tasks"]):
-                    commands.append({"type": "delegate", "requestId": request_id,
+                commands.extend({"type": "delegate", "requestId": request_id,
                                      "title": say("작업 %d: %s" % (index + 1, request["title"]),
                                                   "Task %d: %s" % (index + 1, request["title"])),
                                      "spec": {"goal": item["payload"]["text"], "part": index + 1, "of": plan["tasks"],
                                               "durationMs": plan["durationMs"], "failOnce": plan["failOnce"] and index == 0,
-                                              "workerQuestion": "ask-worker" in item["payload"]["text"], "progressBurst": plan["progressBurst"], "writeScope": [], "workspace": {"mode": "read-only"}}})
+                                              "workerQuestion": "ask-worker" in item["payload"]["text"], "progressBurst": plan["progressBurst"], "writeScope": [], "workspace": {"mode": "read-only"}}} for index in range(plan["tasks"]))
             # Late and conflicting results settle the plan but are never summarized as current results.
             results = [i for i in items if i["kind"] in ("delegation-result", "worker-question", "late-result", "result-conflict")]
             if results and not any(i["kind"] == "user-message" for i in items):

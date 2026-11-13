@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 import shlex
-from pathlib import Path
 
 from execution.interview import normalize_question
 from storage.errors import ContractError

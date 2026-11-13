@@ -7,7 +7,7 @@ from storage.errors import ContractError
 from conductor import queue as cq
 from conductor import domains
 from conductor.runtime import ManagedExecutor
-from test_conductor_queue import QueueTest, POLICY, Recorder
+from test_conductor_queue import QueueTest, POLICY
 
 RESOLVER = {'model': 'resolver-model', 'provider': 'claude', 'reasoningEffort': 'high', 'fast': False}
 
@@ -190,7 +190,7 @@ class Assignment(PerformerTest):
                 errors.append(error)
             finally:
                 store.close()
-        threads = [threading.Thread(target=finish, args=pair) for pair in zip(contexts, rows)]
+        threads = [threading.Thread(target=finish, args=pair) for pair in zip(contexts, rows, strict=True)]
         for thread in threads:
             thread.start()
         for thread in threads:

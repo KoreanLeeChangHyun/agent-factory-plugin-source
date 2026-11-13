@@ -100,11 +100,8 @@ def read_messages(runtime_root: Path, agent_id: str) -> list[dict[str, Any]]:
     if not directory.is_dir():
         return []
     reject_symlink(directory)
-    values = []
-    for path in sorted(directory.glob("msg-*.json")):
-        if MESSAGE_ID.fullmatch(path.stem) and not path.is_symlink():
-            values.append(safe_read_json(path))
-    return values
+    return [safe_read_json(path) for path in sorted(directory.glob("msg-*.json"))
+            if MESSAGE_ID.fullmatch(path.stem) and not path.is_symlink()]
 
 
 def agent_exists(agents_root: Path, agent_id: str) -> bool:

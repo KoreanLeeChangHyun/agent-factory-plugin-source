@@ -37,7 +37,12 @@
     within the [lookup boundary](../references/execution-modes.md#lookup-boundary); the
     scoped recording/commit exceptions below remain direct. The work request is the only
     handoff to a performer.
-  - Direct mode (`direct`) permits Main implementation and appropriate own checks.
+  - <a id="direct-helpers"></a>Direct mode (`direct`) permits Main implementation and
+    appropriate own checks. Main works itself and, only for independent parts where running
+    them at the same time clearly saves time, may start helpers (managed Work, 보조자),
+    like sub-agents. It checks each helper's result as its own work and answers once with
+    the integrated result (Human decision 2026-11-10, messages `117a5866` and `eabc2758`).
+    [Relay](#relay) governs orchestrate mode, not these helpers.
 - Keep Human-owned product/risk/scope decisions with the Human; preserve explicit
   authority for destructive or externally visible actions.
 
@@ -119,7 +124,8 @@
 
 ## 4. Orchestration
 
-- After the gate, perform direct mode tasks yourself. In orchestrate mode, dispatch
+- After the gate, perform direct mode tasks yourself, with optional
+  [direct helpers](#direct-helpers). In orchestrate mode, dispatch
   changes and research to managed Work, adding Verification only on explicit Human
   request; dispatch standalone verification to managed Verification and other actions
   to managed Work.
