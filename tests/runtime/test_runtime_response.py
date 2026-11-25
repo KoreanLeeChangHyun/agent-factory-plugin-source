@@ -477,6 +477,54 @@ class RuntimeResponseTests(unittest.TestCase):
         self.assertEqual(rt.validate_receipt(self.root, rt.safe_read_json(Path(state['statePath'])),
                                              agent_id=state['agentId'], run_id=state['runId'])['changedPaths'], ['src/a.py'])
 
+    def test_main_inline_result_records_its_own_changes_and_checks(self):
+        state = self.new_run('main')
+        schema = rt.safe_read_json(Path(state['responseSchemaPath']))
+        self.assertEqual(schema['required'], ['status', 'resultPath', 'resultText', 'decisionKind', 'decisionScope',
+                                              'changedPaths', 'checks'])
+        self.assertEqual(schema['properties']['checks']['enum'], ['passed', 'failed', 'not-run'])
+        self.assertTrue(rt.inline_result(state))
+        for status, outcome in (('completed', {'changedPaths': ['src/a.py'], 'checks': 'passed'}),
+                                ('needs-human-decision', {'changedPaths': [], 'checks': 'not-run'}),
+                                ('failed', {'changedPaths': ['src/b.py'], 'checks': 'failed'})):
+            with self.subTest(status=status):
+                state = self.new_run('main')
+                terminal = self.envelope(state, status=status, decisionKind=None, decisionScope=None, **outcome)
+                self.assertEqual(self.attempt(state, terminal)[0], status)
+                saved = rt.safe_read_json(Path(state['statePath']))
+                self.assertEqual(saved['workOutcome'], outcome)
+                self.assertEqual(rt.public_state(saved)['workOutcome'], outcome)
+        self.assertIn('If changedPaths and checks are supported', self.process_input.sent)
+
+    def test_main_work_outcome_values_are_validated(self):
+        state = self.new_run('main')
+        for invalid in ({'changedPaths': 'src/a.py', 'checks': 'passed'}, {'changedPaths': [''], 'checks': 'passed'},
+                        {'changedPaths': [], 'checks': 'verified'}, {'changedPaths': [], 'checks': None}):
+            with self.subTest(invalid=invalid), self.assertRaises(rt.ContractError) as raised:
+                rt.validate_terminal_result(self.envelope(state, decisionKind=None, decisionScope=None, **invalid), state)
+            self.assertEqual(raised.exception.code, 'result_invalid')
+        # A runtime-synthesized result (a plan stop) may omit them; nothing is recorded then.
+        synthesized = {'status': 'needs-human-decision', 'resultPath': state['resultPath'],
+                       'resultText': 'Which scope?', 'decisionKind': 'clarification'}
+        self.assertEqual(self.attempt(state, synthesized)[0], 'needs-human-decision')
+        self.assertNotIn('workOutcome', rt.safe_read_json(Path(state['statePath'])))
+
+    def test_runs_without_work_outcome_schema_keep_their_contract(self):
+        # A Main run captured before the fields existed still completes and records no outcome.
+        state = self.new_run('main')
+        rt.atomic_write_json(Path(state['responseSchemaPath']), rt.response_schema_document(state['resultPath']))
+        self.assertTrue(rt.inline_result(state))
+        self.assertEqual(self.attempt(state, self.envelope(state, decisionKind=None, decisionScope=None))[0], 'completed')
+        self.assertNotIn('workOutcome', rt.safe_read_json(Path(state['statePath'])))
+        with self.assertRaises(rt.ContractError):
+            rt.validate_terminal_result(self.envelope(state, changedPaths=[], checks='passed'), state)
+        # Other roles never get the fields; Work reports them in its receipt.
+        for role in ('verification', 'explore'):
+            schema = rt.safe_read_json(Path(self.new_run(role)['responseSchemaPath']))
+            self.assertNotIn('checks', schema['properties'], role)
+        work = rt.safe_read_json(Path(self.new_run('work')['responseSchemaPath']))
+        self.assertNotIn('checks', work['properties'])
+
     def test_structured_work_run_without_receipt_fields_fails_as_receipt_missing(self):
         # The runtime never fills judgment values: an omitted field leaves no receipt and a recoverable code.
         for omitted in (self.RECEIPT_FIELDS, {'tests': 1}, {'changedPaths': 1}):
@@ -549,7 +597,7 @@ class RuntimeResponseTests(unittest.TestCase):
             state = create('claude', role=role)
             self.assertNotIn('responseContract', state)
             self.assertEqual(rt.safe_read_json(Path(state['responseSchemaPath'])),
-                             rt.response_schema_document(state['resultPath']))
+                             rt.response_schema_document(state['resultPath'], work_outcome=role == 'main'))
         with self.assertRaises(rt.ContractError) as raised:
             create('claude', execution_options=goal, response_contract=3)
         self.assertEqual(raised.exception.code, 'response_contract_invalid')

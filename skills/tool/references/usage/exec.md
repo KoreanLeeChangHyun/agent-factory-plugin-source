@@ -71,6 +71,9 @@ Read the selected command's linked options before running it.
 ## `reset-conversation`: Start a fresh provider conversation while preserving the Agent and run history
 - [Options](exec-reset-conversation.md)
 
+## `compact-conversation`: Compact an idle Agent's provider conversation in place; it keeps its session and the gist of the conversation
+- [Options](exec-compact-conversation.md)
+
 ## `delete-task`: Physically delete one ended task's private runtime history
 - [Options](exec-delete-task.md)
 

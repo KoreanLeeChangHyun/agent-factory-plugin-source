@@ -38,6 +38,16 @@ DEFAULT_MAX_REVISIONS = 3
 STATUS_READ_ATTEMPTS = 3
 STATUS_READ_BACKOFF_SECONDS = 0.5
 TRANSIENT_READ_ERRORS = {"child_runtime_failure", "runtime_failure"}
+# A driver stops after this many consecutive failures of one transient code instead of retrying forever, so the
+# screen shows an error and `heal` can take over. With the 2..30 s backoff below that is about 3.5 minutes plus
+# each read's own retries and 30 s timeout, roughly five minutes (Human approval 2026-11-16: "10회, 약 5분";
+# observed 2026-11-15: 568 silent retries over 4.7 hours after a plugin update removed the driver's copy).
+TRANSIENT_RETRY_LIMIT = 10
+RETRY_EXHAUSTED_ERROR = "driver_retry_exhausted"
+# Tail of a failed child's redacted stderr kept in driver.log, enough for a traceback's last frames.
+CHILD_STDERR_LOG_CHARS = 2000
+# This driver's own script, fixed at start; a plugin update may remove its copy while the loop runs.
+LOOP_SCRIPT = Path(__file__).resolve()
 # How often the driver asks exec to reconcile a child whose worker may have died.
 STALE_CHECK_SECONDS = 30.0
 # One bounded wait budget per task, retained across driver restarts/reconcile.
@@ -53,7 +63,7 @@ HANDOFF_STOP_POLL_SECONDS = 0.5
 # Private systemd EnvironmentFile kept beside the loop so Restart=on-failure can reread it.
 DRIVER_ENVIRONMENT_FILE = "driver.env"
 # Control-plane stops that leave the accepted child and graph intact; `heal` may resume them.
-DRIVER_ONLY_ERRORS = {"driver_launch_failed"}
+DRIVER_ONLY_ERRORS = {"driver_launch_failed", RETRY_EXHAUSTED_ERROR}
 # What a stopped loop means for its caller. `contract`: the Agent's output broke its contract; a
 # repair turn or a stronger profile can fix it. `transient`: the control plane failed; inspect and
 # reconcile, the work itself is not at fault. `provider`: the model backend failed. `environment`:
@@ -66,7 +76,7 @@ FAILURE_CLASSES = {
         "result_file_missing", "result_file_invalid",
     },
     "transient": {
-        "child_runtime_failure", "runtime_failure", "driver_error", "driver_launch_failed",
+        "child_runtime_failure", "runtime_failure", "driver_error", "driver_launch_failed", RETRY_EXHAUSTED_ERROR,
         "heartbeat_timeout", "event_read_failed", "codex_exit_timeout", "worker_failure",
         "started_run_not_replayable", "run_start_unknown",
         "task_target_busy", "task_workspace_busy", "lock_busy", "task_target_changed",
@@ -159,12 +169,61 @@ def role_model_options(execution: dict[str, Any], role: str, operation: str) -> 
     return options
 
 
+def installed_script(script: Path) -> Path:
+    """`script` while its plugin copy is intact; once a plugin update removed that copy, the same script in the
+    newest copy installed beside it, or `script` itself when none is (the caller then fails as before).
+
+    Codex and Claude Code keep each version in `<host>/plugins/cache/<marketplace>/agent-factory/<version>/`
+    (extension plugin-locator.ts). Only that marketplace's folder is searched, so a running loop never moves to
+    another channel's leftover copy; the newest is chosen like plugin-locator.ts does: latest exec.py
+    modification time, then path. A development or Antigravity copy is updated in place and keeps its path.
+    """
+    if script.is_file() and (script.parent / "exec.py").is_file():
+        return script
+    parents = script.parents
+    if len(parents) < 5 or parents[2].name != "agent-factory" or parents[4].name != "cache":
+        return script
+    relative = script.relative_to(parents[1])
+    candidates = []
+    try:
+        for copy_root in parents[2].iterdir():
+            entry = copy_root / "scripts" / "exec.py"
+            if (copy_root != parents[1] and copy_root.is_dir() and not copy_root.is_symlink()
+                    and entry.is_file() and (copy_root / relative).is_file()):
+                candidates.append((entry.stat().st_mtime, str(copy_root), copy_root / relative))
+    except OSError:
+        return script
+    return max(candidates)[2] if candidates else script
+
+
+def log_child_failure(arguments: list[str], script: Path, returncode: Any, stderr: Any) -> None:
+    """Leave why a child exec call failed in the caller's stderr, which is driver.log for a driver.
+
+    Only the command name is named (flag values may carry request text); stderr is redacted whole, then
+    its tail kept, so a cut never exposes part of a credential the redactor would have recognized.
+    """
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", "replace")
+    text = stderr.strip() if isinstance(stderr, str) else ""
+    try:
+        from runs.trace import redact
+        text = redact(text)
+    except ImportError:
+        text = "[stderr withheld: redaction unavailable]" if text else ""
+    if len(text) > CHILD_STDERR_LOG_CHARS:
+        text = "..." + text[-CHILD_STDERR_LOG_CHARS:]
+    command = arguments[0] if arguments else "?"
+    print(f"{now()} Agent runtime `{command}` failed (exit {returncode}, {script}): " + (text or "[no stderr]"),
+          file=sys.stderr, flush=True)
+
+
 class AgentRuntime:
     """Call only the public managed-session interface."""
 
     def __init__(self, project_root: Path, parent_state_path: str | None = None) -> None:
         self.project_root = project_root
         self.runtime_binding = agent_exec.runtime_paths.resolve(project_root, create=True)
+        # The copy this process loaded; every call resolves it again with `installed_script`.
         self.script = Path(agent_exec.__file__).resolve()
         self.parent_state_path = parent_state_path
 
@@ -191,25 +250,36 @@ class AgentRuntime:
             environment[agent_exec.execution_policy.PARENT_STATE_ENV] = self.parent_state_path
         else:
             environment.pop(agent_exec.execution_policy.PARENT_STATE_ENV, None)
-        process = subprocess.run(
-            [sys.executable, str(self.script), *arguments, "--project-root", str(self.project_root), *agent_exec.runtime_paths.arguments(self.project_root)],
-            cwd=self.project_root,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            env=environment,
-            timeout=30,
-            check=False,
-        )
+        # A plugin update may remove the copy this process started from (observed 2026-11-15).
+        script = installed_script(self.script)
+        try:
+            process = subprocess.run(
+                [sys.executable, str(script), *arguments, "--project-root", str(self.project_root), *agent_exec.runtime_paths.arguments(self.project_root)],
+                cwd=self.project_root,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                env=environment,
+                timeout=30,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            log_child_failure(arguments, script, "timeout", error.stderr)
+            raise
         lines = [line for line in process.stdout.splitlines() if line.strip()]
+        stderr = getattr(process, "stderr", None)
+        try:
+            response = json.loads(lines[-1]) if lines else None
+        except json.JSONDecodeError:
+            response = None
+        # Log a child that gave no usable answer, or failed with diagnostics; a clean error answer
+        # (empty stderr) is already reported through its code.
+        if not isinstance(response, dict) or (process.returncode != 0 and isinstance(stderr, str) and stderr.strip()):
+            log_child_failure(arguments, script, process.returncode, stderr)
         if not lines:
             raise agent_exec.ContractError("child_runtime_failure", "Agent runtime returned no response")
-        try:
-            response = json.loads(lines[-1])
-        except json.JSONDecodeError as error:
-            raise agent_exec.ContractError("child_runtime_failure", "Agent runtime response is invalid") from error
         if not isinstance(response, dict):
             raise agent_exec.ContractError("child_runtime_failure", "Agent runtime response is invalid")
         if process.returncode != 0 or response.get("kind") == "error":
@@ -2201,10 +2271,16 @@ def drive_loop(args):
     path, _ = read_state(root, args.work_agent, args.loop_id)
     with agent_exec.file_lock(path.parent / ".driver.lock"):
         next_stale_check = time.monotonic() + STALE_CHECK_SECONDS
+        # Consecutive failures of one transient code since the last successful reconcile.
+        streak_code, streak = None, 0
         while True:
             state = agent_exec.safe_read_json(path)
             if state["status"] != "active":
                 return public_state(state)
+            replacement = installed_script(LOOP_SCRIPT)
+            if replacement != LOOP_SCRIPT:
+                # A plugin update removed this driver's copy; its lazily imported modules are gone too.
+                break
             try:
                 result = reconcile_loop(args)
             except (agent_exec.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -2215,13 +2291,19 @@ def drive_loop(args):
                         return public_state(state)
                     code = getattr(error, "code", "driver_error")
                     if state.get("lifecycleVersion") and code in (INTEGRATION_WAIT_ERRORS | TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                        streak = streak + 1 if code == streak_code else 1
+                        streak_code = code
                         attempts = (state.get("recovery") or {}).get("attempts", 0) + 1
                         delay = min(30, 2 ** min(attempts, 5))
                         state["recovery"] = {"code": code, "message": str(error), "attempts": attempts,
+                                             "consecutiveAttempts": streak,
                                              "observedAt": now(), "backoffSeconds": delay,
                                              "nextAction": "Observe accepted dispatch identity, then reconcile the same durable graph",
                                              "pendingDispatchId": (state.get("pendingDispatch") or {}).get("dispatchId")}
                         state.update(status="active", controlPlaneError=None)
+                        # Integration waits keep their own per-task budget (INTEGRATION_WAIT_ATTEMPTS).
+                        if code not in INTEGRATION_WAIT_ERRORS and streak >= TRANSIENT_RETRY_LIMIT:
+                            return stop_retrying(path, state, code, error, streak)
                         save_loop_state(path, state)
                     else:
                         delay = None
@@ -2229,6 +2311,7 @@ def drive_loop(args):
                     time.sleep(delay)
                     continue
                 return stop_on_error(path, error)
+            streak_code, streak = None, 0
             if result["status"] != "active":
                 return result
             if time.monotonic() >= next_stale_check:
@@ -2236,6 +2319,36 @@ def drive_loop(args):
                 settle_stale_child(root, result)
                 supervise(args, args.loop_id)
             time.sleep(2)
+    return replace_driver(args, path, replacement)
+
+
+def replace_driver(args, path: Path, script: Path) -> dict[str, Any]:
+    """Continue the same loop from `script`, the installed copy that replaced this driver's removed one.
+
+    The driver lock is already released. Replacing the process image keeps its PID, systemd unit and
+    driver.log, and the new driver takes the lock and resumes from state.json. If that fails the loop stays
+    active without a driver, which `heal` resumes.
+    """
+    print(f"{now()} Loop driver copy {LOOP_SCRIPT} was removed by a plugin update; continuing with {script}",
+          file=sys.stderr, flush=True)
+    sys.stdout.flush()
+    os.execv(sys.executable, driver_command(args, args.loop_id, script))
+    return status_loop(args)  # Reached only when os.execv is replaced, as in tests.
+
+
+def stop_retrying(path: Path, state: dict[str, Any], code: str, error: Exception, streak: int) -> dict[str, Any]:
+    """Stop a loop whose control plane kept failing the same way; the caller holds `.loop.lock`.
+
+    The accepted child, pending dispatch and graph stay as they were, so this stop is driver-only:
+    `heal` resumes it from the recorded run state like a driver that never started, and the screen
+    shows the error instead of a task that looks running.
+    """
+    state.update(status="runtime-error", updatedAt=now(), controlPlaneError={
+        "code": RETRY_EXHAUSTED_ERROR,
+        "message": f"{code} repeated {streak} times in a row: {error}"})
+    save_loop_state(path, state)
+    print(f"{now()} Loop driver stopped after {streak} consecutive {code} failures: {error}", file=sys.stderr, flush=True)
+    return public_state(state)
 
 
 def stop_on_error(path: Path, error: Exception) -> dict[str, Any]:
@@ -2256,7 +2369,8 @@ def stop_on_error(path: Path, error: Exception) -> dict[str, Any]:
 
 def driverless(state: dict[str, Any]) -> bool:
     """Whether the loop may still advance and only its driver can be missing: active, or stopped
-    because no driver could start while the accepted child and graph stayed intact."""
+    because no driver could start or its driver gave up retrying, while the accepted child and graph
+    stayed intact."""
     if state.get("status") == "active":
         return True
     return (state.get("status") == "runtime-error"
@@ -2294,6 +2408,40 @@ def heal_loop(args):
     return status_loop(args)
 
 
+def sweep_loop(args):
+    """Periodic cleanup of an `active` loop whose current child already ended or lost its worker.
+
+    The extension host runs this for every active loop every 2 minutes (extension STALE_LOOP_SWEEP_MS; Human decision 2026-11-15:
+    "2분마다 자동 정리"), the same step as the manual `reconcile` that cleared stuck loops before. Unlike
+    `heal` it does not wait for the driver to be gone: a driver that still holds `.driver.lock` but stopped
+    advancing must not keep a finished task `running`, and `.loop.lock` serializes this step with it.
+    A child that is still running with a live worker leaves the loop exactly as it is, and an uncertain
+    dispatch is never retried. The result is the loop status plus `swept`.
+    """
+    root = agent_exec.resolve_project_root(args.project_root)
+    path, state = read_state(root, args.work_agent, args.loop_id)
+    current = state.get("currentChild")
+    swept = False
+    if (state.get("status") == "active" and isinstance(current, dict) and current.get("agentId") and current.get("runId")
+            and not isinstance(state.get("pendingDispatch"), dict)):
+        runtime = AgentRuntime(root, state.get("parentStatePath"))
+        child = runtime.status(current["agentId"], current["runId"])
+        if child["status"] not in CHILD_TERMINAL:
+            # exec settles only a run whose heartbeat expired with no live worker process.
+            runtime.reconcile_stale(str(current["agentId"]))
+            child = runtime.status(current["agentId"], current["runId"])
+        if child["status"] in CHILD_TERMINAL:
+            swept = True
+            try:
+                result = reconcile_loop(args)
+            except (agent_exec.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                if getattr(error, "code", None) not in (INTEGRATION_WAIT_ERRORS | TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                    stop_on_error(path, error)
+            else:
+                ensure_driver(args, result)
+    return {**status_loop(args), "swept": swept}
+
+
 def driver_running(state_path: Path) -> bool:
     """A live driver holds `.driver.lock` for its whole run."""
     try:
@@ -2317,13 +2465,18 @@ def ensure_driver(args, result) -> None:
         print(f"Loop driver was not relaunched for {result.get('loopId')}: {error}", file=sys.stderr)
 
 
-def launch_driver(args, result):
-    arguments = [sys.executable, str(Path(__file__).resolve()), "drive", "--project-root", str(args.project_root),
-                 "--work-agent", args.work_agent, "--loop-id", result["loopId"]]
+def driver_command(args, loop_id: str, script: Path) -> list[str]:
+    arguments = [sys.executable, str(script), "drive", "--project-root", str(args.project_root),
+                 "--work-agent", args.work_agent, "--loop-id", loop_id]
     for name in ("runtime_home", "project_id"):
         value = getattr(args, name, None)
         if value:
             arguments.extend(["--" + name.replace("_", "-"), str(value)])
+    return arguments
+
+
+def launch_driver(args, result):
+    arguments = driver_command(args, result["loopId"], installed_script(LOOP_SCRIPT))
     log_path = Path(result["statePath"]).parent / "driver.log"
     # A new process session still belongs to Main's systemd control group. When Main ends,
     # KillMode=control-group would kill it too, so Linux prefers its own user service. Without a
@@ -2412,10 +2565,10 @@ def build_parser() -> agent_exec.JsonArgumentParser:
                        help="Work revisions per task after failed Verification before the loop stops for a Human decision; 0 is unlimited")
     start.add_argument("--receipt-recovery", choices=("auto", "manual"), default="auto",
                        help="auto gives Work one repair turn for an allowlisted receipt failure; manual stops for recover-receipt")
-    for name in ("status", "heal", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff"):
+    for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff"):
         command = commands.add_parser(name)
         agent_exec.add_project_argument(command)
-        if name in {"heal", "reconcile", "recover-receipt", "drive", "extend-revisions"}:
+        if name in {"heal", "sweep", "reconcile", "recover-receipt", "drive", "extend-revisions"}:
             agent_exec.execution_policy.add_policy_arguments(command)
         command.add_argument("--work-agent", required=True)
         command.add_argument("--loop-id", required=True)
@@ -2517,7 +2670,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         agent_exec.response_operation.set({"schemaVersion": 1, "provider": "agent-factory", "script": "loop.py", "action": args.command})
         agent_exec.require_managed_platform()
         agent_exec.runtime_paths.resolve(args.project_root, home=args.runtime_home, project_id=args.project_id)
-        handlers = {"start": start_loop, "status": status_loop, "heal": heal_loop, "reconcile": reconcile_loop, "recover-receipt": recover_receipt, "skip": skip_loop, "drive": drive_loop, "close": close_loop, "stop-task": stop_task, "refresh-progress": refresh_progress, "extend-revisions": extend_revisions, "answer": answer_decision, "steer": steer_loop, "revise": revise_loop}
+        handlers = {"start": start_loop, "status": status_loop, "heal": heal_loop, "sweep": sweep_loop, "reconcile": reconcile_loop, "recover-receipt": recover_receipt, "skip": skip_loop, "drive": drive_loop, "close": close_loop, "stop-task": stop_task, "refresh-progress": refresh_progress, "extend-revisions": extend_revisions, "answer": answer_decision, "steer": steer_loop, "revise": revise_loop}
         handlers["retry-preparation"] = retry_preparation
         handlers["review"] = review_draft
         handlers["handoff"] = handoff_loop

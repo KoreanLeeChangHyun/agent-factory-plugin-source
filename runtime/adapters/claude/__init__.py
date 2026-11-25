@@ -74,3 +74,9 @@ def goal_command(runtime, args, root, session):
 
 def persisted_fields(session):
     return {key: session[key] for key in ("provider", "backend", "claude", "codex") if key in session}
+
+
+def compact_conversation(session):
+    """Compact the session's conversation in place with Claude Code's `/compact`."""
+    from .compaction import compact_conversation as compact
+    return compact(session)

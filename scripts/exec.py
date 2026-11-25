@@ -119,7 +119,7 @@ from system import transport as process_transport
 from system.transport import (
     AttemptFailure, build_prompt, build_prompt_parts, build_codex_command,
     response_schema_document, inline_result, validate_terminal_result, publish_terminal_result,
-    structured_receipt,
+    structured_receipt, work_outcome,
     stderr_reports_sandbox_unavailable, process_exit_failure,
     missing_result_failure, result_publication_failure, append_bounded,
     EventLogWriter, append_event, read_process_lines, stream_stderr, process_group_exists,
@@ -808,6 +808,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                                            "responseContract": receipt_contracts.RESPONSE_CONTRACTS[-1],
                                            "revisionLimitPause": True, "taskWorkspaces": True,
                                            "workIsolation": True}
+            # `compact`: exec.py compact-conversation compacts an idle session of this provider in place.
+            from execution import compaction
+            capabilities["compact"] = {"supported": compaction.supported(provider)}
             if session is not None and session.get("sessionId"):
                 # A started conversation keeps its provider; hosts can mark models on other providers.
                 capabilities["send"] = {**capabilities["send"], "sessionProvider": session.get("provider", "codex")}
@@ -842,6 +845,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return command_list(args)
         if args.command == "reset-conversation":
             return command_reset_conversation(args)
+        if args.command == "compact-conversation":
+            from execution import compaction
+            return compaction.command(_runtime, args)
         if args.command == "delete-task":
             from tasks import history as task_history
             emit(task_history.delete(sys.modules[__name__], args))

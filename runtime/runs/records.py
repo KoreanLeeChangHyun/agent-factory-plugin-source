@@ -68,7 +68,8 @@ def create_run(
         runtime, session, execution_options, goal_action,
         bound=capability_bindings is not None, requested=response_contract)
     runtime.atomic_write_json(
-        response_schema, runtime.response_schema_document(str(result_path), receipt=structured_receipt))
+        response_schema, runtime.response_schema_document(
+            str(result_path), receipt=structured_receipt, work_outcome=role == "main"))
     if role in {"work", "verification"}:
         runtime.atomic_write_json(
             receipt_schema,

@@ -543,7 +543,8 @@ def run_codex_attempt(
     try:
         runtime.publish_terminal_result(terminal, state)
         runtime.update_json(Path(state["statePath"]), Path(state["statePath"]).parent / ".state.lock",
-                    lambda value: value.update({"decisionKind": terminal.get("decisionKind"), "decisionScope": terminal.get("decisionScope")}))
+                    lambda value: value.update({"decisionKind": terminal.get("decisionKind"), "decisionScope": terminal.get("decisionScope"),
+                                                **({"workOutcome": outcome} if (outcome := runtime.work_outcome(terminal)) else {})}))
     except runtime.ContractError as error:
         raise runtime.AttemptFailure(error.code, error.message, True) from error
     except OSError as error:

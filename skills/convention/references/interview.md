@@ -57,6 +57,9 @@
 - Output is Refined by default, never independently accepted Specification/Skill truth.
 - Do not replace ordinary answers, survey external people or dispatch Human
   impersonation.
+- Every question Main needs the Human to answer (a choice, a missing condition, a
+  confirmation) goes through the structured question channel below, not prose or a
+  proposal list (Human decision 2026-11-18, message `f05509ff`).
 
 <a id="authority-and-evidence"></a>
 
@@ -105,7 +108,7 @@
     answer. Do not wrap it in a code fence or duplicate the Markdown table:
 
 - Marker:
-  `<agent-factory-interview-question>{"id":"interview-1-of-3","current":1,"total":3,"text":"{question}","options":[{"value":"1","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"2","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"}],"recommendedValue":"1","yesNo":false}</agent-factory-interview-question>`
+  `<agent-factory-interview-question>{"id":"interview-1-of-3","current":1,"total":3,"text":"{question}","options":[{"value":"1","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"2","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"3","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"}],"recommendedValue":"1","yesNo":false}</agent-factory-interview-question>`
 
   - Keep the terminal answer nonempty and concise after the marker. The adapter removes
     a valid marker and emits `interview.question`; an invalid marker remains visible and
@@ -133,8 +136,8 @@
 
 - {prior Human decision}
 
-- Provide two or three mutually exclusive, decision-ready options grounded in available
-  evidence. Use three only when each option represents a meaningful distinct outcome.
+- For multiple-choice interviews, offer three mutually exclusive options grounded in
+  the available evidence. Each option must lead to a distinct outcome.
   The recommendation is advice, never a decision or approval.
 - Keep `Previous decision` as a bullet list containing only the immediately preceding answered
   interview decision.

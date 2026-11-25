@@ -49,8 +49,27 @@ class AttemptFailure(Exception):
         self.launched = launched
 
 
+WORK_OUTCOME_FIELDS = ("changedPaths", "checks")
+WORK_OUTCOME_CHECKS = ("passed", "failed", "not-run")
+
+
+def work_outcome_schema() -> dict[str, Any]:
+    """What a Main run did itself: the files it changed and its own checks (never a Verification pass)."""
+    return {
+        "changedPaths": {
+            "type": "array", "items": {"type": "string", "minLength": 1},
+            "description": "Project-root-relative paths this run changed itself; empty when it only answered.",
+        },
+        "checks": {
+            "type": "string", "enum": list(WORK_OUTCOME_CHECKS),
+            "description": "Result of the checks (tests, lint) this run ran itself; not-run when none ran.",
+        },
+    }
+
+
 def response_schema_document(result_path: str, *, inline: bool = True, decision_metadata: bool = True,
-                             receipt: bool = False, decision_scope: bool = True) -> dict[str, Any]:
+                             receipt: bool = False, decision_scope: bool = True,
+                             work_outcome: bool = False) -> dict[str, Any]:
     properties = {
         "status": {"type": "string", "enum": ["completed", "needs-human-decision", "failed"]},
         # The runtime binds and validates the path. Keep run-specific values out
@@ -63,6 +82,9 @@ def response_schema_document(result_path: str, *, inline: bool = True, decision_
         properties["decisionKind"] = {"type": ["string", "null"], "enum": ["approval", "clarification", None]}
         if decision_scope:
             properties["decisionScope"] = {"type": ["string", "null"], "enum": ["task-execution", "scope-expansion", "external-prerequisite", None]}
+    if inline and work_outcome and not receipt:
+        # A Main run reports its own changes and checks; a Work run reports them in its receipt.
+        properties.update(work_outcome_schema())
     if receipt:
         # Response contract 2: a Work run returns its receipt judgment here (flat, always required
         # because Codex requires every property); the runtime reads it only on `completed`.
@@ -94,6 +116,8 @@ def inline_result(state: dict[str, Any]) -> bool:
     text_schema = schema.get("properties", {}).get("resultText")
     if isinstance(text_schema, dict) and text_schema.get("maxLength") == 64 * 1024:
         text_schema.pop("maxLength")
+    if schema == response_schema_document(state["resultPath"], work_outcome=True):
+        return True
     for inline in (True, False):
         if any(schema == response_schema_document(state["resultPath"], inline=inline, decision_metadata=metadata, decision_scope=scope)
                for metadata in (True, False) for scope in (True, False)):
@@ -104,6 +128,20 @@ def inline_result(state: dict[str, Any]) -> bool:
     if schema == historical:
         return True
     raise ContractError("result_schema_invalid", "Managed response schema is unsupported or mismatched")
+
+
+def work_outcome_result(state: dict[str, Any]) -> bool:
+    """True when this run's captured schema asks for its own changes and checks (Main inline results)."""
+    if structured_receipt(state):
+        return False
+    properties = safe_read_json(Path(state["responseSchemaPath"])).get("properties", {})
+    return isinstance(properties, dict) and set(WORK_OUTCOME_FIELDS) <= set(properties)
+
+
+def work_outcome(terminal: dict[str, Any]) -> dict[str, Any] | None:
+    """The reported changes and checks as received, or None when the result carries neither."""
+    outcome = {key: terminal[key] for key in WORK_OUTCOME_FIELDS if key in terminal}
+    return outcome or None
 
 
 def structured_receipt(state: dict[str, Any]) -> bool:
@@ -118,6 +156,9 @@ def validate_terminal_result(terminal: Any, state: dict[str, Any]) -> bytes | No
     if structured_receipt(state):
         # Receipt fields are judged only for `completed`, by the receipt rules after the answer is saved.
         allowed |= set(RECEIPT_JUDGMENT_FIELDS)
+    reports_outcome = inline and work_outcome_result(state)
+    if reports_outcome:
+        allowed |= set(WORK_OUTCOME_FIELDS)
     if (not isinstance(terminal, dict) or not expected <= set(terminal) or not set(terminal) <= allowed
             or not isinstance(terminal.get("status"), str)
             or terminal.get("status") not in {"completed", "needs-human-decision", "failed"}
@@ -129,6 +170,13 @@ def validate_terminal_result(terminal: Any, state: dict[str, Any]) -> bytes | No
         # Models misquote it (working-directory, placeholder or edited-file paths), which must not discard the answer.
         # A file-protocol result keeps the exact check above because the Agent wrote that file itself.
         terminal["resultPath"] = state["resultPath"]
+    if reports_outcome:
+        # Runtime-synthesized results (plan stops, provider repairs) may omit them; returned values must be valid.
+        paths = terminal.get("changedPaths", [])
+        if not isinstance(paths, list) or not all(isinstance(path, str) and path for path in paths):
+            raise ContractError("result_invalid", "changedPaths must be a list of nonempty project-relative paths")
+        if terminal.get("checks", "not-run") not in WORK_OUTCOME_CHECKS:
+            raise ContractError("result_invalid", "checks must be passed, failed or not-run")
     decision = terminal.get("decisionKind")
     if terminal.get("decisionScope") not in (None, "task-execution", "scope-expansion", "external-prerequisite"):
         raise ContractError("result_invalid", "Decision scope must identify the task, expanded scope or external prerequisite")
@@ -331,7 +379,10 @@ results, receipts or their hashes. New output still belongs to this exact run.
         "clarification means missing information, choices or credentials; otherwise null. "
         "needs-human-decision alone never implies approval; bypass needs no routine proposal approval. "
         "If decisionScope is supported, use task-execution only for already bounded task permission, "
-        "scope-expansion for new authority, external-prerequisite for missing external input, otherwise null."
+        "scope-expansion for new authority, external-prerequisite for missing external input, otherwise null. "
+        "If changedPaths and checks are supported, list the project-root-relative files this run changed itself "
+        "(empty when it only answered) and set checks to passed or failed for the tests or lint it ran itself, "
+        "otherwise not-run; delegated work and Verification do not count."
     )
     result_instruction = (
         f"Inline output: return the supplied JSON schema. `resultPath` = `{result_path}`."

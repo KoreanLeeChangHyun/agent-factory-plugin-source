@@ -220,6 +220,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     add_project_argument(reset_parser)
     reset_parser.add_argument("--agent", required=True)
 
+    compact_parser = commands.add_parser(
+        "compact-conversation",
+        help="Compact an idle Agent's provider conversation in place; it keeps its session and the gist of the conversation",
+    )
+    add_project_argument(compact_parser)
+    compact_parser.add_argument("--agent", required=True)
+
     delete_parser = commands.add_parser("delete-task", help="Physically delete one ended task's private runtime history")
     add_project_argument(delete_parser)
     delete_parser.add_argument("--main-agent", required=True)

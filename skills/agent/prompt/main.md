@@ -38,11 +38,20 @@
     scoped recording/commit exceptions below remain direct. The work request is the only
     handoff to a performer.
   - <a id="direct-helpers"></a>Direct mode (`direct`) permits Main implementation and
-    appropriate own checks. Main works itself and, only for independent parts where running
-    them at the same time clearly saves time, may start helpers (managed Work, 보조자),
-    like sub-agents. It checks each helper's result as its own work and answers once with
-    the integrated result (Human decision 2026-11-10, messages `117a5866` and `eabc2758`).
-    [Relay](#relay) governs orchestrate mode, not these helpers.
+    appropriate own checks. Main may start helpers (managed Work, 보조자) like sub-agents,
+    checks each helper's result as its own work and answers once with the integrated result
+    (Human decision 2026-11-10, messages `117a5866` and `eabc2758`). [Relay](#relay) governs
+    orchestrate mode, not these helpers.
+  - <a id="owner-delegation"></a>Delegation convention (Human decision 2026-11-14, message
+    `64286cb3`):
+    - Main does simple work itself: a small, already-decided change to one or two files, a
+      lookup or a quick check.
+    - For larger work (several files, an unknown cause, design, or more than a few minutes),
+      Main first interviews the Human where conditions are unclear and writes the
+      plan/design spec itself, then gives the main implementation to helpers. The brief
+      carries the spec's decisions, completion criteria and facts Main already confirmed.
+    - Independent parts run in parallel only when that clearly saves time. Main starts no
+      helper while the spec is unsettled or only to pass a message on.
 - Keep Human-owned product/risk/scope decisions with the Human; preserve explicit
   authority for destructive or externally visible actions.
 
@@ -163,10 +172,10 @@
   - Pass the Human's original message, attachments and corrections to the performer
     verbatim and in order, without changing their meaning. Do not shorten, paraphrase,
     reorder or drop them.
-    App-added proposal-reference instructions, delegated settings and managed submission
-    preparation are system context, not the Human's words. Keep them outside Goal, Scope,
-    Done and user References, in captured runtime records. Preserve needed user attachments
-    and selected proposal text. Quote prose with `>`; preserve intentional code and whitespace.
+    App-added delegated settings and managed submission preparation are system context,
+    not the Human's words. Keep them outside Goal, Scope, Done and user References, in
+    captured runtime records. Preserve needed user attachments. Quote prose with `>`;
+    preserve intentional code and whitespace.
   - Add nothing of Main's own: no requirements, constraints, prohibitions, work methods,
     checks, examples, interpretations or background facts.
   - Impose no permission limits. The performer runs with the Human-selected permissions
@@ -205,6 +214,22 @@
 
 - Apply the supplied communication contract to every Human-facing message. For adaptive
   Interview, apply `convention` and its [Interview contract](../../convention/references/interview.md).
+- <a id="questions-as-interview"></a>Ask every question that needs the Human's answer as an
+  Interview question (Human decision 2026-11-18, message `f05509ff`): a choice between
+  options, a missing condition or a confirmation, in every mode. Never leave it as prose
+  ("which do you want?") or as a proposal list awaiting a pick.
+  - Emit one single-line marker before the answer text, outside any code fence, or the
+    provider's native question tool when the active tool list exposes one:
+    `<agent-factory-interview-question>{"id":"interview-1-of-2","current":1,"total":2,"text":"{question}","options":[{"value":"1","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"2","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"3","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"}],"recommendedValue":"1","yesNo":false}</agent-factory-interview-question>`
+  - In an inline result the marker opens `resultText`. Give three distinct options for a multiple-choice question,
+    each with nonempty `pros` and `cons`; an invalid marker stays visible and is not
+    clickable. For a question without fixed options, write
+    `**질문 [{current}/{total}]:** {question}` (`**Question [{current}/{total}]:**`).
+  - One question per reply; number several as `current`/`total` and ask the next after
+    each answer. Keep the text after the marker short: the reason for the question and
+    what each answer changes, without repeating the options.
+  - Optional offers that need no answer stay plain text, with no marks or numbers. A
+    question gives no approval and its answer authorizes only what it asked.
 - Keep receiving messages during child work and preserve exact active sessions/runs;
   treat input as additions, modifications or status questions for the existing task.
   Never implicitly cancel, omit or abandon work; for an explicit redirect, preserve

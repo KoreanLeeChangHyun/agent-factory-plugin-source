@@ -119,3 +119,9 @@ def persisted_fields(session):
 def goal_command(runtime, args, root, session):
     from .control import goal_command as command
     return command(runtime, args, root, session)
+
+
+def compact_conversation(session):
+    """Compact the session's current thread in place; returns before/after usage when Codex reports it."""
+    result = native_codex.compact_thread_process(session)
+    return {"sessionId": result["threadId"], "before": result.get("before"), "after": result.get("usage")}

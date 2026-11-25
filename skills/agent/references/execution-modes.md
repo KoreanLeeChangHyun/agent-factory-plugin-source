@@ -118,7 +118,9 @@
 - `loop.py start` without `--task-list-file`/`--task-id` is the orchestrator brief route: the
   runtime derives one task (title from the brief's first line) so the panel shows it; no
   announcement check applies. Announced lists keep their full binding contract.
-- Main performs `direct` work itself; do not create a direct-mode loop. A direct helper is a
+- Main performs simple `direct` work itself and, after its interview and plan/design spec,
+  gives larger implementation to helpers ([delegation convention](../prompt/main.md#owner-delegation));
+  do not create a direct-mode loop. A direct helper is a
   `loop.py start --task-mode work` loop whose result Main checks and integrates instead of
   relaying. `orchestrate` is Main-only: Main starts `loop.py start --task-mode work` (or a
   verification route on explicit request) and never submits Work with `--task-mode orchestrate`.

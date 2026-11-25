@@ -190,9 +190,11 @@ class PlanWorkTests(TaskModeTests):
     def test_direct_route_works_itself_with_optional_parallel_helpers(self):
         # A single session may run experts as helpers like sub-agents and integrates them itself (Human decision 2026-11-10).
         instruction = route_instruction("direct", "main")
-        for expected in ("Work yourself.", "independent and running them at the same time clearly saves time",
+        # Simple work stays with the session; after the interview and spec, helpers take the main implementation (2026-11-14).
+        for expected in ("Do simple work yourself", "write the plan/design spec yourself, then give the main implementation to helpers",
+                         "independent parts in parallel only when that clearly saves time", "carries the spec's decisions, completion criteria",
+                         "Start no helper for simple work, for work whose spec is not settled",
                          "loop.py start --project-root PROJECT --task-mode work", "keep doing your own part",
-                         "Start no helper for small, sequential or tightly coupled work",
                          "the runtime wakes you with each result", "Check each helper's result as you would your own work",
                          "answer the Human once with the integrated result", "Start separate Verification only when the Human asks"):
             self.assertIn(expected, instruction)

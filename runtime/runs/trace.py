@@ -313,7 +313,7 @@ def checkpoint(state, stage, **metadata):
               "humanApprovalPolicy", "executionPreflight", "workingDirectory", "runtimeBinding",
               "imageInputs", "documentContext", "documentContextAttempts", "tokenUsage", "usageAttempts",
               "contextUsage", "goal", "goalError", "decisionKind", "decisionScope", "decisionDetails",
-              "error", "pendingRpc", "planProgress", "activity", "containment", "startDisposition")
+              "workOutcome", "error", "pendingRpc", "planProgress", "activity", "containment", "startDisposition")
     return snapshot(state, stage, {key: state[key] for key in fields if key in state}, **metadata)
 
 

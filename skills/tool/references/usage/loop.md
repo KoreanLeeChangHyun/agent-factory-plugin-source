@@ -58,6 +58,14 @@ Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
 - `--network-access | --no-network-access`
 - `--writable-root WRITABLE_ROOT`
 
+## `sweep`
+Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
+- `--sandbox {read-only,workspace-write,danger-full-access}`
+- `--execution-policy-file EXECUTION_POLICY_FILE`
+- `--approval-policy {never,on-request,untrusted,on-failure}`
+- `--network-access | --no-network-access`
+- `--writable-root WRITABLE_ROOT`
+
 ## `reconcile`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
 - `--sandbox {read-only,workspace-write,danger-full-access}`

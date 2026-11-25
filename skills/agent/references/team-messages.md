@@ -89,7 +89,8 @@
   instead of settling it among owners.
 - Name another owner by the number the chat shows, as the Human does: `@A02` in a post or
   `send --to A02` (Human 2026-11-10, message `7ad508f1`). A named owner receives the full text.
-  `@전체` is the Human's announcement to every owner; to reach every owner, post to the room.
+  `@전체` is the Human's one-time mention of every open owner (each gets its own copy, a working
+  owner between its tool calls); it is not an owner's tool. To reach every owner, post to the room.
 - An idle owner that another owner names or messages is started once by the chat to answer it, at
   most 3 times per Human message and 5 times per owner pair in 10 minutes. Answering the owner
   that started you does not start it again. The Human is told when a limit stops a start. The
