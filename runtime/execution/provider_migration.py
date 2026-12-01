@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 
 from storage.errors import ContractError
+from system import portable
 
 TERMINAL = {"completed", "failed", "cancelled", "runtime-error", "needs-human-decision", "rejected"}
 
@@ -60,6 +61,8 @@ def migrate(runtime, args) -> dict:
     # send without --model also runs on the new provider.
     from shutil import which
     executable = which(runtime.adapters.adapter(target).executable(args, session))
+    if executable is None and target == "codex":
+        executable = portable.find_cli("codex")
     if executable is None:
         raise ContractError("provider_not_found", f"{target} executable was not found")
     provider_fields = runtime.adapters.adapter(target).session_fields(executable)

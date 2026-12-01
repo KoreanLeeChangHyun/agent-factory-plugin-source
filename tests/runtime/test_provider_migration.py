@@ -1,4 +1,7 @@
 """Moving an idle Main conversation to another provider keeps its identity and its recorded conversation."""
+import os
+import shutil
+import sys
 import tempfile
 import unittest
 from argparse import Namespace
@@ -70,6 +73,18 @@ class ProviderMigrationTests(unittest.TestCase):
         session = runtime.load_session(self.root, "main-move")
         self.assertEqual((session["sessionId"], session["provider"], session["model"]), ("thread-old", "claude", "claude-opus-5-5"))
         self.assertNotIn("pendingMigration", session)
+
+    def test_move_recovers_a_removed_codex_release_from_path(self):
+        from unittest import mock
+
+        self.session["codex"] = str(self.root / "removed-release" / "codex")
+        directory = runtime.agent_directory(self.root, "main-move")
+        runtime.atomic_write_json(directory / "session.json", self.session)
+        command = self.root / ("codex.exe" if os.name == "nt" else "codex")
+        shutil.copy2(sys.executable, command)
+        with mock.patch.dict(os.environ, PATH=str(self.root)):
+            self._migrate("gpt-6-astra")
+        self.assertEqual(runtime.load_session(self.root, "main-move")["codex"], str(command))
 
     def test_a_second_move_waits_until_the_first_new_session_started(self):
         self.migrate()
