@@ -15,11 +15,11 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-
 from adapters.plan_progress import first_line
 from execution.usage import context_observation
 from execution.measurement import AttemptMeasurement, save as save_measurement
 from execution.handoff import observe_runtime
+from contracts import status as run_status
 from runs import trace
 
 # A provider's usage or rate limit, however the CLI words it (2026-10-17: Codex "exceeded retry limit, last status: 429
@@ -735,7 +735,7 @@ def worker(runtime, args: argparse.Namespace) -> int:
                     heartbeat.update(
                         status=terminal_status, attempt=attempt, codex_pid=None
                     )
-                    return 1 if terminal_status in {"failed", "cancelled"} else 0
+                    return 1 if terminal_status in run_status.UNSUCCESSFUL else 0
                 except runtime.AttemptFailure as failure:
                     if runtime.cancel_requested(state_path, cancel_event):
                         failure = runtime.AttemptFailure("cancelled", "run was cancelled", failure.started, failure.launched)

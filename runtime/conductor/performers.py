@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import math
 import re
-
+from contracts import status as run_status
 from storage.errors import ContractError
 
 SCHEMA = '''
@@ -419,7 +419,7 @@ class Performers:
         if kind == 'completed':
             c.execute('UPDATE task_owners SET result_attempt_id=? WHERE delegation_id=? AND result_attempt_id IS NULL',
                       (attempt['id'], delegation['id']))
-        if kind in ('completed', 'failed'):
+        if kind in (run_status.COMPLETED, run_status.FAILED):
             current = self.store.row(c, 'SELECT * FROM delegations WHERE id=?', delegation['id'])
             outcome = json.loads((current['result'] if kind == 'completed' else current['error']) or 'null')
             summary = outcome.get('summary') or outcome.get('message') if isinstance(outcome, dict) else None
@@ -869,7 +869,7 @@ class Performers:
             raise ContractError('resolver_actor_invalid', 'Resolver engagement is by the Human, conductor or enabled policy')
         d = self.store.row(c, 'SELECT * FROM delegations WHERE id=?', delegation['id'])
         req = self.store.row(c, 'SELECT * FROM requests WHERE id=?', d['request_id'])
-        if req['status'] in ('completed', 'cancelled', 'cancelling') or d['cancel_requested']:
+        if req['status'] in run_status.CLOSED | {run_status.CANCELLING} or d['cancel_requested']:
             raise ContractError('resolver_target_closed', 'The request or task is closed or being cancelled')
         attempt = failed_attempt or self.store.row(c, 'SELECT * FROM attempts WHERE id=?', d['attempt_id'])
         escalatable = d['status'] in ('failed', 'awaiting-answer') or attempt['status'] in ('pending', 'failed', 'lost')

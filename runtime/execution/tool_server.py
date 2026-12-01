@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from contracts import status as run_status
 from execution import tool_catalog
 
 SERVER_INFO = {"name": "agent-factory", "title": "Agent Factory", "version": "1"}
@@ -24,7 +25,7 @@ LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 SUPPORTED_VERSIONS = ("2026-07-28", *LEGACY_VERSIONS)
 PARENT_STATE_ENV = "AGENT_FACTORY_PARENT_STATE"
 POLICY_ENV = "AGENT_FACTORY_EXECUTION_POLICY"
-TERMINAL = {"completed", "needs-human-decision", "failed", "cancelled", "runtime-error"}
+TERMINAL = run_status.RUN_FINISHED
 SESSION_KEYS = ("threadId", "sessionId", "antigravity.google/conversation_id")
 INSTRUCTIONS = ("Agent Factory standard actions for the calling run: team messages and memory, Documents, lessons, run "
                 "records, evidence and tests, and the conductor's dispatch and records. Each tool runs as this run; "

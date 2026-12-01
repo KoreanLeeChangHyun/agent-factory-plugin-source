@@ -10,10 +10,11 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
+from contracts import status as run_status
 from storage.errors import ContractError
 from system import portable
 
-TERMINAL = {"completed", "failed", "cancelled", "runtime-error", "needs-human-decision", "rejected"}
+TERMINAL = run_status.RUN_FINISHED | {"rejected"}
 
 
 def _text(path: Path) -> str | None:

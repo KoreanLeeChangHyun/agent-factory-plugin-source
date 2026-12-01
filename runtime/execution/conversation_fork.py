@@ -13,11 +13,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from contracts import status as run_status
 from storage.errors import ContractError
 from storage.files import AGENT_ID, atomic_write, atomic_write_json, safe_read_json
 
 RUN_ID = re.compile(r"run-[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-FORKABLE = ("completed", "needs-human-decision")
+FORKABLE = run_status.RUN_ANSWERED
 HISTORY_FILE = "fork-history.md"
 # Chat data and runtime notices the extension appends after the Human's words in a Main request.
 REQUEST_SUFFIXES = ("\n[Chat proposal references", "\n[Message reference:", "\n[Agent Factory ", "\n첨부 참조:")

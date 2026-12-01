@@ -17,12 +17,13 @@ import copy
 from datetime import datetime, timezone
 from pathlib import Path
 
+from contracts import status as run_status
 from storage.errors import ContractError
 
 SCHEMA_VERSION = 1
 WORKER_ROLES = ("work", "verification")
-ENDED_LOOPS = {"completed", "cancelled", "failed"}
-TERMINAL_RUNS = {"completed", "needs-human-decision", "failed", "cancelled", "runtime-error"}
+ENDED_LOOPS = run_status.OUTCOMES
+TERMINAL_RUNS = run_status.RUN_FINISHED
 ASSIGNMENT_LOCK = ".team-assignment.lock"
 # Holds that make a worker unavailable for another task, strongest first.
 BLOCKING = ("uncertain", "waiting-human", "busy", "queued")

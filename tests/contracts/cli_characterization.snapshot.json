@@ -1,0 +1,516 @@
+{
+ "P1 runs: exec.py cancel --agent main-one --run-id {completed}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "run_terminal",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "cancel",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py cancel --agent main-one --run-id {decision}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "run_terminal",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "cancel",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py list": {
+  "exit": 0,
+  "shape": {
+   "agents": {
+    "<list of>": {
+     "agentId": "<str>",
+     "projectRoot": "<str>",
+     "provider": "codex",
+     "role": "main",
+     "runtimeBinding": {
+      "agentsRoot": "<str>",
+      "home": "<str>",
+      "kind": "runtime-location",
+      "projectId": "<str>",
+      "projectRoot": "<str>",
+      "registered": true,
+      "runtimeRoot": "<str>",
+      "schemaVersion": 1
+     },
+     "sessionId": "<str>",
+     "updatedAt": "<str>"
+    }
+   },
+   "kind": "agent-list",
+   "operation": {
+    "action": "list",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py projects": {
+  "exit": 0,
+  "shape": {
+   "kind": "runtime-projects",
+   "operation": {
+    "action": "projects",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "projects": {
+    "<project-id>": "<str>"
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P1 runs: exec.py reconcile": {
+  "exit": 0,
+  "shape": {
+   "kind": "reconcile",
+   "operation": {
+    "action": "reconcile",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "runs": [],
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py result --agent main-one --run-id {completed}": {
+  "exit": 0,
+  "shape": {
+   "kind": "result",
+   "operation": {
+    "action": "result",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "run": {
+    "acceptedAt": "<str>",
+    "actor": "<str>",
+    "agentId": "<str>",
+    "attempt": "<number>",
+    "codexIdentity": null,
+    "codexPid": null,
+    "containment": null,
+    "containmentAttempt": "<number>",
+    "containmentLaunchDisposition": "<str>",
+    "error": null,
+    "eventsPath": "<str>",
+    "finishedAt": "<str>",
+    "heartbeatPath": "<str>",
+    "humanApprovalPolicy": "<str>",
+    "lastCodexIdentity": null,
+    "maxAttempts": "<number>",
+    "pendingLessons": "<number>",
+    "provider": "codex",
+    "providerEventsPath": "<str>",
+    "requestPath": "<str>",
+    "resultPath": "<str>",
+    "role": "main",
+    "runId": "<str>",
+    "startDisposition": "<str>",
+    "status": "completed",
+    "taskMode": "<str>",
+    "traceErrorPath": "<str>",
+    "tracePath": "<str>",
+    "unread": true,
+    "updatedAt": "<str>",
+    "workerIdentity": null,
+    "workerPid": null
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py result --agent main-one --run-id {decision}": {
+  "exit": 0,
+  "shape": {
+   "kind": "result",
+   "operation": {
+    "action": "result",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "run": {
+    "acceptedAt": "<str>",
+    "actor": "<str>",
+    "agentId": "<str>",
+    "attempt": "<number>",
+    "codexIdentity": null,
+    "codexPid": null,
+    "containment": null,
+    "containmentAttempt": "<number>",
+    "containmentLaunchDisposition": "<str>",
+    "error": null,
+    "eventsPath": "<str>",
+    "finishedAt": "<str>",
+    "heartbeatPath": "<str>",
+    "humanApprovalPolicy": "<str>",
+    "lastCodexIdentity": null,
+    "maxAttempts": "<number>",
+    "pendingLessons": "<number>",
+    "provider": "codex",
+    "providerEventsPath": "<str>",
+    "requestPath": "<str>",
+    "resultPath": "<str>",
+    "role": "main",
+    "runId": "<str>",
+    "startDisposition": "<str>",
+    "status": "needs-human-decision",
+    "taskMode": "<str>",
+    "traceErrorPath": "<str>",
+    "tracePath": "<str>",
+    "unread": true,
+    "updatedAt": "<str>",
+    "workerIdentity": null,
+    "workerPid": null
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py status --agent main-one --run-id run-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "file_not_found",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "status",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: exec.py status --agent main-one --run-id {completed}": {
+  "exit": 0,
+  "shape": {
+   "heartbeat": {
+    "attempt": "<number>",
+    "codexPid": null,
+    "observedAt": "<str>",
+    "runId": "<str>",
+    "schemaVersion": "0.1.0",
+    "sequence": "<number>",
+    "status": "accepted",
+    "workerPid": null
+   },
+   "kind": "status",
+   "operation": {
+    "action": "status",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "run": {
+    "acceptedAt": "<str>",
+    "actor": "<str>",
+    "agentId": "<str>",
+    "attempt": "<number>",
+    "codexIdentity": null,
+    "codexPid": null,
+    "containment": null,
+    "containmentAttempt": "<number>",
+    "containmentLaunchDisposition": "<str>",
+    "error": null,
+    "eventsPath": "<str>",
+    "finishedAt": "<str>",
+    "heartbeatPath": "<str>",
+    "humanApprovalPolicy": "<str>",
+    "lastCodexIdentity": null,
+    "maxAttempts": "<number>",
+    "pendingLessons": "<number>",
+    "provider": "codex",
+    "providerEventsPath": "<str>",
+    "requestPath": "<str>",
+    "resultPath": "<str>",
+    "role": "main",
+    "runId": "<str>",
+    "startDisposition": "<str>",
+    "status": "completed",
+    "taskMode": "<str>",
+    "traceErrorPath": "<str>",
+    "tracePath": "<str>",
+    "unread": true,
+    "updatedAt": "<str>",
+    "workerIdentity": null,
+    "workerPid": null
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P1 runs: layout.json": {
+  "shape": {
+   "kind": "agent-factory-home",
+   "schemaVersion": 1
+  }
+ },
+ "P1 runs: registry.json": {
+  "shape": {
+   "projects": {
+    "<project-id>": "<str>"
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P1 runs: state.json (completed)": {
+  "shape": {
+   "acceptedAt": "<str>",
+   "actor": "<str>",
+   "agentId": "<str>",
+   "attempt": "<number>",
+   "cancelRequested": false,
+   "codexIdentity": null,
+   "codexPid": null,
+   "containment": null,
+   "containmentAttempt": "<number>",
+   "containmentLaunchDisposition": "<str>",
+   "error": null,
+   "eventsPath": "<str>",
+   "finishedAt": "<str>",
+   "heartbeatPath": "<str>",
+   "humanApprovalPolicy": "<str>",
+   "lastCodexIdentity": null,
+   "maxAttempts": "<number>",
+   "provider": "codex",
+   "providerEventsPath": "<str>",
+   "requestHash": "<str>",
+   "requestPath": "<str>",
+   "responseSchemaPath": "<str>",
+   "resultPath": "<str>",
+   "role": "main",
+   "roleBoundaryPolicy": "<number>",
+   "runId": "<str>",
+   "runtimeBinding": {
+    "agentsRoot": "<str>",
+    "home": "<str>",
+    "kind": "runtime-location",
+    "projectId": "<str>",
+    "projectRoot": "<str>",
+    "registered": true,
+    "runtimeRoot": "<str>",
+    "schemaVersion": 1
+   },
+   "schemaVersion": "0.1.0",
+   "startDisposition": "<str>",
+   "statePath": "<str>",
+   "status": "completed",
+   "taskAnnouncementContract": "<number>",
+   "taskMode": "<str>",
+   "traceErrorPath": "<str>",
+   "tracePath": "<str>",
+   "unread": true,
+   "updatedAt": "<str>",
+   "workerIdentity": null,
+   "workerPid": null,
+   "workingDirectory": "<str>"
+  }
+ },
+ "P1 runs: state.json (decision)": {
+  "shape": {
+   "acceptedAt": "<str>",
+   "actor": "<str>",
+   "agentId": "<str>",
+   "attempt": "<number>",
+   "cancelRequested": false,
+   "codexIdentity": null,
+   "codexPid": null,
+   "containment": null,
+   "containmentAttempt": "<number>",
+   "containmentLaunchDisposition": "<str>",
+   "error": null,
+   "eventsPath": "<str>",
+   "finishedAt": "<str>",
+   "heartbeatPath": "<str>",
+   "humanApprovalPolicy": "<str>",
+   "lastCodexIdentity": null,
+   "maxAttempts": "<number>",
+   "provider": "codex",
+   "providerEventsPath": "<str>",
+   "requestHash": "<str>",
+   "requestPath": "<str>",
+   "responseSchemaPath": "<str>",
+   "resultPath": "<str>",
+   "role": "main",
+   "roleBoundaryPolicy": "<number>",
+   "runId": "<str>",
+   "runtimeBinding": {
+    "agentsRoot": "<str>",
+    "home": "<str>",
+    "kind": "runtime-location",
+    "projectId": "<str>",
+    "projectRoot": "<str>",
+    "registered": true,
+    "runtimeRoot": "<str>",
+    "schemaVersion": 1
+   },
+   "schemaVersion": "0.1.0",
+   "startDisposition": "<str>",
+   "statePath": "<str>",
+   "status": "needs-human-decision",
+   "taskAnnouncementContract": "<number>",
+   "taskMode": "<str>",
+   "traceErrorPath": "<str>",
+   "tracePath": "<str>",
+   "unread": true,
+   "updatedAt": "<str>",
+   "workerIdentity": null,
+   "workerPid": null,
+   "workingDirectory": "<str>"
+  }
+ },
+ "P1 runs: state.json (failed)": {
+  "shape": {
+   "acceptedAt": "<str>",
+   "actor": "<str>",
+   "agentId": "<str>",
+   "attempt": "<number>",
+   "cancelRequested": false,
+   "codexIdentity": null,
+   "codexPid": null,
+   "containment": null,
+   "containmentAttempt": "<number>",
+   "containmentLaunchDisposition": "<str>",
+   "error": null,
+   "eventsPath": "<str>",
+   "finishedAt": "<str>",
+   "heartbeatPath": "<str>",
+   "humanApprovalPolicy": "<str>",
+   "lastCodexIdentity": null,
+   "maxAttempts": "<number>",
+   "provider": "codex",
+   "providerEventsPath": "<str>",
+   "requestHash": "<str>",
+   "requestPath": "<str>",
+   "responseSchemaPath": "<str>",
+   "resultPath": "<str>",
+   "role": "main",
+   "roleBoundaryPolicy": "<number>",
+   "runId": "<str>",
+   "runtimeBinding": {
+    "agentsRoot": "<str>",
+    "home": "<str>",
+    "kind": "runtime-location",
+    "projectId": "<str>",
+    "projectRoot": "<str>",
+    "registered": true,
+    "runtimeRoot": "<str>",
+    "schemaVersion": 1
+   },
+   "schemaVersion": "0.1.0",
+   "startDisposition": "<str>",
+   "statePath": "<str>",
+   "status": "failed",
+   "taskAnnouncementContract": "<number>",
+   "taskMode": "<str>",
+   "traceErrorPath": "<str>",
+   "tracePath": "<str>",
+   "unread": true,
+   "updatedAt": "<str>",
+   "workerIdentity": null,
+   "workerPid": null,
+   "workingDirectory": "<str>"
+  }
+ },
+ "P2 loop: loop.py status --work-agent work-none --loop-id loop-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "file_not_found",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "status",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "loop.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P3 documents: memory.py list": {
+  "exit": 0,
+  "shape": {
+   "command": "list",
+   "entries": [],
+   "kind": "shared-memory-result",
+   "schemaVersion": 1
+  }
+ },
+ "P3 documents: memory.py search --query refactoring": {
+  "exit": 0,
+  "shape": {
+   "command": "search",
+   "entries": [],
+   "kind": "shared-memory-result",
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py inbox": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "team_agent_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py inbox --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "command": "inbox",
+   "kind": "team-messages-result",
+   "markedDelivered": [],
+   "messages": [],
+   "schemaVersion": 1
+  }
+ },
+ "P7 records: operation_records.py query": {
+  "exit": 0,
+  "shape": {
+   "decisions": [],
+   "errors": [],
+   "filters": {
+    "loopId": null,
+    "sessionId": null,
+    "state": null,
+    "taskId": null,
+    "updatedSince": null
+   },
+   "kind": "operations-records-summary",
+   "observations": [],
+   "schemaVersion": 1,
+   "sessions": [],
+   "tasks": []
+  }
+ }
+}

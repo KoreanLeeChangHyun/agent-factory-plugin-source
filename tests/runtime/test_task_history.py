@@ -187,8 +187,6 @@ class TaskHistoryTests(unittest.TestCase):
 
     def test_pending_decision_is_protected_until_its_exact_loop_has_ended(self):
         selected = self.child(status="needs-human-decision")
-        with self.assertRaises(self.runtime.ContractError):
-            history.delete(self.runtime, self.args)
         loop = self.loop([{"id": "task-one", "workAgentId": "work-one", "workRunId": "run-one"}], status="needs-human-decision")
         with self.assertRaises(self.runtime.ContractError):
             history.delete(self.runtime, self.args)
@@ -199,6 +197,27 @@ class TaskHistoryTests(unittest.TestCase):
         history.delete(self.runtime, self.args)
         self.assertFalse(selected.exists())
         self.assertFalse(loop.exists())
+
+    def test_pending_decision_that_no_loop_holds_is_deleted(self):
+        """사용자님 decision 2026-12-01 (message a8dce6ae): nothing can answer it any longer, so it counts as ended."""
+        selected = self.child(status="needs-human-decision")
+        history.delete(self.runtime, self.args)
+        self.assertFalse(selected.exists())
+
+    def test_live_loop_holds_every_revision_bound_to_its_task(self):
+        earlier = self.child("run-earlier", status="needs-human-decision")
+        self.child(status="completed")
+        loop = self.loop([{"id": "task-one", "workAgentId": "work-one", "workRunId": "run-one"}], status="runtime-error")
+        history.delete(self.runtime, self.args)  # A loop in runtime-error has ended, as before.
+        self.assertFalse(earlier.exists())
+        self.assertFalse(loop.exists())
+        earlier = self.child("run-earlier", status="needs-human-decision")
+        self.child(status="completed")
+        loop = self.loop([{"id": "task-one", "workAgentId": "work-one", "workRunId": "run-one"}], status="needs-human-decision")
+        with self.assertRaises(self.runtime.ContractError) as raised:
+            history.delete(self.runtime, self.args)
+        self.assertEqual(raised.exception.code, "task_delete_active")
+        self.assertTrue(earlier.exists())
 
     def test_prior_task_deleted_while_sibling_driver_and_shared_session_keep_running(self):
         for mode, ended_status in [("work", "completed"), ("work-verification", "failed")]:

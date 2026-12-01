@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from contracts import status as run_status
 from storage import files
 from storage.errors import ContractError
 
@@ -141,7 +142,7 @@ class ManagedBackend:
         if external.get('workflow'):
             state = self.workflows.observe(external)['workflowState']
             stopped = not state.get('currentChild') and not state.get('stopPending')
-            if state.get('currentChild') and state['status'] in ('needs-human-decision','runtime-error','failed','cancelled'):
+            if state.get('currentChild') and state['status'] in run_status.HALTED:
                 import exec as runtime
                 from runs.deletion import require_ended
                 child = state['currentChild']
@@ -169,7 +170,7 @@ class ManagedBackend:
         return self.call(['status', '--agent', external['agentId'], '--run-id', external['runId']]).get('run') or {}
 
     def classify_error(self,error):
-        from loop import failure_class
+        from tasks.loop.failures import failure_class
         return failure_class({'code':getattr(error,'code','start_ack_unknown')})
 
     def lookup(self, request):
@@ -192,10 +193,10 @@ class ManagedBackend:
         # The same process/containment evidence used by existing lifecycle guards.
         import exec as runtime
         from runs.deletion import require_ended
-        from loop import failure_class
+        from tasks.loop.failures import failure_class
         raw=runtime.find_run(self.conductor.root,session['agentId'],run['managedRunId'])
         stopped=False
-        if value['status'] in {'completed','failed','cancelled','runtime-error','needs-human-decision'}:
+        if value['status'] in run_status.RUN_FINISHED:
             try:
                 require_ended(runtime,raw)
                 stopped=True

@@ -167,6 +167,26 @@ class AgentDeletionTests(unittest.TestCase):
         self.assertTrue(ended.exists())
         self.assertTrue(self.agent.exists())
 
+    def test_with_tasks_deletes_a_dispatched_decision_that_no_loop_holds(self):
+        """사용자님 decision 2026-12-01 (message a8dce6ae): the observed main-0775bfe4 case is deletable."""
+        waiting = self.dispatched_task("task-one", status="needs-human-decision")
+        loop = self.runtime.agent_directory(self.root, "work-one") / "loops" / "loop-one"
+        self.runtime.ensure_directory(loop, self.runtime.find_project_anchor(loop))
+        held = {"loopId": "loop-one", "status": "needs-human-decision", "parentStatePath": str(self.run / "state.json"),
+                "currentChild": {"role": "work", "agentId": "work-one", "runId": "run-task-one"},
+                "workflow": {"id": "flow-one", "index": 0, "tasks": [{"id": "task-one"}]}}
+        self.runtime.atomic_write_json(loop / "state.json", held)
+        self.args.with_tasks = True
+        with self.assertRaises(self.runtime.ContractError) as error:
+            self.delete()
+        self.assertEqual(error.exception.code, "agent_delete_active")
+        self.assertTrue(waiting.exists())
+        self.runtime.atomic_write_json(loop / "state.json", {**held, "status": "cancelled"})
+        result = self.delete()
+        self.assertEqual(result["deletedTasks"], [{"workflowId": "flow-one", "taskId": "task-one"}])
+        self.assertFalse(waiting.exists())
+        self.assertFalse(self.agent.exists())
+
     def test_reservation_resolved_by_its_accepted_run_is_deleted(self):
         self.runtime.atomic_write_json(self.run / "state.json", {**self.state, "dispatchId": "dispatch-one"})
         dispatch = self.agent / "dispatches" / "dispatch-one.json"

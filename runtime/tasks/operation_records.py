@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from contracts import status as run_status
 from storage.errors import ContractError
 from storage.files import safe_read_json
 from tasks.decisions import DETAIL_FIELDS
@@ -24,8 +25,8 @@ STATES = ("assigned", "running", "waiting-external", "waiting-decision", "blocke
 
 # Run status sets mirror exec.py's ACTIVE_STATES/TERMINAL_STATES.
 RUN_ACTIVE = {"accepted", "queued", "starting", "running", "cancelling"}
-RUN_TERMINAL = {"completed", "needs-human-decision", "failed", "cancelled"}
-LOOP_ENDED = {"completed", "cancelled"}
+RUN_TERMINAL = run_status.RUN_TERMINAL
+LOOP_ENDED = run_status.CLOSED
 # Routes whose loop never dispatches a separate Verification.
 NO_CHECK_ROUTES = {"work", "plan-work"}
 
@@ -71,7 +72,7 @@ def classify(evidence: dict[str, Any]) -> dict[str, Any]:
         if receipt is not None and receipt.get("outcome") not in (None, "completed"):
             work = "unknown"
             reasons.append("processed work status conflicts with the work receipt")
-    elif work_status in {"failed", "cancelled", "blocked"}:
+    elif work_status in run_status.UNSUCCESSFUL | {"blocked"}:
         work = "not-completed"
     elif work_status in {None, "pending", "running"}:
         work = "not-completed" if loop_ended or execution == "ended" else "pending"

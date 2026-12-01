@@ -15,7 +15,7 @@ import threading
 import time
 import types
 from pathlib import Path
-
+from contracts import status as run_status
 from storage import files
 from storage.errors import ContractError
 from conductor.queue import DELEGATION_TERMINAL, StaleOwner, digest, iso
@@ -57,7 +57,7 @@ class FakeConductor:
             delegations = request["delegations"]
             if request["status"] == "decomposed":
                 children = context.get("children", {}).get(request_id, [])
-                if children and all(ch["status"] in ("completed", "cancelled") for ch in children):
+                if children and all(ch["status"] in run_status.CLOSED for ch in children):
                     commands.append({"type": "reply", "requestId": request_id, "final": True,
                                      "text": say("분리된 수행 결과를 종합했습니다.", "Separated intents have finished.")})
                 continue
@@ -241,7 +241,7 @@ class ManagedConductor:
         request = self.request(context)
         run = self.backend.lookup(request) or self.backend.submit(request)
         agent = request["session"]["agentId"]
-        while run.get("status") not in ("completed", "failed", "cancelled", "runtime-error", "needs-human-decision"):
+        while run.get("status") not in run_status.RUN_FINISHED:
             time.sleep(self.poll)
             run = self.backend.call(["status", "--agent", agent, "--run-id", run["runId"]]).get("run") or run
         if run["status"] != "completed":

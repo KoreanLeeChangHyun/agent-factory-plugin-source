@@ -24,5 +24,9 @@ select = ["F", "E9", "B"]
 # The script hosts the domain modules: it re-exports their names so `runtime.<name>` lookups
 # and test patches applied to this module resolve here (see AGENTS.md). Never delete them.
 "scripts/exec.py" = ["F401"]
+# The runs and loop host namespaces (scripts/exec.py and scripts/loop.py are instances): every imported name is
+# shared with the host modules by value. Never delete them.
+"runtime/runs/host.py" = ["F401"]
+"runtime/tasks/loop/host.py" = ["F401"]
 # Provider packages expose the common ProviderAdapter contract from their `__init__`.
 "runtime/adapters/*/__init__.py" = ["F401"]

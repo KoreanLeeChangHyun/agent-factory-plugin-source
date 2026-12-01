@@ -11,7 +11,7 @@ from unittest import mock
 from native_fixtures import runtime
 from execution import compaction
 from adapters.codex import transport
-from adapters.claude import compaction as claude_compaction
+from adapters.claude import control as claude_compaction
 from storage.errors import ContractError
 
 

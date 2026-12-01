@@ -257,7 +257,7 @@ class TaskAnnouncementTests(unittest.TestCase):
     def test_loop_checks_before_creation_and_accepts_six_tasks_without_caller_hashes(self):
         from test_agent_loop import load_modules, FakeRuntime
         _, loop = load_modules()
-        loop.agent_exec = self.runtime
+        loop.runs = self.runtime
         fake = FakeRuntime(self.root, self.runtime)
         self.prepare()
         args = loop.build_parser().parse_args(['start', '--project-root', str(self.root),

@@ -78,5 +78,5 @@ def persisted_fields(session):
 
 def compact_conversation(session):
     """Compact the session's conversation in place with Claude Code's `/compact`."""
-    from .compaction import compact_conversation as compact
+    from .control import compact_conversation as compact
     return compact(session)

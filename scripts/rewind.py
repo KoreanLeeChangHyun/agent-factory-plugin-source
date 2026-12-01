@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from contracts import status as run_status  # noqa: E402
 from execution import checkpoints, conversation_fork  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
@@ -26,7 +27,8 @@ from storage.errors import ContractError  # noqa: E402
 from storage.files import AGENT_ID, emit, error_document, file_lock, safe_read_json, update_json  # noqa: E402
 from system.containment import now  # noqa: E402
 
-ACTIVE = ("accepted", "queued", "starting", "running")
+# A run still being stopped (`cancelling`) is busy as well: its process may still change files.
+ACTIVE = run_status.RUN_ACTIVE
 CLAUDE_LIMITATION = "Claude restores only files changed by its Write and Edit tools; shell-command changes stay."
 # Claude Code process markers of a host session must not describe the rewind process.
 HOST_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_THREAD_ID")

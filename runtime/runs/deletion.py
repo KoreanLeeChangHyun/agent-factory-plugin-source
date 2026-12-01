@@ -7,8 +7,10 @@ import shutil
 import stat
 from pathlib import Path
 
+from contracts import status as run_status
+from contracts.status import ENDED
+from runs.commands import loop_states
 from storage.errors import ContractError
-from tasks.history import ENDED
 
 
 def require_ended(runtime, value, ended=ENDED):
@@ -58,6 +60,7 @@ def bound_tasks(runtime, root, agent_id):
     tasks = set()
     if not agents.is_dir():
         return []
+    loops = loop_states(runtime, root)
     for other in sorted(agents.iterdir()):
         runtime.runtime_paths.inspect(other)
         if other == directory or not other.is_dir():
@@ -68,7 +71,8 @@ def bound_tasks(runtime, root, agent_id):
             binding = state.get("taskBinding") or {}
             if state.get("parentAgentId") != agent_id or not (binding.get("workflowId") and binding.get("taskId")):
                 continue
-            if state.get("status") not in ENDED:
+            # The same judgment as cancel: a decision run that no live loop holds is over.
+            if not run_status.run_ended(state, loops):
                 raise ContractError("agent_delete_active", "A task this agent dispatched is still active; finish or stop it before deleting this agent")
             tasks.add((binding["workflowId"], binding["taskId"]))
         for path in sorted(other.glob("loops/*/state.json")):
@@ -149,7 +153,7 @@ def delete_agent(runtime, args, remove=True):
             value = runtime.find_run(root, args.agent, run.name)
             # A Main turn that asked the Human ended; the Human's explicit
             # deletion discards that question. Process checks still apply.
-            require_ended(runtime, value, ENDED | {"needs-human-decision"})
+            require_ended(runtime, value, ENDED | {run_status.DECISION})
             require_no_work_unit(value)
             run_ids.add(run.name)
             if value.get("dispatchId"):

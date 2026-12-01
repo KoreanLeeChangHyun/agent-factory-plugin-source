@@ -19,7 +19,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-
+from contracts import status as run_status
 from execution import handoff
 from conductor import intents
 from conductor import performers as conductor_performers, pool as conductor_pool, responsibility as conductor_responsibility, roles as conductor_roles
@@ -37,8 +37,8 @@ BACKPRESSURE_DEPTH = {"control": 64, "conversation": 64, "lifecycle": 512, "prog
 SUBSCRIPTIONS = ("conductor", "executor", "ui", "memory")
 POISON_ATTEMPTS = 3
 OPEN_REQUEST = ("accepted", "planning", "delegated", "awaiting-synthesis", "cancelling", "decomposed", "queued-for-instance")
-DELEGATION_TERMINAL = ("completed", "failed", "cancelled")
-ATTEMPT_TERMINAL = ("completed", "failed", "cancelled", "lost")
+DELEGATION_TERMINAL = tuple(sorted(run_status.OUTCOMES))
+ATTEMPT_TERMINAL = tuple(sorted(run_status.OUTCOMES | {"lost"}))
 # Human controls for employment, resolver, skills, memory and undecided policy (performer ledger).
 PERFORMER_ACTIONS = frozenset({"hire-performer", "reconfigure-performer", "replace-performer", "retire-performer",
                                "escalate-resolver", "configure-resolver", "configure-chat-resolver", "configure-performer-policy", "register-skill",
@@ -267,7 +267,7 @@ class Store:
             for field in ("delegationId", "attemptId", "workerEventId", "kind"):
                 require(isinstance(payload.get(field), str) and payload[field], "worker_event", "Missing " + field)
             require(cls != "progress" or payload["kind"] == "progress", "worker_event", "Progress class carries progress")
-            require(cls != "lifecycle" or payload["kind"] in {"started", "completed", "failed", "cancelled", "question"},
+            require(cls != "lifecycle" or payload["kind"] in run_status.OUTCOMES | {"started", "question"},
                     "worker_event", "Unknown lifecycle kind")
             key, kind = "attempt:%s:%s" % (payload["attemptId"], payload["workerEventId"]), payload["kind"]
         value_hash = digest(payload)
@@ -1020,7 +1020,7 @@ class Store:
                 self.event(c, d["chat_id"], "delegation-failed", {"delegation": self.public_delegation(c, d)})
                 if error.get("retryable") and not d["cancel_requested"]:
                     self.performers.dead_letter(c, "delegation", d["id"], "retries-exhausted", {"attemptId": a["id"], "error": error})
-        if kind in ('completed', 'failed', 'cancelled'):
+        if kind in run_status.OUTCOMES:
             self.close_questions(c, d['request_id'], 'closed-' + kind, delegation_id=d['id'])
             self.pool.release_worker(c, a['id'])
             self.performers.settle(c, d, a, kind if d['attempt_id'] == a['id'] else 'superseded')
@@ -1064,7 +1064,7 @@ class Store:
         req = self.row(c, "SELECT * FROM requests WHERE id=?", request_id)
         rows = [r["status"] for r in c.execute("SELECT status FROM delegations WHERE request_id=?", (request_id,))]
         children = [r['status'] for r in c.execute('SELECT status FROM requests WHERE parent_id=?', (request_id,))]
-        if any(s not in DELEGATION_TERMINAL for s in rows) or any(s not in ('completed', 'cancelled') for s in children):
+        if any(s not in DELEGATION_TERMINAL for s in rows) or any(s not in run_status.CLOSED for s in children):
             return req
         if not rows and not children and req['status'] != 'cancelling':
             return req
@@ -1367,7 +1367,7 @@ class Store:
         if kind == "reply":
             final = bool(command.get("final"))
             if final:
-                require(req["status"] not in ("completed", "cancelled"), "request_terminal", "Request already ended")
+                require(req["status"] not in run_status.CLOSED, "request_terminal", "Request already ended")
                 open_count = c.execute("SELECT COUNT(*) FROM delegations WHERE request_id=? AND status NOT IN (?,?,?)",
                                        (req["id"], *DELEGATION_TERMINAL)).fetchone()[0]
                 open_count += c.execute("SELECT COUNT(*) FROM requests WHERE parent_id=? AND status NOT IN ('completed','cancelled')", (req["id"],)).fetchone()[0]

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from contracts import status as run_status
 from storage.errors import ContractError
 from tasks import progress
 
@@ -59,7 +60,7 @@ def snapshot(state, read_run):
                                  error=copy.deepcopy(run.get("error")),
                                  decisionKind=run.get("decisionKind"),
                                  decisionScope=run.get("decisionScope"))
-                    if run.get("status") in {"completed", "failed", "cancelled", "runtime-error", "needs-human-decision"}:
+                    if run.get("status") in run_status.RUN_FINISHED:
                         stage.update(resultPath=run.get("resultPath"), receiptPath=run.get("receiptPath"))
                 except (ContractError, OSError, ValueError) as error:
                     stage["error"] = {"code": getattr(error, "code", "run_unavailable"), "message": str(error)}

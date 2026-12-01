@@ -7,9 +7,10 @@ import re
 import shutil
 from pathlib import Path
 
+from contracts import status as run_status
+from contracts.status import ENDED
 from storage.errors import ContractError
 
-ENDED = {"completed", "failed", "cancelled", "runtime-error"}
 TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
@@ -34,7 +35,7 @@ def delete(runtime, args):
         # Match submit's order; also excludes Work Unit integration and new dispatch.
         locks.enter_context(runtime.file_lock(agents.parent / ".worktree.lock", blocking=False))
         locks.enter_context(runtime.file_lock(main / ".dispatch.lock", blocking=False))
-        runs, loops = [], []
+        runs, loops, every_loop = [], [], []
         for agent in sorted(agents.iterdir()):
             runtime.runtime_paths.inspect(agent)
             if not agent.is_dir():
@@ -53,6 +54,7 @@ def delete(runtime, args):
             for path in sorted((agent / "loops").glob("*/state.json")):
                 runtime.runtime_paths.inspect(path)
                 state = runtime.safe_read_json(path)
+                every_loop.append(state)
                 workflow = state.get("workflow") or {}
                 parent = Path(state.get("parentStatePath") or "/")
                 if (parent.parent.parent == main / "runs"
@@ -78,18 +80,11 @@ def delete(runtime, args):
                                 or workflow["tasks"][selected_index].get("verificationStatus") in ENDED))
             if runtime.safe_read_json(path) != state or (state.get("status") not in ENDED and not prior_ended):
                 raise ContractError("task_delete_active", "Finish the workflow before deleting its task history")
-        closed_runs = set()
-        for _, state in loops:
-            if state.get("status") in ENDED:
-                task = next(task for task in state["workflow"]["tasks"] if task["id"] == args.task_id)
-                for stage in ("work", "verification"):
-                    closed_runs.add((task.get(stage + "AgentId", state.get(stage + "AgentId")), task.get(stage + "RunId")))
         for path, state in runs:
             locks.enter_context(runtime.file_lock(path.parent / ".state.lock", blocking=False))
             fresh = runtime.safe_read_json(path)
-            ended = fresh.get("status") in ENDED or (fresh.get("status") == "needs-human-decision"
-                and (fresh.get("agentId"), fresh.get("runId")) in closed_runs)
-            if fresh != state or not ended:
+            # The same judgment as cancel: a decision run that no live loop holds is over.
+            if fresh != state or not run_status.run_ended(fresh, every_loop):
                 raise ContractError("task_delete_active", "Finish or stop the task before deleting its history")
             for key in ("workerIdentity", "codexIdentity"):
                 identity = state.get(key)

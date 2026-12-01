@@ -12,10 +12,11 @@ import uuid
 from pathlib import Path
 
 from adapters import provider_for
+from contracts import status as run_status
 from storage import files, paths
 from storage.errors import ContractError
 
-TERMINAL = {'completed', 'failed', 'cancelled', 'runtime-error', 'needs-human-decision'}
+TERMINAL = run_status.RUN_FINISHED
 
 
 def require(condition, code, message):
@@ -255,7 +256,7 @@ class Conductor:
             else:
                 run['observations'].append(copy.deepcopy(observation))
             status = observation.get('status')
-            require(status in TERMINAL | {'accepted','queued','starting','running','cancelling'}, 'run_status', 'Invalid execution state')
+            require(status in TERMINAL | run_status.RUN_ACTIVE, 'run_status', 'Invalid execution state')
             require(run['status'] not in TERMINAL or run['status'] == status, 'terminal_conflict', 'Terminal state cannot regress')
             run['status'] = status
             run['failureClass'] = observation.get('failureClass')
@@ -395,7 +396,7 @@ class Conductor:
             last = next((r for r in reversed(list(s['runs'].values())) if r['taskId']==task_id), None)
             require(last and last['status'] in TERMINAL and last['terminationConfirmed'], 'retry_invalid', 'No ended execution')
             require(last.get('failureClass') == failure_class, 'retry_class_conflict', 'Retry must use the recorded runtime failureClass')
-            require(last['status'] in {'failed','runtime-error'}, 'retry_invalid', 'Only failed executions may retry')
+            require(last['status'] in run_status.FAULTED, 'retry_invalid', 'Only failed executions may retry')
             authority=s['policy'].get('retryAuthority') or {}
             require(reference == authority.get('reference') and failure_class in authority.get('classes',[])
                     and max_attempts <= authority.get('maxAttempts',0),

@@ -13,6 +13,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from contracts import status as run_status
+
 
 def emit_read_page(runtime, args, document, *, force=False):
     """Page the selected value, including a single huge string, without dropping data.
@@ -202,12 +204,12 @@ def command_inbox(runtime, args: argparse.Namespace) -> int:
 
 
 def command_cancel(runtime, args: argparse.Namespace) -> int:
-    stop_run(runtime, runtime.resolve_project_root(args.project_root), args.agent, args.run_id)
+    ended = stop_run(runtime, runtime.resolve_project_root(args.project_root), args.agent, args.run_id)
     runtime.emit(
         {
             "schemaVersion": runtime.SCHEMA_VERSION,
             "kind": "ack",
-            "status": "cancelling",
+            "status": run_status.CANCELLED if ended else "cancelling",
             "agentId": args.agent,
             "runId": args.run_id,
         }
@@ -215,11 +217,33 @@ def command_cancel(runtime, args: argparse.Namespace) -> int:
     return 0
 
 
-def stop_run(runtime, root: Path, agent: str, run_id: str) -> None:
-    """Request cancellation and empty the run's containment without emitting a response."""
+def loop_states(runtime, root: Path) -> list[dict[str, Any]]:
+    """Every loop state of the project, for judging which runs a live loop still holds."""
+    agents = runtime.agent_root(root, create=False)
+    loops = []
+    for path in sorted(agents.glob("*/loops/*/state.json")) if agents.is_dir() else []:
+        runtime.runtime_paths.inspect(path)
+        loops.append(runtime.safe_read_json(path))
+    return loops
+
+
+def stop_run(runtime, root: Path, agent: str, run_id: str) -> bool:
+    """Request cancellation and empty the run's containment without emitting a response.
+
+    Returns True when the run ended at once: a decision run that no live loop holds is ended as cancelled.
+    """
     path = runtime.state_file(root, agent, run_id)
+    # Only a run seen waiting for a decision needs the loops; the judgment itself is repeated under the lock.
+    loops = loop_states(runtime, root) if runtime.safe_read_json(path).get("status") == run_status.DECISION else None
+    released = False
 
     def request(value: dict[str, Any]) -> None:
+        nonlocal released
+        if loops is not None and run_status.decision_released(value, loops):
+            # Nothing runs and nothing can answer it any longer; the Human ends it.
+            released = True
+            value.update({"cancelRequested": True, "status": run_status.CANCELLED})
+            return
         # Checked under the state lock: a run that just finished must keep its terminal status.
         if value.get("status") in runtime.TERMINAL_STATES:
             raise runtime.ContractError("run_terminal", "run is already terminal")
@@ -228,6 +252,8 @@ def stop_run(runtime, root: Path, agent: str, run_id: str) -> None:
     state = runtime.update_json(path, path.parent / ".state.lock", request)
     from runs import trace
     trace.record(state, "run.cancel_requested")
+    if released:
+        return True
     runtime.adapters.for_session(state).before_stop(path, state, cancel=True)
     containment_value = state.get("containment")
     if containment_value is None:
@@ -250,7 +276,7 @@ def stop_run(runtime, root: Path, agent: str, run_id: str) -> None:
         if "containmentAttempt" in state and not statuses:
             # No worker was ever launched, so nothing can finish the cancellation later.
             runtime.mark_terminal(path, "cancelled", active_only=True)
-            return
+            return False
         # Migration compatibility for runs accepted before containment binding existed.
         codex_identity = state.get("codexIdentity")
         if isinstance(codex_identity, dict) and runtime.process_identity_status(codex_identity) in {"match", "dead"}:
@@ -275,6 +301,7 @@ def stop_run(runtime, root: Path, agent: str, run_id: str) -> None:
             runtime.force_containment_stop(containment)
         if not runtime.wait_containment_empty(containment, runtime.PROCESS_KILL_TIMEOUT):
             raise runtime.ContractError("containment_not_empty", "managed containment did not become empty")
+    return False
 
 
 def heartbeat_stale(runtime, state: dict[str, Any], session: dict[str, Any]) -> bool:

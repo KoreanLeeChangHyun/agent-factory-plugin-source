@@ -96,7 +96,7 @@ class CandidateLoopTests(unittest.TestCase):
     def start(self, worker, extra=()):
         from test_agent_loop import load_modules, FakeRuntime
         _, loop = load_modules()
-        loop.agent_exec = self.runtime
+        loop.runs = self.runtime
         fake = FakeRuntime(self.root, self.runtime)
         args = loop.build_parser().parse_args(["start", "--project-root", str(self.root), "--work-agent", worker, "--task-mode", "work",
                                                "--request-file", str(self.request), "--codex", "/bin/true", *extra])

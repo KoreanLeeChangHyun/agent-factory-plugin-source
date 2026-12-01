@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from contracts import status as run_status
 from storage.errors import ContractError
 from conductor import domains, pool
 from tasks.modes import check_designer_model
@@ -276,4 +277,4 @@ class Roles:
                 stage = 'revision-waiting'
         return {'chatId': d['chat_id'], 'questions': [self.store.question_view(dict(q)) for q in c.execute("SELECT * FROM questions WHERE delegation_id=? AND state='pending'", (d['id'],))], 'id': d['id'], 'requestId': d['request_id'], 'title': d['title'], 'implementationState': value.get('implementationState') or d['status'], 'workProfile': spec.get('workProfile','work'),
                 'workAgentId': work[0] if work else None, 'verificationAgentId': verifier[0] if verifier else None, 'verificationState': stage,
-                'binding': value.get('binding'), 'route': spec.get('taskMode','work'), 'version': d['version'], 'waitReason': self.store.admission(c, d) if d['status'] not in ('completed','failed','cancelled') else None}
+                'binding': value.get('binding'), 'route': spec.get('taskMode','work'), 'version': d['version'], 'waitReason': self.store.admission(c, d) if d['status'] not in run_status.OUTCOMES else None}

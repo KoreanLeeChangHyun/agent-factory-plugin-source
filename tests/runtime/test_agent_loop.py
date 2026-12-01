@@ -33,6 +33,9 @@ def load_modules():
         raise RuntimeError("cannot load loop runtime")
     agent_loop = importlib.util.module_from_spec(loop_spec)
     loop_spec.loader.exec_module(agent_loop)
+    # The loop engine reads exec-layer names from its runs host; bind it to this exec instance so names
+    # patched on `agent_exec` reach the loop, as `import exec` in loop.py did before refactoring unit P2.
+    agent_loop.runs = agent_exec
     return agent_exec, agent_loop
 
 

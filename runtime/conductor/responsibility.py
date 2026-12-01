@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from contracts import status as run_status
 from storage.errors import ContractError
 
 SCHEMA = '''
@@ -102,7 +103,7 @@ class Responsibility:
             raise ContractError('scope_reduction_invalid', 'Select the observed required task and record the Human scope reduction reason')
         if row['delegation_id']:
             delegation = self.store.row(c, 'SELECT status FROM delegations WHERE id=?', row['delegation_id'])
-            if delegation['status'] not in ('completed', 'failed', 'cancelled'):
+            if delegation['status'] not in run_status.OUTCOMES:
                 raise ContractError('scope_change_active', 'Cancel this exact delegation and observe termination before excluding it')
         evidence = {'reason': reason, 'authorizationReference': reference, 'actor': 'human', 'previousState': row['state'],
                     'previousEvidence': json.loads(row['evidence'] or 'null')}
@@ -136,7 +137,7 @@ class Responsibility:
                     kind, reason = 'internal', self.store.admission(c, d) or state
                 elif state in ('awaiting-answer', 'awaiting-approval'):
                     kind, reason = 'human', state
-                elif state in ('failed', 'cancelled'):
+                elif state in run_status.UNSUCCESSFUL:
                     kind, reason = 'fault', (json.loads(d['error'] or '{}')).get('code', state)
             else:
                 blocked = [dep for dep in json.loads(row['prerequisites']) if self.store.row(c, 'SELECT state FROM obligations WHERE id=?', dep)['state'] != 'completed']

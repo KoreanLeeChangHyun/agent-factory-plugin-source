@@ -57,8 +57,8 @@ def build_parser():
 
 
 def failure_class(error):
-    import loop  # Loaded only for its failure taxonomy, the single owner of those classes.
-    return loop.failure_class(error)
+    from tasks.loop import failures  # The loop engine's failure taxonomy, the single owner of those classes.
+    return failures.failure_class(error)
 
 
 def lesson_records(project_root):

@@ -95,12 +95,17 @@ def write(path: Path, value):
     inspect(path, missing=True)
     temporary = path.with_name('.' + path.name + '.' + uuid.uuid4().hex)
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | portable.O_NOFOLLOW | portable.O_BINARY, 0o600)
-    with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
-        json.dump(value, stream, sort_keys=True, indent=2)
-        stream.write('\n')
-        stream.flush()
-        os.fsync(stream.fileno())
-    portable.replace(temporary, path)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
+            json.dump(value, stream, sort_keys=True, indent=2)
+            stream.write('\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        portable.replace(temporary, path)
+    finally:
+        # A failed write (disk full, file size limit) leaves the target as it was and no partial temporary file.
+        with contextlib.suppress(FileNotFoundError):
+            temporary.unlink()
     portable.fsync_directory(path.parent)
 
 
