@@ -2,7 +2,7 @@
 import time
 
 from storage import paths
-from tasks.modes import TASK_MODES
+from contracts.modes import TASK_MODES
 
 
 def cached_capabilities(executable, *, provider, identify, probe, ttl, refresh=False, runtime_home=None):

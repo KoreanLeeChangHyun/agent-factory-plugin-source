@@ -24,6 +24,8 @@ LEDGER_COMMANDS = {
     "withdraw": "Withdraw an input still waiting for an agent, or dismiss one whose start failed",
     "queue": "An agent's queue: listed inputs with canWithdraw, why they wait and the batch that leaves next",
     "take": "Freeze the batch that may leave now under one dispatch id for exec.py send --dispatch-id",
+    # One process for a send instead of `enqueue` then `take` (unit 30; E11 measured about 160 ms for the two processes).
+    "enqueue-take": "Accept chat inputs for an agent in order (as enqueue), then take the batch that may leave now (as take)",
     "start-failed": "Record that a batch's send failed before any run took it",
     "requests": "Every input whose request has not ended: stage, next actor, reason and stall",
 }
@@ -105,8 +107,11 @@ def build_parser():
         if name == "withdraw":
             p.add_argument("--item-id", required=True, help="The input's dispatchId or messageId")
             p.add_argument("--expected-revision", type=int, help="Refuse when the input changed since the screen showed it")
-        if name == "take":
+        if name in {"take", "enqueue-take"}:
             p.add_argument("--answer", action="store_true", help="Send the waiting inputs as the answer to the open decision")
+        if name == "enqueue-take":
+            p.add_argument("--input-json", action="append", default=[], dest="inputs_json", metavar="INPUT_JSON",
+                           help="One input as for enqueue; repeat for several, recorded in order before the take")
         if name == "start-failed":
             p.add_argument("--dispatch-id", required=True)
             p.add_argument("--code", required=True, help="The refusal's error code")
@@ -148,6 +153,8 @@ def ledger_command(args):
                                                                 expected_revision=args.expected_revision)}
         elif args.command == "start-failed":
             result = {"kind": "queue-start-failed", **ledger.start_failed(args.agent, args.dispatch_id, args.code, args.message)}
+        elif args.command == "enqueue-take":
+            result = enqueue_take(ledger, agents_root, args)
         else:
             queue_sends.require_agent(args.agent)
             agent = run_actions.load(agents_root, args.agent)
@@ -161,6 +168,24 @@ def ledger_command(args):
         from screen import publish as screen_publish
         screen_publish.publish_quietly(args.project_root)
     return result
+
+
+def enqueue_take(ledger, agents_root, args):
+    """`enqueue` for each input in order, then `take`, on one ledger connection. The document is `take`'s batch plus
+    `enqueued`, each input as `enqueue` returns it. A refused input ends the command with its refusal before the take;
+    the inputs recorded before it stay recorded (enqueue is idempotent by dispatchId, so a retry records them once)."""
+    queue_sends.require_agent(args.agent)
+    enqueued = []
+    try:
+        for value in args.inputs_json:
+            enqueued.append(ledger.enqueue(args.agent, json.loads(value)))
+    except (ContractError, ValueError):
+        if enqueued:  # The inputs recorded before the refusal are on the screen too.
+            from screen import publish as screen_publish
+            screen_publish.publish_quietly(args.project_root)
+        raise
+    batch = ledger.take(args.agent, run_actions.load(agents_root, args.agent), answer=args.answer)
+    return {"kind": "queue-batch", **batch, "enqueued": enqueued}
 
 
 def routing_command(args):

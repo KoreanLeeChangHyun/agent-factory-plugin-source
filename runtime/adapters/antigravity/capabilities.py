@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import time
 
-from tasks.modes import TASK_MODES
+from contracts.modes import TASK_MODES
 
 EFFORTS = ("low", "medium", "high", "max")
 # Agent Factory effort names without an agy level map to the nearest; "none" leaves agy's default.

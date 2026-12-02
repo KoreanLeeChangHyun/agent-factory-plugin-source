@@ -276,6 +276,29 @@ class StartFailureTests(Fixture):
         self.assertEqual((document["kind"], document["retained"], document["items"][0]["status"]),
                          ("queue-start-failed", False, "failed"))
 
+    def test_enqueue_take_records_inputs_and_takes_the_batch_in_one_command(self):
+        """Unit 30 (from E11): one process instead of `enqueue` then `take`, with the same records and batch."""
+        inputs = [json.dumps({"dispatchId": f"dispatch-input-{name}", "messageId": f"m-{name}", "text": name})
+                  for name in ("first", "second")]
+        arguments = ["enqueue-take", "--agent", "main-one", "--input-json", inputs[0], "--input-json", inputs[1]]
+        running = self.run_state("running")
+        held = self.cli(*arguments)
+        self.assertEqual((held["kind"], held["hold"], held["items"], held["dispatchId"]),
+                         ("queue-batch", "run_active", [], None))
+        self.assertEqual([(item["id"], item["status"], item["deduplicated"]) for item in held["enqueued"]],
+                         [("dispatch-input-first", "queued", False), ("dispatch-input-second", "queued", False)])
+        self.finish(running, "completed")
+        taken = self.cli(*arguments)  # A repeated send records each input once and then takes them together.
+        self.assertEqual([item["deduplicated"] for item in taken["enqueued"]], [True, True])
+        self.assertEqual(([item["text"] for item in taken["items"]], taken["hold"], taken["recovered"]),
+                         (["first", "second"], None, False))
+        self.assertTrue(taken["dispatchId"].startswith("dispatch-queue-"))
+        self.assertEqual(self.cli("enqueue-take", "--agent", "main-one")["dispatchId"], taken["dispatchId"])  # take alone
+        refused = self.cli("enqueue-take", "--agent", "main-one", "--input-json", json.dumps(
+            {"dispatchId": "dispatch-input-third", "text": "third"}), "--input-json", json.dumps({"dispatchId": "bad id"}))
+        self.assertEqual(refused["error"]["code"], "invalid_dispatch_id")
+        self.assertEqual(self.ledger.view("main-one", self.agent())["items"][-1]["id"], "dispatch-input-third")
+
     def cli(self, *arguments):
         emitted = []
         with mock.patch.object(queue_cli, "emit", emitted.append):

@@ -66,8 +66,9 @@ from contracts.capabilities import validate_capability_bindings, read_capability
 from contracts import receipts as receipt_contracts
 from contracts.receipts import receipt_schema_document, validate_receipt, publish_structured_receipt
 from system import transport as process_transport
+from execution.prompts import build_prompt, build_prompt_parts
 from system.transport import (
-    AttemptFailure, build_prompt, build_prompt_parts, build_codex_command,
+    AttemptFailure, build_codex_command,
     response_schema_document, inline_result, validate_terminal_result, publish_terminal_result,
     structured_receipt, work_outcome,
     stderr_reports_sandbox_unavailable, process_exit_failure,
@@ -77,6 +78,7 @@ from system.transport import (
 )
 from storage.public_state import public_state as project_public_state
 from runs import attempt as run_attempt
+from runs import worker as run_worker
 from runs import capabilities as run_capabilities
 from runs import commands as run_commands
 from runs import heartbeat as run_heartbeat
@@ -149,9 +151,9 @@ BOUND = {
     "pid_alive": run_launch.pid_alive,
     "cancel_requested": run_attempt.cancel_requested,
     "run_codex_attempt": run_attempt.run_codex_attempt,
-    "capture_lesson": run_attempt.capture_lesson,
-    "mark_terminal": run_attempt.mark_terminal,
-    "worker": run_attempt.worker,
+    "capture_lesson": run_worker.capture_lesson,
+    "mark_terminal": run_worker.mark_terminal,
+    "worker": run_worker.worker,
     "command_status": run_commands.command_status,
     "command_result": run_commands.command_result,
     "command_list": run_commands.command_list,

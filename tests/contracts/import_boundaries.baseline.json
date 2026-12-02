@@ -1,14 +1,9 @@
 {
  "crowdedDirs": {},
  "imports": [
-  "runtime/adapters/antigravity/capabilities.py -> tasks.modes",
   "runtime/adapters/antigravity/transport.py -> tasks.plan_receipt",
-  "runtime/adapters/capability_cache.py -> tasks.modes",
-  "runtime/adapters/claude/capabilities.py -> tasks.modes",
   "runtime/adapters/claude/transport.py -> tasks.plan_receipt",
-  "runtime/adapters/codex/__init__.py -> tasks.modes",
   "runtime/adapters/codex/events.py -> tasks.plan_receipt",
-  "runtime/execution/cli.py -> tasks.modes",
   "runtime/execution/policy.py -> adapters",
   "runtime/execution/policy.py -> adapters.codex",
   "runtime/hooks/orchestrator_guard.py -> execution",
@@ -22,13 +17,10 @@
   "runtime/system/sandbox.py -> storage.errors",
   "runtime/system/transport.py -> adapters.codex.command",
   "runtime/system/transport.py -> contracts.receipts",
-  "runtime/system/transport.py -> execution.intents",
   "runtime/system/transport.py -> execution.prompts",
   "runtime/system/transport.py -> runs.trace",
-  "runtime/system/transport.py -> storage",
   "runtime/system/transport.py -> storage.errors",
   "runtime/system/transport.py -> storage.files",
-  "runtime/system/transport.py -> tasks.modes",
   "runtime/system/windows.py -> storage.errors"
  ],
  "missingEntries": [],
@@ -40,9 +32,7 @@
   "runtime/adapters/codex/policy.py -> execution.policy._path"
  ],
  "scriptImports": [],
- "sizes": {
-  "runtime/runs/attempt.py": 835
- },
+ "sizes": {},
  "statusSets": [
   "runtime/storage/team_messages.py x1",
   "runtime/system/transport.py x2"

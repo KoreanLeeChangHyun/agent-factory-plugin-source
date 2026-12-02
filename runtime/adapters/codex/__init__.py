@@ -6,7 +6,7 @@ from . import command
 
 def inspect_capabilities(executable, **kwargs):
     capabilities = dict(native_codex.inspect_capabilities(executable, **kwargs))
-    from tasks.modes import TASK_MODES
+    from contracts.modes import TASK_MODES
     modes = [mode for mode in TASK_MODES if mode not in ("plan", "plan-work", "plan-work-verification")
              or capabilities.get("submit", {}).get("plan") is True]
     for operation in ("submit", "send"):

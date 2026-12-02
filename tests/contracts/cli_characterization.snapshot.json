@@ -1,4 +1,60 @@
 {
+ "30 finish: conductor_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"bad id\", \"text\": \"x\"}}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_dispatch_id",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "30 finish: conductor_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"dispatch-u30\", \"messageId\": \"m-u30\", \"text\": \"hello\"}}": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "dispatchId": "<str>",
+   "enqueued": {
+    "<list of>": {
+     "acceptedAt": "<number>",
+     "agentId": "<str>",
+     "attachments": [],
+     "deduplicated": false,
+     "dispatchId": null,
+     "execution": {},
+     "id": "<str>",
+     "messageId": "<str>",
+     "revision": "<number>",
+     "runId": null,
+     "status": "queued",
+     "text": "<str>",
+     "updatedAt": "<number>"
+    }
+   },
+   "hold": null,
+   "items": {
+    "<list of>": {
+     "acceptedAt": "<number>",
+     "agentId": "<str>",
+     "attachments": [],
+     "dispatchId": "<str>",
+     "execution": {
+      "model": "<str>"
+     },
+     "id": "<str>",
+     "messageId": "<str>",
+     "revision": "<number>",
+     "runId": null,
+     "status": "dispatching",
+     "text": "<str>",
+     "updatedAt": "<number>"
+    }
+   },
+   "kind": "queue-batch",
+   "recovered": true
+  }
+ },
  "E4 timeline: screen.py history --agent main-one --conversation ../bad": {
   "exit": 2,
   "shape": {

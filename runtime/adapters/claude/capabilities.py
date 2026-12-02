@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from tasks.modes import TASK_MODES
+from contracts.modes import TASK_MODES
 from hooks.subagent_guard import ALLOWED_TYPE
 
 MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet", "claude-haiku": "haiku"}

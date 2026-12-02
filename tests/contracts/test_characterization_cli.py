@@ -266,6 +266,12 @@ COMMANDS = {
         ("exec.py", "worktree", "--agent", "main-one", "branch", "--name", "My task"),
         ("exec.py", "worktree", "--agent", "main-one", "merge-preview"),
     ],
+    # Unit 30 (finishing, from E11): the queue ledger's enqueue and take in one process.
+    "30 finish": [
+        ("conductor_queue.py", "enqueue-take", "--agent", "main-one", "--input-json",
+         '{{"dispatchId": "dispatch-u30", "messageId": "m-u30", "text": "hello"}}'),
+        ("conductor_queue.py", "enqueue-take", "--agent", "main-one", "--input-json", '{{"dispatchId": "bad id", "text": "x"}}'),
+    ],
 }
 
 

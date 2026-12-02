@@ -13,6 +13,7 @@ from native_fixtures import native, runtime, native_fixture
 from execution.prompts import PromptParts, inline_request
 from adapters.codex.policy import PLAN_TOOL_INSTRUCTION
 from system import transport as process_transport
+from execution import prompts as prompt_builder
 
 
 class PromptDeliveryTests(unittest.TestCase):
@@ -305,9 +306,9 @@ class PromptDeliveryTests(unittest.TestCase):
     def test_role_and_communication_updates_are_loaded_each_time(self):
         def contents(role, communication):
             return lambda path, limit: communication if path.name == "communication.md" else role
-        with mock.patch.object(process_transport, "safe_read_bytes", side_effect=contents(b"ROLE-A", b"COMM-A")):
+        with mock.patch.object(prompt_builder, "safe_read_bytes", side_effect=contents(b"ROLE-A", b"COMM-A")):
             first = self.parts()
-        with mock.patch.object(process_transport, "safe_read_bytes", side_effect=contents(b"ROLE-B", b"COMM-B")):
+        with mock.patch.object(prompt_builder, "safe_read_bytes", side_effect=contents(b"ROLE-B", b"COMM-B")):
             second = self.parts()
         self.assertIn("ROLE-A", first.fixed)
         self.assertIn("COMM-A", first.fixed)
@@ -318,11 +319,11 @@ class PromptDeliveryTests(unittest.TestCase):
 
     def test_invalid_fixed_source_and_envelopes_fail_closed(self):
         for contents in (b"", b"\xff"):
-            with mock.patch.object(process_transport, "safe_read_bytes", return_value=contents):
+            with mock.patch.object(prompt_builder, "safe_read_bytes", return_value=contents):
                 with self.assertRaises(runtime.ContractError):
                     self.parts()
         for contents in (b"", b"\xff"):
-            with mock.patch.object(process_transport, "safe_read_bytes", side_effect=
+            with mock.patch.object(prompt_builder, "safe_read_bytes", side_effect=
                                    lambda path, limit: contents if path.name == "communication.md" else b"Valid role"):  # noqa: B023 - the closure is only called within this iteration
                 with self.assertRaises(runtime.ContractError) as error:
                     self.parts()

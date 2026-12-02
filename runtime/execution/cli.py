@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Sequence
 
 from execution import policy as execution_policy
-from tasks.modes import TASK_MODES, WORK_PROFILES
+from contracts.modes import TASK_MODES, WORK_PROFILES
 from storage.errors import ContractError
 
 ACTORS = ("main", "human")

@@ -88,6 +88,11 @@ Required: `--agent AGENT`
 Required: `--agent AGENT`
 - `--answer`: Send the waiting inputs as the answer to the open decision
 
+## `enqueue-take`: Accept chat inputs for an agent in order (as enqueue), then take the batch that may leave now (as take)
+Required: `--agent AGENT`
+- `--answer`: Send the waiting inputs as the answer to the open decision
+- `--input-json INPUT_JSON`: One input as for enqueue; repeat for several, recorded in order before the take
+
 ## `start-failed`: Record that a batch's send failed before any run took it
 Required: `--agent AGENT`, `--dispatch-id DISPATCH_ID`, `--code CODE`
 - `--message MESSAGE`: The refusal's message
