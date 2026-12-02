@@ -17,7 +17,7 @@ from documents.lessons import (FACT_KINDS, SUPPORTED_FORMATS, LessonStorageError
                                records, required, run_directory, runtime_paths, safe, save, stamp, superproject)
 from documents.packages import check_path  # noqa: E402
 from documents.sync import sync  # noqa: E402
-from execution import lessons as capture  # noqa: E402
+from execution.context import lessons as capture  # noqa: E402
 
 # Run-fact actions (note, pending, brief) use the run-fact capture service of the execution layer.
 operate = partial(lifecycle.operate, facts=capture)

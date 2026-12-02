@@ -213,13 +213,13 @@ for line in sys.stdin:
         self.assertEqual(events[1]['method'], 'next')
 
     def test_oversized_frame_reports_bound_without_payload(self):
-        with mock.patch.object(native, 'MAX_RPC_FRAME_BYTES', 128):
+        with mock.patch.object(native.rpc, 'MAX_RPC_FRAME_BYTES', 128):
             _, rpc = self.start_child("print('x'*200,flush=True)")
             with self.assertRaisesRegex(native.NativeError, '128 bytes.*129 bytes'):
                 rpc.event()
 
     def test_pending_bytes_are_bounded_and_released(self):
-        with mock.patch.object(native, 'MAX_RPC_QUEUE_BYTES', 100):
+        with mock.patch.object(native.rpc, 'MAX_RPC_QUEUE_BYTES', 100):
             _, rpc = self.start_child("import sys,json; r=json.loads(sys.stdin.readline());print(json.dumps({'method':'event','params':{'text':'x'*30}}),flush=True);print(json.dumps({'id':r['id'],'result':{}}),flush=True)")
             rpc.call('read', {})
             self.assertGreater(rpc.pending_bytes, 0)
@@ -231,7 +231,7 @@ for line in sys.stdin:
 
     def test_queue_backpressure_releases_on_consumption(self):
         import threading
-        with mock.patch.object(native, 'MAX_RPC_QUEUE_BYTES', 8):
+        with mock.patch.object(native.rpc, 'MAX_RPC_QUEUE_BYTES', 8):
             frames = native.FrameQueue()
             frames.put(b'12345678')
             entered, done = threading.Event(), threading.Event()

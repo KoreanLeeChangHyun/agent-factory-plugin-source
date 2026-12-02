@@ -13,6 +13,31 @@ from execution.cli import JsonArgumentParser, add_project_argument
 from storage.errors import ContractError
 from storage.files import emit, error_document
 from conductor import queue as conductor_queue, runtime as conductor_runtime
+from conductor.queue import sends as queue_sends
+from conductor.routing import commands as routing_commands, designation, infer as routing_infer
+from runs import actions as run_actions
+from storage import paths as runtime_paths
+
+# The queue ledger's commands (unit P10): every chat input, with or without a conductor, waits in the ledger.
+LEDGER_COMMANDS = {
+    "enqueue": "Accept one chat input for an agent (idempotent by its dispatchId); it waits until a run takes it",
+    "withdraw": "Withdraw an input still waiting for an agent, or dismiss one whose start failed",
+    "queue": "An agent's queue: listed inputs with canWithdraw, why they wait and the batch that leaves next",
+    "take": "Freeze the batch that may leave now under one dispatch id for exec.py send --dispatch-id",
+    "start-failed": "Record that a batch's send failed before any run took it",
+    "requests": "Every input whose request has not ended: stage, next actor, reason and stall",
+}
+
+# Routing on the conductor queue and the project's one conductor (unit P14): the plugin decides where a chat message
+# goes, writes the routing log and keeps the conductor designation.
+ROUTING_COMMANDS = {
+    "route": "Decide which owner of a conductor chat takes a message, log the decision and with --enqueue queue it",
+    "reroute": "Move a conductor chat's queued inputs whose owner is now hidden, closed or busy to a free owner",
+    "designation": "The project's one conductor chat: on or off, its chat and first session, demoted chats",
+    "conductor-on": "Turn the conductor on: reopen the recorded conductor chat, or designate this chat when none is",
+    "conductor-off": "Turn the conductor off; the designation stays, so ON reopens the same chat",
+    "conductor-recover": "Keep one conductor among the flow records' conductor chats and demote the others",
+}
 
 DEFAULT_POLICY = {"approvalPolicy": "bypass", "reference": "development harness", "executor": "fake", "conductor": "fake"}
 
@@ -41,7 +66,8 @@ def build_parser():
                        ("requeue", "Make one quarantined delivery ready again after a fix"),
                        ("recover", "Requeue abandoned turns and list uncertain attempts (no worker is started)"),
                        ("serve", "Leader/follower runtime with a JSON-lines stdin command channel and stdout feed"),
-                       ("demo", "Run a development scenario with the fake conductor and workers; prints the result")):
+                       ("demo", "Run a development scenario with the fake conductor and workers; prints the result"),
+                       *LEDGER_COMMANDS.items(), *ROUTING_COMMANDS.items()):
         p = commands.add_parser(name, help=text)
         add_project_argument(p)
         if name in {"init", "ingest", "snapshot", "replay", "demo"}:
@@ -71,7 +97,103 @@ def build_parser():
             p.add_argument("--tokens-per-turn", type=int, default=9000)
         if name == "demo":
             p.add_argument("--burst", type=int, default=200, help="Progress events per worker step in the flood scenario")
+        if name in LEDGER_COMMANDS and name != "requests":
+            p.add_argument("--agent", required=True, help="Agent whose run carries the input")
+        if name == "enqueue":
+            p.add_argument("--input-json", required=True,
+                           help='{"dispatchId": "...", "text": "...", "messageId"?, "attachments"?: [], "execution"?: {}}')
+        if name == "withdraw":
+            p.add_argument("--item-id", required=True, help="The input's dispatchId or messageId")
+            p.add_argument("--expected-revision", type=int, help="Refuse when the input changed since the screen showed it")
+        if name == "take":
+            p.add_argument("--answer", action="store_true", help="Send the waiting inputs as the answer to the open decision")
+        if name == "start-failed":
+            p.add_argument("--dispatch-id", required=True)
+            p.add_argument("--code", required=True, help="The refusal's error code")
+            p.add_argument("--message", default="", help="The refusal's message")
+        if name in {"route", "reroute"}:
+            p.add_argument("--agent", required=True, help="The conductor chat's first session")
+            p.add_argument("--chat-id", help="The chat the routing log names (default: the first session)")
+            p.add_argument("--state-json", help='State the caller holds: {"owners"?: [{"agentId", "busy"?, "messages"?, ...}], '
+                                                '"canAdd"?: bool, "recent"?: [], "outputs"?: []}')
+        if name == "route":
+            p.add_argument("--input-json", required=True, help='{"text", "messageId"?, "dispatchId"?, "sessionTarget"?, '
+                                                               '"newSession"?, "intentAnswer"?, "execution"?: {}, ...}')
+            p.add_argument("--router-answer-json", help="A router answer the caller already has (replay); no provider runs")
+            p.add_argument("--router-timeout", type=float, help="Seconds before a router turn counts as stalled (default: none)")
+            p.add_argument("--enqueue", action="store_true", help="Queue the message in the ledger for the chosen owner")
+        if name == "conductor-on":
+            p.add_argument("--chat-id", required=True, help="The chat asking to be the conductor")
+            p.add_argument("--agent", help="That chat's first session, once it exists")
+        if name in {"conductor-on", "conductor-recover"}:
+            p.add_argument("--flows-file", required=name == "conductor-recover",
+                           help="JSON list of the extension's flow records (agentFactory.controlCenter.messageFlows)")
     return parser
+
+
+def ledger_command(args):
+    """Run one queue-ledger command; changed snapshots are published before the document is returned."""
+    binding = runtime_paths.resolve(args.project_root, home=args.runtime_home, project_id=args.project_id)
+    conductor_queue.require(binding["registered"], "project_uninitialized", "Initialize the managed project first")
+    agents_root = Path(binding["agentsRoot"])
+    if args.command == "requests":
+        return {"kind": "queue-requests", "requests": queue_sends.requests(Path(binding["runtimeRoot"]), agents_root) or []}
+    ledger = queue_sends.Ledger(conductor_queue.database_path(args.project_root, runtime_home=args.runtime_home,
+                                                               project_id=args.project_id))
+    try:
+        if args.command == "enqueue":
+            result = {"kind": "queue-input", **ledger.enqueue(args.agent, json.loads(args.input_json))}
+        elif args.command == "withdraw":
+            result = {"kind": "queue-input", **ledger.withdraw(args.agent, args.item_id,
+                                                                expected_revision=args.expected_revision)}
+        elif args.command == "start-failed":
+            result = {"kind": "queue-start-failed", **ledger.start_failed(args.agent, args.dispatch_id, args.code, args.message)}
+        else:
+            queue_sends.require_agent(args.agent)
+            agent = run_actions.load(agents_root, args.agent)
+            if args.command == "take":
+                result = {"kind": "queue-batch", **ledger.take(args.agent, agent, answer=args.answer)}
+            else:
+                result = {"kind": "queue", "agentId": args.agent, **ledger.view(args.agent, agent)}
+    finally:
+        ledger.close()
+    if args.command != "queue":
+        from screen import publish as screen_publish
+        screen_publish.publish_quietly(args.project_root)
+    return result
+
+
+def routing_command(args):
+    """Run one routing or designation command; changed snapshots are published before the document is returned."""
+    binding = runtime_paths.resolve(args.project_root, home=args.runtime_home, project_id=args.project_id)
+    conductor_queue.require(binding["registered"], "project_uninitialized", "Initialize the managed project first")
+    runtime_root, agents_root = Path(binding["runtimeRoot"]), Path(binding["agentsRoot"])
+    flows = json.loads(Path(args.flows_file).read_text(encoding="utf-8")) if getattr(args, "flows_file", None) else []
+    if args.command == "designation":
+        return {"kind": "conductor-designation", "conductor": designation.view(runtime_root, agents_root)}
+    if args.command == "conductor-on":
+        result = {"kind": "conductor-designation", **designation.turn_on(runtime_root, agents_root, chat_id=args.chat_id,
+                                                                         agent_id=args.agent, flows=flows)}
+    elif args.command == "conductor-off":
+        result = {"kind": "conductor-designation", "conductor": designation.turn_off(runtime_root)}
+    elif args.command == "conductor-recover":
+        result = {"kind": "conductor-designation", **designation.recover(runtime_root, agents_root, flows)}
+    else:
+        state = json.loads(args.state_json) if args.state_json else None
+        ledger = conductor_queue.database_path(args.project_root, runtime_home=args.runtime_home, project_id=args.project_id)
+        if args.command == "reroute":
+            result = routing_commands.reroute(runtime_root, agents_root, ledger, primary=args.agent, chat_id=args.chat_id,
+                                              overrides=state)
+        else:
+            answer = json.loads(args.router_answer_json) if args.router_answer_json else None
+            infer = ((lambda *_: answer) if args.router_answer_json else
+                     (lambda *call: routing_infer.provider_infer(*call, timeout=args.router_timeout)))
+            result = routing_commands.route(runtime_root, agents_root, ledger if args.enqueue else None, primary=args.agent,
+                                            message=json.loads(args.input_json), chat_id=args.chat_id, overrides=state,
+                                            infer=infer)
+    from screen import publish as screen_publish
+    screen_publish.publish_quietly(args.project_root)
+    return result
 
 
 def store_for(args):
@@ -136,6 +258,12 @@ def demo(store, args):
 def main(argv=None):
     try:
         args = build_parser().parse_args(argv)
+        if args.command in LEDGER_COMMANDS:
+            emit(ledger_command(args))
+            return 0
+        if args.command in ROUTING_COMMANDS:
+            emit(routing_command(args))
+            return 0
         store = store_for(args)
         if args.command == 'responsibility':
             result = store.responsibility.view(store.connection(), args.request_id)

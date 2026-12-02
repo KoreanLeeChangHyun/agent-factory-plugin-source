@@ -22,7 +22,7 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
-    from execution.tool_server import Server
+    from execution.tools.server import Server
     Server(args.host).serve()
     return 0
 

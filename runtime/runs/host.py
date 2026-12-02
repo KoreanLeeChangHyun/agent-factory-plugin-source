@@ -38,7 +38,7 @@ from system.containment import (
     SYSTEMD_DESCRIPTION_PREFIX, SYSTEMD_REQUIRED_OPTIONS, ENVIRONMENT_NAME, CGROUP_ROOT,
 )
 from system import sandbox as sandbox_diagnostics
-from execution import lessons as lesson_capture
+from execution.context import lessons as lesson_capture
 from storage.files import response_operation
 from execution import policy as execution_policy
 from storage.errors import ContractError
@@ -116,6 +116,15 @@ LAZY_MODULES = {
     "task_announcement": "tasks.announcement",
     "task_allocation": "tasks.allocation",
     "task_workspaces": "tasks.workspaces",
+    "task_model_candidates": "tasks.models.candidates",
+    "task_model_settings": "tasks.models.settings",
+    # The queue ledger (layer 8): a refused send of a queue batch is recorded there (refactoring unit P10, K2).
+    "queue_sends": "conductor.queue.sends",
+    # Team context of a run (execution/context/team.py): the project rooms and the outbox relay (layer 8, unit P5).
+    "conductor_rooms": "conductor.rooms",
+    "performer_outbox": "conductor.performers.outbox",
+    # Work Unit rules (layer 8) for `exec.py worktree`: branch name, check, merge preview, default-branch evidence (unit P15).
+    "work_units": "conductor.work_units",
     # Screen snapshots (layer 9): entry points publish what their state writes marked (refactoring unit P8).
     "screen_publish": "screen.publish",
 }

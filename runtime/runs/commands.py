@@ -294,7 +294,7 @@ def stop_run(runtime, root: Path, agent: str, run_id: str) -> bool:
         value.update({"cancelRequested": True, "status": "cancelling"})
 
     state = runtime.update_json(path, path.parent / ".state.lock", request)
-    from runs import trace
+    from storage import trace
     trace.record(state, "run.cancel_requested")
     if released:
         return True

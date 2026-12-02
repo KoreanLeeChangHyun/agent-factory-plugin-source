@@ -1,38 +1,19 @@
 {
- "crowdedDirs": {
-  "runtime/conductor": 14,
-  "runtime/execution": 28,
-  "runtime/tasks": 17
- },
+ "crowdedDirs": {},
  "imports": [
   "runtime/adapters/antigravity/capabilities.py -> tasks.modes",
-  "runtime/adapters/antigravity/transport.py -> runs",
   "runtime/adapters/antigravity/transport.py -> tasks.plan_receipt",
   "runtime/adapters/capability_cache.py -> tasks.modes",
   "runtime/adapters/claude/capabilities.py -> tasks.modes",
-  "runtime/adapters/claude/transport.py -> runs",
   "runtime/adapters/claude/transport.py -> tasks.plan_receipt",
   "runtime/adapters/codex/__init__.py -> tasks.modes",
   "runtime/adapters/codex/events.py -> tasks.plan_receipt",
-  "runtime/adapters/codex/transport.py -> runs.trace",
   "runtime/execution/cli.py -> tasks.modes",
-  "runtime/execution/compaction.py -> adapters",
-  "runtime/execution/document_context.py -> runs",
-  "runtime/execution/handoff.py -> adapters.codex",
-  "runtime/execution/handoff.py -> runs.commands",
-  "runtime/execution/image_generation.py -> adapters.codex.capabilities",
-  "runtime/execution/image_generation.py -> adapters.codex.transport",
-  "runtime/execution/measurement.py -> runs",
   "runtime/execution/policy.py -> adapters",
   "runtime/execution/policy.py -> adapters.codex",
-  "runtime/execution/requests.py -> tasks",
-  "runtime/execution/team_context.py -> conductor",
-  "runtime/execution/team_context.py -> runs",
-  "runtime/execution/worktrees.py -> tasks",
   "runtime/hooks/orchestrator_guard.py -> execution",
   "runtime/runs/deletion.py -> tasks",
   "runtime/storage/files.py -> contracts.capabilities",
-  "runtime/storage/team_messages.py -> conductor",
   "runtime/system/archify.py -> storage.artifacts",
   "runtime/system/browser.py -> storage.errors",
   "runtime/system/browser.py -> storage.paths",
@@ -52,21 +33,14 @@
  ],
  "missingEntries": [],
  "note": "Recorded debt of refactoring phase 1 (2026-12-01). Entries may only be removed; see docs/skills/design-workspace-architecture.",
- "prefixGroups": {
-  "runtime/execution/tool_*": 3
- },
+ "prefixGroups": {},
  "privateImports": [
   "runtime/adapters/codex/__init__.py -> execution.policy._configured_policy",
   "runtime/adapters/codex/policy.py -> execution.policy._json,_open_regular",
   "runtime/adapters/codex/policy.py -> execution.policy._path"
  ],
- "scriptImports": [
-  "runtime/storage/document_migration.py -> catalog_documents",
-  "runtime/storage/document_migration.py -> lessons"
- ],
+ "scriptImports": [],
  "sizes": {
-  "runtime/adapters/codex/transport.py": 1251,
-  "runtime/execution/test_harness.py": 896,
   "runtime/runs/attempt.py": 835
  },
  "statusSets": [

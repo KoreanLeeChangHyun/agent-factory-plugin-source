@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from test_agent_exec import load_module
-from tasks import model_candidates
+from tasks.models import candidates as model_candidates
 
 
 CANDIDATES = {"work": {"model": "gpt-6-astra", "reasoningEffort": "high", "fast": False, "selection": "conductor", "candidates": [

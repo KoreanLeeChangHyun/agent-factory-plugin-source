@@ -9,7 +9,10 @@ Unit P9 adds the run lifecycle (`activeRun`, `openDecision`, `goalWait`, `questi
 shown run and decision carries `actions`, and the agent carries `actions.canGoal` (and `actions.workerCommand` for a
 worker with tasks). They are computed by `runs.actions` and `tasks.loop.commands`, the functions the commands check.
 
-The queue items (P10) of the contract are added by their unit as an optional field.
+Unit P10 adds the optional `queue`: the agent's inputs in the queue ledger (waiting, being sent, or failed to start),
+each with `actions.canWithdraw`, why they wait (`hold`) and the ids that leave next (`next`), computed by
+`conductor.queue.sends`, the functions `conductor_queue.py take` and `withdraw` check. It is present only while the
+ledger lists something for the agent.
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ from typing import Any, Iterator
 
 from contracts import screen as contract
 from contracts import status as run_status
+from conductor.queue import sends as queue_sends
 from runs import actions
 from screen import events, store
 from storage.errors import ContractError
@@ -37,7 +41,10 @@ SESSION_FIELDS = ("role", "provider", "model", "reasoningEffort", "fast", "conve
 
 
 def run_states(directory: Path) -> Iterator[dict[str, Any]]:
-    """Every readable run state of one agent, oldest first (run ids sort by time)."""
+    """Every readable run state of one agent, oldest first (run ids sort by time).
+
+    A state that names another agent or run than its folder is not this agent's run and is skipped (unit E3: the
+    extension used to check this identity itself before it read the plugin's snapshot)."""
     runs = directory / "runs"
     if not runs.is_dir() or runs.is_symlink():
         return
@@ -46,9 +53,11 @@ def run_states(directory: Path) -> Iterator[dict[str, Any]]:
         if not item.is_dir() or item.is_symlink() or not state.is_file():
             continue
         try:
-            yield safe_read_json(state)
+            value = safe_read_json(state)
         except (ContractError, OSError, ValueError):
             continue
+        if value.get("agentId") == directory.name and value.get("runId") == item.name:
+            yield value
 
 
 # Identifiers the extension accepts for runs and conversations (runtime-records.ts MANAGED_ID).
@@ -166,7 +175,10 @@ def build(location: store.Location, agent_id: str) -> tuple[dict[str, Any], bool
         **lifecycle,
         "actions": agent_actions,
     }
-    return body, bool(shown)
+    queue = queue_sends.agent_queue(location.runtime_root, agent_id, agent)
+    if queue is not None:
+        body["queue"] = queue
+    return body, bool(shown) or bool(queue)
 
 
 def publish(location: store.Location, agent_id: str, *, expected_revision: int | None = None) -> dict[str, Any]:

@@ -41,8 +41,9 @@ def describe(runtime, args: argparse.Namespace) -> dict[str, Any]:
                                    "revisionLimitPause": True, "taskWorkspaces": True,
                                    "workIsolation": True}
     # `compact`: exec.py compact-conversation compacts an idle session of this provider in place.
-    from execution import compaction
-    capabilities["compact"] = {"supported": compaction.supported(provider)}
+    from adapters import adapter
+    from execution.conversation import compaction
+    capabilities["compact"] = {"supported": compaction.supported(provider, adapter)}
     if session is not None and session.get("sessionId"):
         # A started conversation keeps its provider; hosts can mark models on other providers.
         capabilities["send"] = {**capabilities["send"], "sessionProvider": session.get("provider", "codex")}

@@ -1,9 +1,392 @@
 {
+  "accountUsage": {
+    "codex": {
+      "reportedAt": 1764579600000,
+      "weeklyResetsAt": 4102444800,
+      "weeklyUsedPercent": 97
+    }
+  },
+  "fallbackCandidates": {
+    "designer": [
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-4-argon",
+        "reasoningEffort": "medium"
+      }
+    ],
+    "explore": [
+      {
+        "fast": false,
+        "model": "gpt-6-luna",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "claude-haiku-5-5"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "low"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-low",
+        "reasoningEffort": "low"
+      }
+    ],
+    "main": [
+      {
+        "fast": false,
+        "model": "gpt-6-astra",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "claude-opus-5-5",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-opus-5-5-medium",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gemini-4-argon",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      }
+    ],
+    "resolver": [
+      {
+        "fast": false,
+        "model": "claude-fable-5-1",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6-astra",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-opus-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-opus-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-4-argon",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      }
+    ],
+    "router": [
+      {
+        "fast": true,
+        "model": "gpt-6-luna",
+        "reasoningEffort": "low"
+      },
+      {
+        "fast": false,
+        "model": "claude-haiku-5-5"
+      }
+    ],
+    "scribe": [
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "low"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-medium",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      }
+    ],
+    "verification": [
+      {
+        "fast": false,
+        "model": "gpt-6-astra",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-opus-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-opus-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-4-argon",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      }
+    ],
+    "work": [
+      {
+        "fast": false,
+        "model": "claude-opus-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6-astra",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-opus-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-4-argon",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-high",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      }
+    ],
+    "workLight": [
+      {
+        "fast": false,
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "antigravity/claude-sonnet-5-5-medium",
+        "reasoningEffort": "medium"
+      },
+      {
+        "fast": false,
+        "model": "gemini-3.8-flash",
+        "reasoningEffort": "high"
+      },
+      {
+        "fast": false,
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      }
+    ]
+  },
   "freshUntil": "2026-12-01T09:00:00.000Z",
   "generatedAt": "2026-12-01T09:00:00.000Z",
   "kind": "catalog",
+  "models": [
+    {
+      "id": "gpt-6-astra",
+      "provider": "codex",
+      "vendor": "openai"
+    },
+    {
+      "id": "claude-opus-5-5",
+      "provider": "claude",
+      "vendor": "anthropic"
+    }
+  ],
   "pluginVersion": "1.0.32",
   "projectId": "project-0123456789abcdef0123456789abcdef",
+  "providerSwitch": {
+    "exhaustedProviders": [
+      "codex"
+    ],
+    "fallbacks": {
+      "designer": {},
+      "direct": {
+        "antigravity": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "medium"
+        },
+        "codex": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "medium"
+        }
+      },
+      "explore": {},
+      "main": {
+        "antigravity": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "medium"
+        },
+        "codex": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "medium"
+        }
+      },
+      "resolver": {
+        "antigravity": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        },
+        "codex": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        }
+      },
+      "router": {},
+      "scribe": {},
+      "verification": {
+        "antigravity": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        },
+        "codex": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        }
+      },
+      "work": {
+        "antigravity": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        },
+        "codex": {
+          "fast": false,
+          "model": "claude-opus-5-5",
+          "reasoningEffort": "high"
+        }
+      },
+      "workLight": {}
+    },
+    "lastNotice": null,
+    "notices": 0,
+    "quotaExhaustedPercent": 95,
+    "quotaHandoffLimit": 2
+  },
   "providers": {
     "codex": {
       "capabilities": {
@@ -18,5 +401,37 @@
     }
   },
   "revision": 1,
-  "schemaVersion": 1
+  "roleFallback": {
+    "explore": "workLight",
+    "scribe": "workLight",
+    "workLight": "work"
+  },
+  "schemaVersion": 1,
+  "settings": {
+    "execution": {
+      "workIsolation": true
+    },
+    "fastModes": {},
+    "hire": {},
+    "observedModels": {
+      "availability": "provider-catalog-observed",
+      "candidates": [
+        {
+          "id": "gpt-6-astra"
+        },
+        {
+          "id": "claude-opus-5-5"
+        }
+      ]
+    },
+    "revision": 1,
+    "roles": {
+      "work": {
+        "model": "claude-opus-5-5",
+        "reasoningEffort": "high"
+      }
+    },
+    "sessions": {},
+    "updatedAt": "2026-12-01T09:00:00.000Z"
+  }
 }

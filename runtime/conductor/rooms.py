@@ -8,7 +8,8 @@ touch; and a status board read from the records. Work-area domains, domain rooms
 conductor chat, idle ones included: the primary session and its internal sessions `<primary>-c<N>`, the chat's owners
 (Human decision 2026-11-10, message e5114790). Room traffic is data from other sessions: it grants no approval or
 authority. Owners call each other by the fixed numbers the chat shows (`@A02`, Human 2026-11-10, message 7ad508f1); the
-extension records those numbers in the owners' room (`numbers.json`).
+numbers, labels, closed owners and the display limit are one record, the owner set (`conductor.owners`, unit P13). Room
+members, mentions and delivery skip the owners that set hides; a hidden owner still reads its room and may post there.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from conductor import owners as owner_set
+from conductor.owners import LANE, NUMBER, NUMBERS_FILE, OWNERS_PREFIX, owners_room, primary_of  # noqa: F401  Re-exported names.
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import AGENT_ID, atomic_write_json, ensure_directory, find_project_anchor, reject_symlink, safe_read_json
@@ -24,18 +27,12 @@ from system.containment import now
 PROJECT = "project"
 # A run names its chat's owners' room with this word; the room itself is `owners-<primary>`.
 OWNERS = "owners"
-OWNERS_PREFIX = "owners-"
-# An internal Main session of a chat: `<primary>-c<N>` (extension session-controller.ts INTERNAL_SESSION).
-LANE = re.compile(r"^(.+)-c(\d+)$")
 ROOM_LIMIT = 30
 # The room list shows the start of each room's newest entry.
 ROOM_PREVIEW_CHARS = 160
 # Project room entries in fixed forms; posts and direct messages are free text.
 CLAIM, RELEASE, CHANGE, CONFLICT = "claim", "release", "change", "conflict"
 DELIVERY_LABEL = {CLAIM: "work claim", CHANGE: "change notice", CONFLICT: "claim conflict"}
-# The owner numbers of a conductor chat, as the chat shows them: {"A01": "<agent id>"}.
-NUMBERS_FILE = "numbers.json"
-NUMBER = re.compile(r"^A\d{2,3}$")
 # "@A02", "@a2" or "@2" in an owner's text names that owner of the chat.
 NUMBER_MENTION = re.compile(r"(?:^|(?<=\s))@[Aa]?0*(\d{1,3})(?![0-9A-Za-z])")
 
@@ -48,19 +45,8 @@ def kind(room: str) -> str:
     return "project" if room == PROJECT else "owners" if room.startswith(OWNERS_PREFIX) else "session"
 
 
-def primary_of(agent_id: str) -> str:
-    """The chat's primary Main session: itself, or the session an internal `-c<N>` session belongs to."""
-    match = LANE.fullmatch(agent_id or "")
-    return match.group(1) if match else agent_id
-
-
-def owners_room(agent_id: str) -> str:
-    """The owners' room of the conductor chat a Main session belongs to."""
-    return OWNERS_PREFIX + primary_of(agent_id)
-
-
 def owners(agents_root: Path, room: str) -> list[str]:
-    """Every recorded Main session of the room's chat, idle ones included."""
+    """Every recorded Main session of the room's chat, idle and hidden ones included (the set's own checks need them)."""
     primary = room[len(OWNERS_PREFIX):]
     found = []
     for name, state in _agents(agents_root):
@@ -120,8 +106,9 @@ def lead(agents_root: Path, room: str) -> str | None:
     return room if messages.agent_exists(agents_root, room) else None
 
 
-def members(agents_root: Path, room: str) -> list[str]:
-    """The agents of a room. Raises room_unknown when no one belongs to it now."""
+def members(agents_root: Path, room: str, *, hidden: bool = False) -> list[str]:
+    """The agents of a room. Raises room_unknown when no one belongs to it now. An owners' room leaves out the owners
+    the owner set hides unless `hidden` asks for every owner."""
     if kind(room) == "project":
         found = sorted(item["agentId"] for item in conductors(agents_root))
         if not found:
@@ -131,7 +118,7 @@ def members(agents_root: Path, room: str) -> list[str]:
         found = owners(agents_root, room)
         if not found:
             raise ContractError("room_unknown", f"`{room}` has no owner sessions")
-        return found
+        return found if hidden else [name for name in found if name not in owner_set.hidden(runtime_of(agents_root))]
     if not messages.agent_exists(agents_root, room) or team_of(agents_root, room) != room:
         raise ContractError("room_unknown", f"`{room}` leads no team room")
     found = {room} | {name for name, state in _agents(agents_root) if state.get("parentAgentId") == room}
@@ -186,8 +173,10 @@ def peers(agents_root: Path, agent_id: str) -> dict[str, Any]:
         result["conductors"] = [item for item in conductors(agents_root) if item["agentId"] != agent_id]
         chat = owners(agents_root, owners_room(agent_id))
         if len(chat) > 1:
+            hidden = owner_set.hidden(runtime_of(agents_root))
             result["ownersRoom"] = owners_room(agent_id)
-            result["owners"] = [_member(agents_root, name, None, agent_id) for name in chat]
+            result["owners"] = [{**_member(agents_root, name, None, agent_id), **({"hidden": True} if name in hidden else {})}
+                                for name in chat]
     return result
 
 
@@ -297,8 +286,12 @@ def deliver(runtime_root: Path, agents_root: Path, room: str, entry: dict[str, A
     delivered, skipped = [], []
     text = delivery_text(entry)
     sender = (entry.get("from") or {}).get("agentId")
+    hidden = owner_set.hidden(runtime_root) if kind(room) == "owners" else set()
     for member in sorted(set(recipients)):
         if member == sender:
+            continue
+        if member in hidden:
+            skipped.append({"agentId": member, "code": "owner_hidden"})
             continue
         copy = {**messages.record(entry["from"], member, text, None), "room": room, "roomKind": kind(room),
                 "roomPost": entry["id"], "entryKind": entry.get("kind"), "mentioned": member in mentioned}
@@ -316,15 +309,16 @@ def deliver(runtime_root: Path, agents_root: Path, room: str, entry: dict[str, A
 def post(runtime_root: Path, agents_root: Path, sender: dict[str, Any], room: str, text: str,
          post_id: str | None = None) -> dict[str, Any]:
     """Record a free post and give every other member a copy; members it mentions get the full text."""
-    listed = members(agents_root, room)
-    if sender.get("agentId") and sender["agentId"] not in listed:
+    # A hidden owner may still post; every hidden owner is reported skipped, never given a copy.
+    everyone = members(agents_root, room, hidden=True)
+    if sender.get("agentId") and sender["agentId"] not in everyone:
         raise ContractError("room_denied", f"`{sender['agentId']}` is not a member of the `{room}` room")
-    mentions = mentioned(runtime_root, room, text, listed)
+    mentions = mentioned(runtime_root, room, text, members(agents_root, room))
     entry = {"schemaVersion": messages.SCHEMA_VERSION, "kind": "room-post", "id": post_id or messages.new_id("msg"),
              "room": room, "from": sender, "text": text, "mentions": mentions, "createdAt": now()}
     append(runtime_root, room, entry)
     return {"id": entry["id"], "room": room, "mentions": mentions,
-            **deliver(runtime_root, agents_root, room, entry, listed, mentions)}
+            **deliver(runtime_root, agents_root, room, entry, everyone, mentions)}
 
 
 def share_direct(runtime_root: Path, agents_root: Path, message: dict[str, Any]) -> None:
@@ -355,26 +349,28 @@ def share_direct(runtime_root: Path, agents_root: Path, message: dict[str, Any])
         pass  # The full text stays in the room; a full lead queue only loses the summary copy.
 
 
-# -- owner numbers ---------------------------------------------------------------------------------
+def after_queue(runtime_root: Path, agents_root: Path, message: dict[str, Any], result: dict[str, Any]) -> None:
+    """A message that reaches an idle agent is reported to that agent's lead; direct messages are kept in a room."""
+    if result.get("duplicate"):
+        return
+    if messages.idle(agents_root, message["to"]):
+        messages.notify_lead(runtime_root, agents_root, message["to"], [message],
+                             "it had already finished its work when the message arrived.")
+    share_direct(runtime_root, agents_root, message)
+
+
+# -- owner numbers (kept in the owner set, `conductor.owners`) ---------------------------------------------------
 
 def _number(value: int) -> str:
     return "A" + str(value).zfill(2)
 
 
 def numbers(runtime_root: Path, room: str) -> dict[str, str]:
-    """The owner numbers recorded for an owners' room; empty when the extension has recorded none."""
+    """The owner numbers recorded for an owners' room; empty when none were recorded."""
     if kind(room) != "owners":
         return {}
-    path = directory(runtime_root, room) / NUMBERS_FILE
-    if not path.is_file() or path.is_symlink():
-        return {}
-    try:
-        value = safe_read_json(path)
-    except (ContractError, OSError, ValueError):
-        return {}
-    found = value.get("numbers") if isinstance(value, dict) else None
-    return {key: agent for key, agent in (found or {}).items()
-            if isinstance(key, str) and NUMBER.fullmatch(key) and isinstance(agent, str) and AGENT_ID.fullmatch(agent)}
+    directory(runtime_root, room)  # Validates the room name.
+    return owner_set.numbers(runtime_root, room)
 
 
 def set_numbers(runtime_root: Path, agents_root: Path, room: str, assignments: dict[str, str]) -> dict[str, Any]:
@@ -389,11 +385,8 @@ def set_numbers(runtime_root: Path, agents_root: Path, room: str, assignments: d
             raise ContractError("owner_number_unknown", f"`{agent}` is not an owner of `{room}`")
     if len(set(assignments.values())) != len(assignments):
         raise ContractError("owner_number_invalid", "One owner has one number")
-    folder = directory(runtime_root, room)
-    ensure_directory(folder, find_project_anchor(folder))
-    atomic_write_json(folder / NUMBERS_FILE, {"schemaVersion": messages.SCHEMA_VERSION, "numbers": dict(sorted(assignments.items())),
-                                             "updatedAt": now()})
-    return {"room": room, "numbers": dict(sorted(assignments.items()))}
+    directory(runtime_root, room)  # Validates the room name.
+    return {"room": room, "numbers": owner_set.set_numbers(runtime_root, room, assignments)}
 
 
 def mentioned(runtime_root: Path, room: str, text: str, listed) -> list[str]:
@@ -569,3 +562,163 @@ def board_lines(board: list[dict[str, Any]]) -> list[str]:
         lines.append(f"- conductor `{item['conductor']}` {state}, {len(item['working'])}/{item['performers']} performers working, "
                      f"claims: {claims}")
     return lines
+
+
+# -- what the messages.py commands may do and what they show (unit P6, 2026-12-03) --------------------
+# A run writes only its own outbox, which the run worker relays (`conductor/performers/outbox.relay`); the Human acts
+# directly. Each function checks who may act, then either writes the outbox item or applies the action.
+
+# Room entry fields shown to readers; claims, change notices and runtime notices carry their forms' fields.
+ENTRY_FIELDS = ("id", "kind", "from", "to", "text", "mentions", "replyTo", "createdAt", "paths", "claimIds", "sessions")
+
+
+def room_for(agents_root: Path, identity: dict[str, Any] | None, requested: str | None) -> str:
+    """The room a call uses: a run its own room, or as a conductor the project room or its chat's owners' room; the
+    Human names one."""
+    if identity is None:
+        if not requested:
+            raise ContractError("room_required", "Outside an agent run, name the room with --room")
+        return requested
+    return run_room(agents_root, messages.sender_identity(identity), requested)
+
+
+def peers_of(agents_root: Path, identity: dict[str, Any] | None, agent: str | None) -> dict[str, Any]:
+    agent = agent or (identity or {}).get("agentId")
+    if not agent:
+        raise ContractError("team_agent_required", "Outside an agent run, name the agent with --agent")
+    if not messages.agent_exists(agents_root, agent):
+        raise ContractError("message_recipient_unknown", f"No agent `{agent}` exists in this project")
+    return peers(agents_root, agent)
+
+
+def rooms_of(runtime_root: Path, identity: dict[str, Any] | None) -> dict[str, Any]:
+    if identity is not None:
+        raise ContractError("room_denied", "A run reads only its own rooms; use room")
+    return {"rooms": listing(runtime_root)}
+
+
+def view(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, requested: str | None,
+         limit: int) -> dict[str, Any]:
+    """A room as its reader sees it: members, newest entries with the fields readers get, and who each speaker is."""
+    room = room_for(agents_root, identity, requested)
+    try:
+        listed = members(agents_root, room)
+    except ContractError:
+        # A removed lead session leaves its recorded conversation; the Human can still read it, no one can post.
+        if identity is not None or not directory(runtime_root, room).is_dir():
+            raise
+        listed = []
+    if limit < 0:
+        raise ContractError("room_limit_invalid", "--limit is 0 or more")
+    values, unreadable = read(runtime_root, room, limit or None)
+    entries = [{key: value.get(key) for key in ENTRY_FIELDS if key in value} for value in values]
+    # Everyone who speaks or is addressed, including agents a later lead has since taken over.
+    named = {*listed, *(entry.get("to") for entry in entries),
+             *((entry.get("from") or {}).get("agentId") for entry in entries),
+             *(session for entry in entries for session in entry.get("sessions") or [])}
+    profiles = {agent: profile(agents_root, agent) for agent in sorted(name for name in named if name)}
+    result = {"room": room, "roomKind": kind(room), "members": listed, "entries": entries,
+              "profiles": {agent: value for agent, value in profiles.items() if value},
+              **({"unreadable": unreadable} if unreadable else {})}
+    if room == PROJECT:
+        result["status"] = status(runtime_root, agents_root)
+    return result
+
+
+def post_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, requested: str | None,
+            text: str | None, path: Path | None, actor: str | None) -> dict[str, Any]:
+    room = room_for(agents_root, identity, requested)
+    members(agents_root, room)
+    text = messages.message_text(text, path)
+    messages.act_as(identity, actor, "post")
+    if identity is None:
+        return {**post(runtime_root, agents_root, messages.sender_identity(None), room, text), "status": "posted"}
+    value = messages.outbox_post(identity, room, text)
+    messages.write_outbox(Path(identity["runDirectory"]), value)
+    return {"id": value["id"], "room": room, "status": "outbox",
+            "delivery": "The runtime posts it within seconds; working members receive it between tool calls."}
+
+
+def send_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, to: str, text: str | None,
+            path: Path | None, reply_to: str | None, actor: str | None) -> dict[str, Any]:
+    text = messages.message_text(text, path)
+    messages.act_as(identity, actor, "send")
+    if identity is None:
+        message = messages.record(messages.sender_identity(None), to, text, reply_to)
+        result = messages.queue(runtime_root, agents_root, message)
+        after_queue(runtime_root, agents_root, message, result)
+    else:
+        sender = messages.sender_identity(identity)
+        # An owner may name another owner of its chat by its number (`--to A02`).
+        to = resolve_recipient(runtime_root, agents_root, sender.get("agentId"), to)
+        duplicate = messages.check_send(runtime_root, agents_root, sender, to, text)
+        if duplicate is not None:
+            result = {"id": duplicate, "status": "queued", "duplicate": True}
+        else:
+            value = messages.outbox_message(identity, to, text, reply_to)
+            messages.write_outbox(Path(identity["runDirectory"]), value)
+            result = {"id": value["id"], "status": "outbox", "duplicate": False,
+                      "delivery": ("The runtime relays it within seconds. A working recipient receives it between "
+                                   "tool calls; otherwise at its next turn or inbox check.")}
+    return {**result, "to": to, "recipientStatus": messages.recipient_status(agents_root, to)}
+
+
+def _conductor_run(agents_root: Path, identity: dict[str, Any] | None) -> dict[str, Any]:
+    if identity is None:
+        raise ContractError("conductor_required", "Only a conductor's run claims files or announces changes")
+    sender = messages.sender_identity(identity)
+    is_conductor(agents_root, sender)
+    return sender
+
+
+def claim_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, paths, intent: str) -> dict[str, Any]:
+    sender = _conductor_run(agents_root, identity)
+    paths = paths_of(paths)
+    value = messages.outbox_project("claim", paths=paths, text=messages.message_text(intent, None))
+    overlapping = conflicts_preview(runtime_root, agents_root, sender, paths)
+    result = {"id": value["id"], "paths": paths, "status": "outbox", "overlaps": overlapping,
+              "delivery": ("The runtime records it within seconds. "
+                           + ("It overlaps the claims listed; both conductors are told and must agree before "
+                              "editing those files." if overlapping else "No other conductor claims these paths now."))}
+    messages.write_outbox(Path(identity["runDirectory"]), value)
+    return result
+
+
+def change_as(agents_root: Path, identity: dict[str, Any] | None, paths, text: str | None,
+              path: Path | None) -> dict[str, Any]:
+    _conductor_run(agents_root, identity)
+    paths = paths_of(paths)
+    value = messages.outbox_project("change", paths=paths, text=messages.message_text(text, path))
+    messages.write_outbox(Path(identity["runDirectory"]), value)
+    return {"id": value["id"], "paths": paths, "status": "outbox",
+            "delivery": "Conductors whose claims these paths touch receive it in full within seconds."}
+
+
+def release_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, claim_ids, everything: bool,
+               actor: str | None) -> dict[str, Any]:
+    messages.act_as(identity, actor, "release")
+    if identity is None:
+        return release(runtime_root, agents_root, messages.sender_identity(None), claim_ids, everything)
+    is_conductor(agents_root, messages.sender_identity(identity))
+    value = messages.outbox_project("release", claimIds=claim_ids or [], all=bool(everything))
+    messages.write_outbox(Path(identity["runDirectory"]), value)
+    return {"id": value["id"], "status": "outbox"}
+
+
+def status_of(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None) -> dict[str, Any]:
+    if identity is not None:
+        is_conductor(agents_root, messages.sender_identity(identity))
+    return {"status": status(runtime_root, agents_root)}
+
+
+def numbers_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, room: str, items,
+               actor: str | None) -> dict[str, Any]:
+    if identity is not None or actor != "human":
+        raise ContractError("team_actor_required", "Only the Human's chat records owner numbers, with --actor human")
+    assignments = {}
+    for item in items:
+        key, separator, agent = item.partition("=")
+        if not separator:
+            raise ContractError("owner_number_invalid", f"`{item}` is not NUMBER=AGENT_ID")
+        assignments[key] = agent
+    return set_numbers(runtime_root, agents_root, room, assignments)

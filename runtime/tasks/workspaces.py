@@ -143,21 +143,9 @@ def prepare(runtime, state, loop_path, save):
     return value
 
 
-def validate_unit(unit):
-    path = Path(unit["path"])
-    if not path.is_dir() or path.is_symlink() or Path(worktrees.git(path, "rev-parse", "--show-toplevel").stdout.decode().strip()) != path:
-        raise ContractError("task_workspace_missing", "Restore the exact managed Work Unit before continuing")
-    if worktrees.branch(path) != unit["branch"] or worktrees.git(path, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout != worktrees.git(unit["repositoryRoot"], "rev-parse", "--path-format=absolute", "--git-common-dir").stdout:
-        raise ContractError("task_workspace_binding", "Work Unit repository or branch binding changed")
-
-
-def checked_path(value):
-    for unit in value["repositories"]:
-        validate_unit(unit)
-    path = Path(value["path"])
-    if not path.is_dir() or path.is_symlink():
-        raise ContractError("task_workspace_missing", "Managed task working directory is missing")
-    return path
+# The binding checks of a task workspace live with the worktrees (execution may not import tasks; unit P15).
+validate_unit = worktrees.validate_task_unit
+checked_path = worktrees.task_checked_path
 
 
 def dispatch_binding(runtime, args, root):

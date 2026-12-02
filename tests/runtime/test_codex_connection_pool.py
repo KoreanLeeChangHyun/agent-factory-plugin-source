@@ -53,7 +53,8 @@ class ConnectionPoolTests(unittest.TestCase):
             state['nativeSessionPath'] = str(Path(state['statePath']).parent / 'native-session.json')
             runtime.atomic_write_json(Path(state['statePath']), state)
             runtime.atomic_write_json(Path(state['nativeSessionPath']), session)
-            host = subprocess.Popen([sys.executable, native.__file__, '--connection-host'],
+            # The launch path the extension's connection host starts (the package's `transport.py` launcher, unit P5).
+            host = subprocess.Popen([sys.executable, str(Path(native.__file__).parent.with_suffix('.py')), '--connection-host'],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 endpoint = json.loads(host.stdout.readline())

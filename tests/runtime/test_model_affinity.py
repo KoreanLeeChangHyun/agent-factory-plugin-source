@@ -6,7 +6,7 @@ from pathlib import Path
 
 from storage import paths as runtime_paths
 from storage.errors import ContractError
-from tasks import model_affinity
+from tasks.models import affinity as model_affinity
 from tasks.allocation import validate
 
 NOW = datetime(2026, 10, 10, 14, 30, tzinfo=timezone.utc)

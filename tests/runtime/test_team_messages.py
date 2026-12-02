@@ -19,6 +19,8 @@ from unittest import mock
 import memory as memory_cli
 import messages as messages_cli
 import progress as progress_cli
+from conductor import rooms
+from conductor.performers import outbox as outbox_relay
 from execution import team_context
 from execution.prompts import PromptParts
 from hooks import team_inbox
@@ -28,6 +30,9 @@ from storage import shared_memory, team_messages
 
 class Runtime:
     runtime_paths = runtime_paths
+    # The runs host serves the conductor layer to execution (unit P5).
+    conductor_rooms = rooms
+    performer_outbox = outbox_relay
 
 
 class TeamMessagesTests(unittest.TestCase):
@@ -65,7 +70,7 @@ class TeamMessagesTests(unittest.TestCase):
         return json.loads(output.getvalue())
 
     def relay(self, state):
-        return team_context.relay(self.runtime_root, self.agents, team_context.run_identity(state))
+        return outbox_relay.relay(self.runtime_root, self.agents, team_context.run_identity(state))
 
     def inbox(self, agent_id):
         return team_messages.read_messages(self.runtime_root, agent_id)
@@ -223,7 +228,7 @@ class TeamMessagesTests(unittest.TestCase):
         self.assertEqual(self.relay(self.agy), [])
         self.assertTrue(partial.exists())
         identity = team_context.run_identity(self.agy)
-        [outcome] = team_context.relay(self.runtime_root, self.agents, identity, final=True)
+        [outcome] = outbox_relay.relay(self.runtime_root, self.agents, identity, final=True)
         self.assertEqual(outcome["status"], "rejected")
         self.assertFalse(partial.exists())
 

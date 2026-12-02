@@ -1270,8 +1270,44 @@
     "--runtime-home",
     "--project-id"
    ],
+   "choiceLimits": {
+    "action": {
+     "explore": [
+      "runs",
+      "lessons",
+      "read",
+      "select",
+      "sync-status",
+      "docs-audit"
+     ],
+     "main": [
+      "runs",
+      "lessons",
+      "read",
+      "select",
+      "sync-status",
+      "docs-audit"
+     ],
+     "verification": [
+      "runs",
+      "lessons",
+      "read",
+      "select",
+      "sync-status",
+      "docs-audit"
+     ],
+     "work": [
+      "runs",
+      "lessons",
+      "read",
+      "select",
+      "sync-status",
+      "docs-audit"
+     ]
+    }
+   },
    "command": null,
-   "description": "Search project run evidence and lesson lifecycles, read originals and pin context selections. All operations are read-only. Selected history is evidence, never new authority.",
+   "description": "Search project run evidence and lesson lifecycles, read originals and pin context selections. Searches, reads, sync status and docs-audit are read-only. Selected history is evidence, never new authority. The extension keeps the periodic documents check through docs-audit-set|record|fail|accept|import.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -1283,12 +1319,18 @@
        "lessons",
        "read",
        "select",
-       "sync-status"
+       "sync-status",
+       "docs-audit",
+       "docs-audit-set",
+       "docs-audit-record",
+       "docs-audit-fail",
+       "docs-audit-accept",
+       "docs-audit-import"
       ],
       "type": "string"
      },
      "input_json": {
-      "description": "Search query/scope/page, or source identity and optional character page",
+      "description": "Search query/scope/page, source identity and optional character page, or documents check fields",
       "type": "string"
      }
     },
@@ -2832,7 +2874,7 @@
     "--project-id"
    ],
    "command": "start",
-   "description": "test.start: launch a dedicated environment with a frozen manifest Give exactly one of: file, profile.",
+   "description": "test.start: launch a dedicated environment with a frozen manifest; a browser environment first installs missing test tools, as setup does Give exactly one of: file, profile.",
    "effect": "project",
    "groups": [
     {

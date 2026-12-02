@@ -28,7 +28,7 @@ def discover_policy(args, working_root, *, sandbox=None, approval=None):
 
 
 def prepare(session, state, request):
-    from execution import checkpoints
+    from execution.conversation import checkpoints
     from execution.goals import prepare_command_goal
     # agy keeps no file checkpoints, so Agent Factory stores one before the run (F14).
     checkpoints.capture(state, session)

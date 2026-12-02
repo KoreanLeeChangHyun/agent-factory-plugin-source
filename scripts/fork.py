@@ -4,16 +4,17 @@
 The new agent copies the source agent's settings. Its first run continues from the end of the chosen run in a
 forked provider session (Claude `--fork-session`, Codex `thread/fork`); a provider without session forking gets
 the conversation up to that run as text. The source agent and its session never change. Send the new agent its
-first request with `exec.py send`.
+first request with `exec.py send`. Without `--agent` the plugin names the new agent (`main-<uuid>`, unit P10, K11).
 """
 from __future__ import annotations
 
 import sys
+import uuid
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from execution import conversation_fork  # noqa: E402
+from execution.conversation import fork as conversation_fork  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
@@ -28,7 +29,7 @@ def build_parser():
     add_project_argument(create)
     create.add_argument("--from-agent", required=True, help="Source agent ID")
     create.add_argument("--from-run", required=True, help="Source run ID; the fork includes this run and everything before it")
-    create.add_argument("--agent", required=True, help="New agent ID")
+    create.add_argument("--agent", help="New agent ID; omitted, the plugin creates one")
     return parser
 
 
@@ -40,7 +41,7 @@ def main(argv=None):
         if not binding["registered"]:
             raise ContractError("project_uninitialized", "project has no registered runtime")
         result = conversation_fork.create(Path(binding["agentsRoot"]), project_root, args.from_agent, args.from_run,
-                                          args.agent, now())
+                                          args.agent or f"main-{uuid.uuid4()}", now())
         emit({"schemaVersion": 1, "kind": "fork-result", **result}, sys.stdout)
         return 0
     except (ContractError, OSError, ValueError) as error:

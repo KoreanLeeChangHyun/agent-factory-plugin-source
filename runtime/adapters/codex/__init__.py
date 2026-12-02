@@ -62,7 +62,7 @@ def discover_policy(args, working_root, **kwargs):
 
 def prepare(session, state, request):
     from pathlib import Path
-    from execution import checkpoints
+    from execution.conversation import checkpoints
     # Codex keeps no file checkpoints (thread/revert changes only conversation history), so Agent Factory stores one (F14).
     checkpoints.capture(state, session)
     from storage.files import atomic_write_json, update_json

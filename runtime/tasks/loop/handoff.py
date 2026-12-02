@@ -107,6 +107,7 @@ def handoff_loop(host, args):
     root = host.runs.resolve_project_root(args.project_root)
     host.runs.validate_id(args.to_agent, host.runs.AGENT_ID, "to_agent")
     from adapters import provider_for
+    from execution.providers import policy as provider_policy
     to_provider = provider_for(args.to_model)
     path, _ = host.read_state(root, args.work_agent, args.loop_id)
     with host.runs.file_lock(path.parent / ".loop.lock"):
@@ -137,6 +138,9 @@ def handoff_loop(host, args):
             raise host.runs.ContractError("loop_handoff_unchanged", "Choose another provider or model for the handoff")
         if quota and to_provider == from_provider:
             raise host.runs.ContractError("loop_handoff_unchanged", "A quota handoff moves the task to another provider")
+        if quota and not provider_policy.quota_handoff_allowed(state.get("handoffs")):
+            # The provider handoff policy (P11, K20): at most two quota handoffs per task; the Human may still move it.
+            raise host.runs.ContractError("loop_handoff_quota_limit", "This task already moved twice for quota; the Human decides the next move")
         prior = runtime.status(current["agentId"], current["runId"]) if current else None
         if prior and prior["status"] not in host.CHILD_TERMINAL:
             # One writer at a time: the prior Work run must have ended before the new session starts.

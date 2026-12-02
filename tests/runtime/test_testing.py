@@ -198,5 +198,41 @@ class TestingHarnessTests(unittest.TestCase):
         self.assertTrue(list(Path(state["directory"]).glob("trace-*.zip")))
 
 
+class StartSetupTests(unittest.TestCase):
+    """Unit P15 (K35): `start` itself does the setup a session needs; the caller no longer decides it."""
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from execution.testing import environment
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.environment = environment
+        self.args = SimpleNamespace(runtime_home=Path(temporary.name) / "home", project_root=Path(temporary.name))
+        self.managed = Path(temporary.name) / "home" / "tools" / "testing" / "node_modules" / "playwright"
+
+    def decide(self, manifest, *, ready=False, found=None):
+        from unittest import mock
+        missing = self.environment.ContractError("playwright_unavailable", "none")
+        with mock.patch.object(self.environment, "doctor", return_value={"ready": ready}) as doctor, \
+                mock.patch.object(self.environment, "setup", return_value={"kind": "test-dependencies", "ready": True}) as setup, \
+                mock.patch("system.browser.playwright_module", side_effect=[missing] if found is None else [str(found)]):
+            return self.environment.start_setup(self.args, manifest), doctor.called, setup.called
+
+    def test_only_a_browser_session_without_tools_installs(self):
+        command = {"environment": {"kind": "command"}}
+        self.assertEqual(self.decide(command), (None, False, False))
+        browser = {"environment": {"kind": "browser", "url": "file:///x"}}
+        self.assertEqual(self.decide(browser, ready=True), (None, True, False))
+        self.assertEqual(self.decide({"environment": {**browser["environment"], "playwrightModule": "/own"}}), (None, False, False))
+        # The project's own Playwright is used as before; nothing installs.
+        self.assertEqual(self.decide(browser, found=self.args.project_root / "node_modules" / "playwright"), (None, True, False))
+        result, _, installed = self.decide(browser)
+        self.assertTrue(installed)
+        self.assertEqual(result["kind"], "test-dependencies")
+        # The recommended folder exists but is not ready (a missing Chromium): setup repairs it.
+        self.assertTrue(self.decide(browser, found=self.managed)[2])
+        self.assertEqual(self.decide("not a manifest"), (None, False, False))
+
+
 if __name__ == "__main__":
     unittest.main()

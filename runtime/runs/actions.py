@@ -13,10 +13,16 @@ A decision is answered in one of two places. A dispatched child run's decision b
 or a new conversation closes it. Messages waiting in a queue never close or block a decision: the answer goes first
 (K1; the queue ledger that holds them behind it is unit P10).
 
+A one-click approval approves only what the response says. A response that names irreversible operations
+(`git reset --hard`, a forced push, discarding uncommitted work, ...) is never approvable by one click
+(`decision_irreversible`, unit P10 from E2): the Human names the operations in a reply. The operations found are listed
+on the decision as `irreversible`.
+
 Functions here read nothing; `Agent` carries the records they judge. `load` reads them for one agent.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -38,6 +44,8 @@ class Agent:
     states: list[Mapping[str, Any]]
     loops: list[Mapping[str, Any]] = field(default_factory=list)
     intent: Mapping[str, Any] | None = None
+    # runId → the response text (`result.md`) of each run waiting for a decision.
+    responses: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def conversation(self) -> Any:
@@ -107,7 +115,78 @@ def load(agents_root: Path, agent_id: str, states: Iterable[Mapping[str, Any]] |
                 continue
     states = ordered(states)
     loops = live_loops(agents_root) if needs_loops(states) else []
-    return Agent(session, states, loops, read_intent(directory, session))
+    return Agent(session, states, loops, read_intent(directory, session), read_responses(directory, states))
+
+
+def read_responses(directory: Path, states: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """The response text of each run waiting for a decision; a missing or unreadable one is left out."""
+    responses = {}
+    for state in states:
+        run_id = str(state.get("runId") or "")
+        if state.get("status") != run_status.DECISION or not run_id or "/" in run_id or run_id.startswith("."):
+            continue
+        path = directory / "runs" / run_id / "result.md"
+        if path.is_file() and not path.is_symlink():
+            try:
+                responses[run_id] = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+    return responses
+
+
+# Irreversible operations (moved from the extension's modules/decisions/approval.ts, which E11 removes)
+
+MAX_OPERATION_LENGTH = 160
+MAX_OPERATIONS = 5
+# Command shapes, not bare command names: `git checkout <branch>` or a staged-only restore are recoverable.
+COMMANDS = (
+    (re.compile(r"\bgit\s+checkout\b[^\n`;|&]*?\s(?:--|\.)(?=[\s`;|&]|$)[^\n`]*", re.ASCII), None),
+    (re.compile(r"\bgit\s+restore\b[^\n`]*", re.ASCII),
+     lambda match: not re.search(r"\s--staged\b", match, re.ASCII) or re.search(r"\s(?:--worktree|-W)\b", match, re.ASCII)),
+    (re.compile(r"\bgit\s+reset\b[^\n`]*?\s--hard\b[^\n`]*", re.ASCII), None),
+    (re.compile(r"\bgit\s+clean\b[^\n`]*", re.ASCII),
+     lambda match: re.search(r"\s(?:-(?=[a-zA-Z]*f)[a-zA-Z]+|--force)(?=[\s`]|$)", match, re.ASCII)),
+    (re.compile(r"\bgit\s+push\b[^\n`]*?(?:\s--force(?:-with-lease)?\b|\s-[a-zA-Z]*f(?=[\s`]|$)|\s\+\S)[^\n`]*", re.ASCII), None),
+    (re.compile(r"\bgit\s+stash\s+(?:drop|clear)\b[^\n`]*", re.ASCII), None),
+    (re.compile(r"\bgit\s+branch\b[^\n`]*?\s(?:-D|--delete\s+--force|--force\s+--delete)\b[^\n`]*", re.ASCII), None),
+    (re.compile(r"\brm\s+[^\n`]*", re.ASCII),
+     lambda match: re.search(r"\s(?:-(?=[a-zA-Z]*[rRf])[a-zA-Z]+|--recursive|--force)(?=[\s`]|$)", match, re.ASCII)),
+)
+# Prose that discards uncommitted work without naming a command.
+UNCOMMITTED = re.compile(r"커밋(?:되지|하지)\s*않은|미커밋|uncommitted|unstaged|작업\s*트리|working[- ]tree|로컬\s*변경|local changes",
+                         re.IGNORECASE | re.ASCII)
+DISCARD = re.compile(r"삭제|폐기|버리|버림|되돌|원복|덮어|초기화|지우|지움|제거|리셋|날리|날림|discard|delete|revert|overwrite|"
+                     r"throw away|wipe|roll ?back|\bremov|\berase|\breset\b|\bdrop\b|\bscrap\b|\bnuke\b", re.IGNORECASE | re.ASCII)
+NEGATION = re.compile(r"지\s*않|지\s*말|하지\s*마|금지|보존|유지|그대로\s*두|남겨\s*두|\bnot\b|\bnever\b|n't\b|\bwithout\b|"
+                      r"\bpreserv|\bkeep\b|\buntouched\b|\bintact\b|\bretain", re.IGNORECASE | re.ASCII)
+FENCE = re.compile(r"```[\s\S]*?(?:```|$)")
+BULLET = re.compile(r"^\s*(?:>\s*)*(?:#{1,6}\s+|[-+*]\s+|\d+[.)]\s+)?")
+
+
+def truncate(value: str, limit: int) -> str:
+    return value[:limit - 1].rstrip() + "…" if len(value) > limit else value
+
+
+def irreversible_operations(text: str) -> list[str]:
+    """Irreversible operations a response names, quoted (at most five)."""
+    found: list[str] = []
+
+    def add(value: str) -> None:
+        operation = truncate(re.sub(r"\s+", " ", value).strip(), MAX_OPERATION_LENGTH)
+        if operation and operation not in found and len(found) < MAX_OPERATIONS:
+            found.append(operation)
+
+    for pattern, accept in COMMANDS:
+        for match in pattern.finditer(text):
+            if accept is None or accept(match.group(0)):
+                add(match.group(0))
+    for sentence in re.split(r"(?<=[.?!。？])\s+|\r?\n", FENCE.sub("\n", text)):
+        if not UNCOMMITTED.search(sentence):
+            continue
+        remainder = UNCOMMITTED.sub(" ", sentence)
+        if DISCARD.search(remainder) and not NEGATION.search(remainder):
+            add(BULLET.sub("", sentence, count=1))
+    return found
 
 
 # Decisions
@@ -160,6 +239,8 @@ def decision_verdicts(state: Mapping[str, Any], agent: Agent) -> dict[str, Any]:
     approve = answer
     if answer["allowed"] and state.get("decisionKind") != "approval":
         approve = contract.block("decision_not_approval")
+    elif answer["allowed"] and irreversible_operations(agent.responses.get(str(state.get("runId")), "")):
+        approve = contract.block("decision_irreversible")
     return {"canAnswer": answer, "canApprove": approve, "canCancel": cancel_verdict(state, agent)}
 
 
@@ -247,9 +328,13 @@ def open_questions(agent: Agent) -> list[dict[str, Any]]:
 
 def decision_entry(state: Mapping[str, Any], agent: Agent) -> dict[str, Any]:
     loop = holder(state, agent.loops) if state.get("role") in run_status.CHILD_ROLES else None
-    return {"runId": state.get("runId"), "role": state.get("role"), "decisionKind": state.get("decisionKind"),
-            "decisionScope": state.get("decisionScope"), "details": state.get("decisionDetails"),
-            "heldBy": loop.get("loopId") if loop else None, "actions": decision_verdicts(state, agent)}
+    value = {"runId": state.get("runId"), "role": state.get("role"), "decisionKind": state.get("decisionKind"),
+             "decisionScope": state.get("decisionScope"), "details": state.get("decisionDetails"),
+             "heldBy": loop.get("loopId") if loop else None, "actions": decision_verdicts(state, agent)}
+    operations = irreversible_operations(agent.responses.get(str(state.get("runId")), ""))
+    if operations:
+        value["irreversible"] = operations
+    return value
 
 
 def lifecycle(agent: Agent) -> dict[str, Any]:

@@ -11,7 +11,7 @@ import sys
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_ROOT / 'runtime'))
-from execution import lessons as capture  # noqa: E402
+from execution.context import lessons as capture  # noqa: E402
 from storage import paths  # noqa: E402
 from documents import lessons  # noqa: E402
 

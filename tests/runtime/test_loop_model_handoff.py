@@ -49,7 +49,7 @@ class LoopModelAndHandoffTests(unittest.TestCase):
         self.request.write_text("bounded work\n", encoding="utf-8")
         self.runtime = CancellingRuntime(self.root, self.agent_exec)
         from test_model_affinity import TABLE
-        from tasks import model_affinity
+        from tasks.models import affinity as model_affinity
         runtime_root = Path(self.agent_exec.runtime_paths.resolve(self.root, create=True)["runtimeRoot"])
         self.table = runtime_root / model_affinity.FILE
         self.table.write_text(json.dumps(TABLE), encoding="utf-8")

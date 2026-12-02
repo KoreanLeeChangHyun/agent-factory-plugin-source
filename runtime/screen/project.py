@@ -6,17 +6,26 @@ them. Workflows are the loops' own state files, summarized with the loop judgeme
 Each workflow carries its task's allowed actions (unit P9, K20): `canStop` and the `workerCommand` a Human instruction
 to its worker applies, computed by `tasks.loop.commands`, the functions `loop.py stop-task`, `steer` and `revise` check.
 
-The owner set (P13), conductor designation (P14), helper tree (P12), request ledger (P10) and background work
-state of the contract are added by their units as optional fields.
+Unit P10 adds the optional `requests` (K31): every queue-ledger input whose request has not ended, with its stage, the
+actor that acts next, the reason and whether it stalled (`conductor.queue.sends.requests`).
+
+Unit P12 adds the optional `helpers` (K7: owner → helper → number, `tasks.helpers`) and `background` (the last
+outcome of each background job, `conductor.reports.snapshot`). Unit P13 adds the optional `owners` (K16, K18): the
+owner set of the conductor chats with the project's display limit, hidden owners and each owner's `canAddOwner`,
+`canClose` and `canRename` (`conductor.owners.view`). Unit P14 adds the optional `conductor` (K15): the project's one
+conductor chat, whether it is on and the demoted chats (`conductor.routing.designation.view`).
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from conductor import rooms
+from conductor import owners as owner_set, reports as background_reports, rooms
+from conductor.queue import sends as queue_sends
+from conductor.routing import designation as conductor_designation
 from contracts import screen as contract
 from screen import store
+from tasks import helpers as task_helpers
 from tasks.loop import commands as loop_commands
 from storage.errors import ContractError
 from storage.files import safe_read_json
@@ -55,7 +64,23 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
         workflows.append(entry)
     conductors = rooms.conductors(location.agents_root)
     body = {"conductors": conductors, "workflows": workflows}
-    return body, any(item["judgement"]["active"] for item in workflows) or any(item.get("active") for item in conductors)
+    requests = queue_sends.requests(location.runtime_root, location.agents_root)
+    if requests is not None:
+        body["requests"] = requests
+    numbers = task_helpers.loop_numbers(loop for _path, loop in loops)
+    if numbers:
+        body["helpers"] = numbers
+    background = background_reports.snapshot(location.runtime_root)
+    if background is not None:
+        body["background"] = background
+    owners = owner_set.view(location.runtime_root, location.agents_root)
+    if owners is not None:
+        body["owners"] = owners
+    designated = conductor_designation.view(location.runtime_root, location.agents_root)
+    if designated is not None:
+        body["conductor"] = designated
+    return body, (any(item["judgement"]["active"] for item in workflows) or any(item.get("active") for item in conductors)
+                  or bool(requests))
 
 
 def publish(location: store.Location, *, expected_revision: int | None = None) -> dict[str, Any]:

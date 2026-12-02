@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from adapters.antigravity.control import goal_commands
-from execution import conversation_fork
+from execution.conversation import fork as conversation_fork
 from adapters.antigravity.policy import NOTICES, effort_arguments, native_model, permission_arguments, sandbox, validate
 from storage.errors import ContractError
 from hooks import orchestrator_guard, team_inbox
@@ -106,7 +106,7 @@ def guard_files():
              # PreInvocation takes a flat handler list; agy silently skips the matcher-group form there.
              "agent-factory-team-inbox": {"PreInvocation": [
                  {"type": "command", "command": team_inbox.HOOK_COMMAND, "timeout": 10}]}}
-    from execution import tool_server_launch
+    from execution.tools import launch as tool_server_launch
     command = tool_server_launch.command("antigravity")
     servers = {"mcpServers": {tool_server_launch.NAME: {"command": command[0], "args": command[1:]}}}
     return {"plugin.json": json.dumps(manifest, indent=2) + "\n", "hooks.json": json.dumps(hooks, indent=2) + "\n",

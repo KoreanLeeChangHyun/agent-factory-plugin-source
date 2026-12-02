@@ -118,7 +118,7 @@ def render() -> dict[str, str]:
 
 def main() -> int:
     sys.path.insert(0, str(ROOT / "runtime"))
-    from execution import tool_catalog
+    from execution.tools import catalog as tool_catalog
     catalog = tool_catalog.render(ENVIRONMENT)
     files = render()
     existing = {path.name: path.read_text(encoding="utf-8") for path in OUTPUT.glob("*.md")} if OUTPUT.is_dir() else {}

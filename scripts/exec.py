@@ -45,14 +45,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "docs-git":
             from storage import docs_git
-            if args.docs_git_action == "apply":
-                if not args.mode:
-                    raise _runtime.ContractError("missing_mode", "docs-git apply needs --mode project|separate|local")
-                _runtime.emit(docs_git.apply(Path(binding["projectRoot"]), Path(binding["runtimeRoot"]), args.mode))
-            elif args.docs_git_action == "unignore":
-                _runtime.emit(docs_git.unignore(Path(binding["projectRoot"]), Path(binding["runtimeRoot"])))
-            else:
-                _runtime.emit(docs_git.status(Path(binding["projectRoot"]), binding["runtimeRoot"] and Path(binding["runtimeRoot"])))
+            _runtime.emit(docs_git.act(args.docs_git_action, Path(binding["projectRoot"]),
+                                       binding["runtimeRoot"] and Path(binding["runtimeRoot"]), args.mode))
             return 0
         if args.command == "map-path":
             _runtime.emit(_runtime.runtime_paths.map_evidence(args.project_root, args.path))
@@ -68,10 +62,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             _runtime.emit(compare_orchestration(_runtime.safe_read_json(args.input), _runtime.safe_read_json))
             return 0
         if args.command == "handoff":
-            from execution import handoff
+            from runs import handoff
             return handoff.command(_runtime, args)
         if args.command == "migrate":
-            from execution import provider_migration
+            from execution.providers import migration as provider_migration
             _runtime.emit(provider_migration.migrate(sys.modules[__name__], args))
             return 0
         if args.command == "capabilities":
@@ -101,7 +95,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "reset-conversation":
             return _runtime.command_reset_conversation(args)
         if args.command == "compact-conversation":
-            from execution import compaction
+            from execution.conversation import compaction
             return compaction.command(_runtime, args)
         if args.command == "delete-task":
             from tasks import history as task_history
@@ -120,7 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "_worker":
             return _runtime.worker(args)
         if args.command == "_standby":
-            from execution import handoff
+            from runs import handoff
             return handoff.prepare_standby(_runtime, args)
         if args.command == "_bootstrap":
             return _runtime.containment_bootstrap(args)

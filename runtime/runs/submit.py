@@ -17,11 +17,50 @@ import uuid
 from pathlib import Path
 
 from execution import requests as execution_requests
+from execution.providers import policy as provider_policy
 from storage.errors import ContractError
 
 
+# Dispatch ids `conductor_queue.py take` gives a queue-ledger batch (conductor.queue.sends.DISPATCH_PREFIX).
+QUEUE_DISPATCH_PREFIX = "dispatch-queue-"
+
+
 def submit(runtime, args: argparse.Namespace, new_agent: bool) -> int:
-    """Accept a new (`submit`) or continuing (`send`) run and start its worker; emits the ack document."""
+    """Accept a new (`submit`) or continuing (`send`) run and start its worker; emits the ack document.
+
+    A send of a queue-ledger batch that is refused before any run took it is recorded in the ledger as a start failure
+    (unit P10, K2), so every screen shows the same failure; the refusal itself is raised unchanged. The batch's start is
+    read from the run state's `dispatchId`.
+    """
+    dispatch_id = getattr(args, "dispatch_id", None)
+    if not (isinstance(dispatch_id, str) and dispatch_id.startswith(QUEUE_DISPATCH_PREFIX)):
+        return accept(runtime, args, new_agent)
+    try:
+        return accept(runtime, args, new_agent)
+    except ContractError as error:
+        with contextlib.suppress(ContractError, OSError, ValueError):
+            root = runtime.resolve_project_root(args.project_root)
+            runtime.queue_sends.record_start_failure(root, args.agent, dispatch_id, error.code, error.message)
+        raise
+
+
+def accept(runtime, args: argparse.Namespace, new_agent: bool) -> int:
+    """The submission itself (see `submit`).
+
+    Every send path comes here, so the automatic provider switch and a requested provider move run first and in the
+    same command (P11, Q1 and K2); a move is returned when the run is then refused.
+    """
+    switch = provider_policy.before_send(runtime, args, new_agent)
+    try:
+        result = _accept_run(runtime, args, new_agent)
+    except BaseException:
+        provider_policy.undo(runtime, args, switch)
+        raise
+    provider_policy.notify(runtime, args, switch, getattr(args, "accepted_run_id", None))
+    return result
+
+
+def _accept_run(runtime, args: argparse.Namespace, new_agent: bool) -> int:
     runtime.require_managed_platform()
     project_root = runtime.resolve_project_root(args.project_root)
     runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
@@ -91,9 +130,7 @@ def submit(runtime, args: argparse.Namespace, new_agent: bool) -> int:
             "receipt_binding_invalid",
             "verified Work run binding is valid only for Verification runs",
         )
-    execution_options = runtime.requested_execution(args)
-    if role == "main":
-        execution_options.setdefault("taskMode", "orchestrate")
+    execution_options = execution_requests.main_defaults(runtime, runtime.requested_execution(args), project_root, args.agent, role)
     runtime.adapters.adapter(provider).validate({**(stored_session or {}), **execution_options,
                                          "role": role, "executionPolicy": policy})
     validate_mode = runtime.task_modes.validate_mode
@@ -320,7 +357,7 @@ def submit(runtime, args: argparse.Namespace, new_agent: bool) -> int:
             )
         else:
             session = runtime.load_session(project_root, args.agent)
-        from execution import handoff
+        from runs import handoff
         handoff.check_dispatch(session, preparation_for=preparation_for, runtime=runtime, root=project_root)
         if any(value.get("status") in runtime.ACTIVE_STATES for value in runtime.iter_run_states(project_root, args.agent, strict=True)):
             raise ContractError("session_busy", "An accepted or active run already owns this exact session")
@@ -451,5 +488,8 @@ def submit(runtime, args: argparse.Namespace, new_agent: bool) -> int:
         }
     if dispatch_id is not None:
         document.update({"dispatchId": dispatch_id, "deduplicated": False})
+    if getattr(args, "provider_switch", None):
+        document["providerSwitch"] = args.provider_switch
+    args.accepted_run_id = state["runId"]
     runtime.emit(document)
     return 0

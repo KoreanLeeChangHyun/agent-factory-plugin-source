@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import PurePosixPath
 
 from storage.errors import ContractError
-from tasks import model_affinity
+from tasks.models import affinity as model_affinity
 
 
 def validate(tasks):

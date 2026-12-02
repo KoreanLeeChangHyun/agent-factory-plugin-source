@@ -252,7 +252,7 @@ PLAN_TOOL_INSTRUCTION = ("\n\nFor a request with three or more distinct steps, k
 def tool_server_config():
     """The local tool server as a Codex MCP server. Its calls are approved here because the server itself
     checks each call against the calling run's role and policy."""
-    from execution import tool_server_launch as launch
+    from execution.tools import launch
     command = launch.command("codex")
     prefix = "mcp_servers." + launch.CODEX_NAME + "."
     # Codex gives MCP servers only the variables named here (see FORWARDED_ENVIRONMENT).

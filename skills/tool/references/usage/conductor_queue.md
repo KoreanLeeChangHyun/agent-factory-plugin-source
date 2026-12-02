@@ -73,3 +73,48 @@ Required: `--subscription {conductor,executor,ui,memory}`, `--event-seq EVENT_SE
 - `--checkpoint-tokens CHECKPOINT_TOKENS`
 - `--tokens-per-turn TOKENS_PER_TURN`
 - `--burst BURST`: Progress events per worker step in the flood scenario
+
+## `enqueue`: Accept one chat input for an agent (idempotent by its dispatchId); it waits until a run takes it
+Required: `--agent AGENT`, `--input-json INPUT_JSON`
+
+## `withdraw`: Withdraw an input still waiting for an agent, or dismiss one whose start failed
+Required: `--agent AGENT`, `--item-id ITEM_ID`
+- `--expected-revision EXPECTED_REVISION`: Refuse when the input changed since the screen showed it
+
+## `queue`: An agent's queue: listed inputs with canWithdraw, why they wait and the batch that leaves next
+Required: `--agent AGENT`
+
+## `take`: Freeze the batch that may leave now under one dispatch id for exec.py send --dispatch-id
+Required: `--agent AGENT`
+- `--answer`: Send the waiting inputs as the answer to the open decision
+
+## `start-failed`: Record that a batch's send failed before any run took it
+Required: `--agent AGENT`, `--dispatch-id DISPATCH_ID`, `--code CODE`
+- `--message MESSAGE`: The refusal's message
+
+## `requests`: Every input whose request has not ended: stage, next actor, reason and stall
+
+## `route`: Decide which owner of a conductor chat takes a message, log the decision and with --enqueue queue it
+Required: `--agent AGENT`, `--input-json INPUT_JSON`
+- `--chat-id CHAT_ID`: The chat the routing log names (default: the first session)
+- `--state-json STATE_JSON`: State the caller holds: {"owners"?: [{"agentId", "busy"?, "messages"?, ...}], "canAdd"?: bool, "recent"?: [], "outputs"?: []}
+- `--router-answer-json ROUTER_ANSWER_JSON`: A router answer the caller already has (replay); no provider runs
+- `--router-timeout ROUTER_TIMEOUT`: Seconds before a router turn counts as stalled (default: none)
+- `--enqueue`: Queue the message in the ledger for the chosen owner
+
+## `reroute`: Move a conductor chat's queued inputs whose owner is now hidden, closed or busy to a free owner
+Required: `--agent AGENT`
+- `--chat-id CHAT_ID`: The chat the routing log names (default: the first session)
+- `--state-json STATE_JSON`: State the caller holds: {"owners"?: [{"agentId", "busy"?, "messages"?, ...}], "canAdd"?: bool, "recent"?: [], "outputs"?: []}
+
+## `designation`: The project's one conductor chat: on or off, its chat and first session, demoted chats
+
+## `conductor-on`: Turn the conductor on: reopen the recorded conductor chat, or designate this chat when none is
+Required: `--chat-id CHAT_ID`
+- `--agent AGENT`: That chat's first session, once it exists
+- `--flows-file FLOWS_FILE`: JSON list of the extension's flow records (agentFactory.controlCenter.messageFlows)
+
+## `conductor-off`: Turn the conductor off; the designation stays, so ON reopens the same chat
+
+## `conductor-recover`: Keep one conductor among the flow records' conductor chats and demote the others
+Required: `--flows-file FLOWS_FILE`

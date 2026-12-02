@@ -32,7 +32,7 @@ def resolve_role_models(host, args, root, document, parent) -> dict[str, Any]:
     role takes its own model; an explicit model Main passes always wins. Unset effort and Fast come from the chosen
     candidate. The records are kept with the loop as selection evidence; they change no permission or route.
     """
-    from tasks import model_candidates
+    from tasks.models import candidates as model_candidates
     if not parent:
         return {}
     captured = host.runs.safe_read_json(host.runs.state_file(root, parent["agentId"], parent["runId"])).get(
@@ -72,7 +72,7 @@ def record_model_recommendations(host, args, root, document, parent) -> str | No
     typed = [task for task in tasks if "taskType" in task["allocation"]]
     if not typed:
         return None
-    from tasks import model_affinity
+    from tasks.models import affinity as model_affinity
     catalog = host.runs.safe_read_json(args.model_catalog_file) if getattr(args, "model_catalog_file", None) else None
     runtime_root = Path(host.runs.runtime_paths.resolve(root, create=True)["runtimeRoot"])
     table, reference, problem = model_affinity.load_table(runtime_root)

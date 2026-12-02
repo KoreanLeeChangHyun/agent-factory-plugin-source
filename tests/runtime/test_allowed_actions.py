@@ -131,6 +131,50 @@ class DecisionTests(Fixture):
         self.assertEqual(answered["canAnswer"], block("decision_answered"))
         self.assertEqual(self.snapshot()["decisions"], [])
 
+    def test_p10_a_response_naming_irreversible_operations_is_never_approved_by_one_click(self):
+        """Moved from the extension (E2's `describeDecisionApproval`): the Human names such operations in a reply."""
+        run = self.run_in("needs-human-decision", decisionKind="approval")
+        result = self.runtime.agent_directory(self.root, "main-one") / "runs" / run["runId"] / "result.md"
+        result.write_text("Uncommitted changes stay as they are.\nShall I run `git reset --hard origin/main`?\n",
+                          encoding="utf-8")
+        decision = actions.lifecycle(self.agent())["openDecision"]
+        self.assertEqual(decision["actions"]["canAnswer"], {"allowed": True, "via": "send"}, "a reply still answers it")
+        self.assertEqual(decision["actions"]["canApprove"], block("decision_irreversible"))
+        self.assertEqual(decision["irreversible"], ["git reset --hard origin/main"])
+        self.assertEqual(self.snapshot()["decisions"][0]["actions"]["canApprove"], block("decision_irreversible"))
+        status = self.status()["openDecision"]
+        self.assertEqual((status["actions"]["canApprove"], status["irreversible"]),
+                         (block("decision_irreversible"), ["git reset --hard origin/main"]))
+        self.assertEqual(contract.validate(status["actions"]), [])
+        # A response without such operations keeps one-click approval and lists none.
+        result.write_text("Shall I run `git checkout main` and `git restore --staged notes.md`?\n", encoding="utf-8")
+        decision = actions.lifecycle(self.agent())["openDecision"]
+        self.assertEqual(decision["actions"]["canApprove"], {"allowed": True, "via": "send"})
+        self.assertNotIn("irreversible", decision)
+
+    def test_irreversible_operations_match_the_extension_cases(self):
+        cases = {
+            "Run `git reset --hard HEAD~1`?": ["git reset --hard HEAD~1"],
+            "git push --force origin main": ["git push --force origin main"],
+            "git push -f origin main": ["git push -f origin main"],
+            "git clean -fd": ["git clean -fd"],
+            "git clean -n": [],
+            "git checkout -- src/a.ts": ["git checkout -- src/a.ts"],
+            "git checkout feature": [],
+            "git restore src/a.ts": ["git restore src/a.ts"],
+            "git restore --staged src/a.ts": [],
+            "git stash drop": ["git stash drop"],
+            "git branch -D old": ["git branch -D old"],
+            "rm -rf build": ["rm -rf build"],
+            "rm notes.md": [],
+            "커밋하지 않은 변경을 삭제해도 될까요?": ["커밋하지 않은 변경을 삭제해도 될까요?"],
+            "커밋하지 않은 변경은 보존합니다.": [],
+            "- I will discard the uncommitted changes.": ["I will discard the uncommitted changes."],
+            "Local changes are kept intact.": [],
+        }
+        for text, expected in cases.items():
+            self.assertEqual(actions.irreversible_operations(text), expected, text)
+
     def test_only_an_approval_decision_can_be_approved(self):
         self.run_in("needs-human-decision", decisionKind="clarification")
         verdicts = actions.lifecycle(self.agent())["openDecision"]["actions"]

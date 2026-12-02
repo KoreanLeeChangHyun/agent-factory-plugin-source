@@ -171,6 +171,10 @@ class Roles:
         area = self.store.pool.area(area_value)
         if profile not in PROFILES:
             raise ContractError('role_profile_invalid', 'Select Worker, Expert or Verifier')
+        if settings is None:
+            # A hire naming no settings uses the project's hiring default for the role (P11, K22).
+            from tasks.models import settings as model_settings
+            settings = model_settings.hire_default(self.store.path.parent, profile)
         if actor == 'human':
             self.configure(c, area['domainId'], reference, profile=profile, settings=settings)
         role, signature = self.pool_role(profile), self.signature(settings, profile)

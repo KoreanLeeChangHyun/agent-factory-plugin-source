@@ -4,7 +4,7 @@ import json
 from execution import policy as execution_policy
 from storage.errors import ContractError
 from hooks import orchestrator_guard, subagent_guard, team_inbox
-from execution import tool_server_launch
+from execution.tools import launch as tool_server_launch
 from .capabilities import EFFORTS, EFFORT_ALIASES
 
 # Nearest Claude permission mode for each Agent Factory sandbox type. Claude tool permissions are

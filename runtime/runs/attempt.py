@@ -423,8 +423,8 @@ def run_codex_attempt(
                 runtime.update_json(state_path, state_path.parent / ".state.lock",
                             lambda value: value.update({"contextUsage": {**(value.get("contextUsage") or {}), **context_usage}}))  # noqa: B023 - update_json calls the lambda before the next iteration
             if event.get("type") == "provider.rate_limits":
-                limits = {key: event[key] for key in ("fiveHourUsedPercent", "weeklyUsedPercent",
-                                                        "fiveHourResetsAt", "weeklyResetsAt")
+                runtime.adapters.usage(state.get("provider", "codex")).record(state.get("runtimeBinding", {}).get("home"), event)  # P11 account record
+                limits = {key: event[key] for key in ("fiveHourUsedPercent", "weeklyUsedPercent", "fiveHourResetsAt", "weeklyResetsAt")
                           if type(event.get(key)) in (int, float)}
                 if limits:
                     runtime.update_json(state_path, state_path.parent / ".state.lock",
@@ -456,12 +456,6 @@ def run_codex_attempt(
                     )
                 active_session = observed
                 started = True
-                heartbeat.update(
-                    status="running",
-                    attempt=attempt,
-                    codex_pid=process.pid,
-                    codex_identity=codex_identity,
-                )
                 runtime.update_json(
                     state_path,
                     state_path.parent / ".state.lock",
@@ -471,6 +465,12 @@ def run_codex_attempt(
                             "startedAt": runtime.now(), "startDisposition": "started",
                         }
                     ),
+                )
+                heartbeat.update(  # After the state write, so its publish shows `running` (unit E3)
+                    status="running",
+                    attempt=attempt,
+                    codex_pid=process.pid,
+                    codex_identity=codex_identity,
                 )
                 session_path = runtime.session_file(project_root, str(state["agentId"]))
                 saved = {key: session[key] for key in ("model", "reasoningEffort", "fast", "goalMode") if key in session}

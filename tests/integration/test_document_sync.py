@@ -696,3 +696,22 @@ def test_selected_host_does_not_create_unselected_host_paths(tmp_path):
     assert (tmp_path / ".agents/skills/info-example/SKILL.md").read_bytes() == (source / "SKILL.md").read_bytes()
     assert not (tmp_path / ".codex").exists()
     assert not (tmp_path / ".claude").exists()
+
+
+def test_status_reports_when_each_host_copy_was_last_synced(tmp_path):
+    # Unit P16 (K29): the plugin reports the sync time; the extension no longer reads the files' clocks.
+    import os
+    from datetime import datetime, timezone
+    package(tmp_path, "skills")
+    (tmp_path / ".codex").mkdir()
+    before = json.loads(run(tmp_path, "--status", "--host", "codex").stdout)["hosts"][0]
+    assert "lastSyncedAt" not in before, "a copy never synced has no time"
+    assert run(tmp_path, "--host", "codex").returncode == 0
+    os.utime(manifest(tmp_path), ns=(1_700_000_000_123_456_789, 1_700_000_000_123_456_789))
+    batch = manifest(tmp_path).with_name("batch.json")
+    if batch.exists():
+        os.utime(batch, ns=(1_600_000_000_000_000_000, 1_600_000_000_000_000_000))
+    row = json.loads(run(tmp_path, "--status", "--host", "codex").stdout)["hosts"][0]
+    assert row["lastSyncedAt"] == "2023-11-14T22:13:20.123Z", "the newer of manifest and batch, in ISO milliseconds"
+    assert datetime.fromisoformat(row["lastSyncedAt"].replace("Z", "+00:00")) == \
+        datetime.fromtimestamp(1_700_000_000.123, timezone.utc)

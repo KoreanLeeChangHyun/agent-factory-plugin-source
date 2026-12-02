@@ -172,17 +172,6 @@ def notify_lead(runtime_root: Path, agents_root: Path, recipient: str, messages:
         return None  # A full lead queue already holds notices; the messages stay queued for the agent.
 
 
-def after_queue(runtime_root: Path, agents_root: Path, message: dict[str, Any], result: dict[str, Any]) -> None:
-    """A message that reaches an idle agent is reported to that agent's lead; direct messages are kept in a room."""
-    if result.get("duplicate"):
-        return
-    if idle(agents_root, message["to"]):
-        notify_lead(runtime_root, agents_root, message["to"], [message],
-                    "it had already finished its work when the message arrived.")
-    from conductor import rooms  # Rooms import messages, so this import stays local.
-    rooms.share_direct(runtime_root, agents_root, message)
-
-
 def write_outbox(run_directory: Path, value: dict[str, Any]) -> Path:
     """The only write an agent run makes: a file in its own run directory for the worker to relay."""
     path = run_directory / OUTBOX / f"{value['id']}.json"
@@ -288,3 +277,47 @@ def seen_record(identity: dict[str, Any], ids: list[str]) -> dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "kind": "agent-message-seen", "id": new_id("seen"),
             "outbox": "seen", "agentId": identity["agentId"], "runId": identity["runId"], "messageIds": ids,
             "createdAt": now()}
+
+
+# -- what the messages.py commands may do and what they show (unit P6, 2026-12-03) --------------------
+
+def act_as(identity: dict[str, Any] | None, actor: str | None, verb: str, run_verb: str | None = None) -> None:
+    """A run acts as itself and never as the Human; outside a run only the Human acts, with --actor human."""
+    if identity is not None and actor == "human":
+        raise ContractError("team_actor_invalid", f"An agent run cannot {run_verb or verb} as the Human")
+    if identity is None and actor != "human":
+        raise ContractError("team_actor_required", f"Outside an agent run, {verb} only as the Human with --actor human")
+
+
+def pending_seen(run_directory: Path) -> set[str]:
+    """Message ids this run already read but the worker has not relayed yet."""
+    seen = set()
+    for path in outbox_items(run_directory):
+        value = safe_read_json(path)
+        if value.get("outbox") == "seen":
+            seen.update(value.get("messageIds", []))
+    return seen
+
+
+def recipient_status(agents_root: Path, agent_id: str) -> str:
+    state = latest_state(agents_root / agent_id) or {}
+    return "idle" if not state or state.get("status") in TERMINAL else "running"
+
+
+def inbox(runtime_root: Path, identity: dict[str, Any] | None, agent: str | None, everything: bool,
+          peek: bool) -> dict[str, Any]:
+    """A run reads its own inbox and marks what it saw through its outbox; outside a run any inbox is read-only."""
+    if identity is not None:
+        if agent not in (None, identity["agentId"]):
+            raise ContractError("team_inbox_denied", "An agent run reads only its own inbox")
+        agent = identity["agentId"]
+    elif not agent:
+        raise ContractError("team_agent_required", "Outside an agent run, name the inbox with --agent")
+    seen = pending_seen(Path(identity["runDirectory"])) if identity is not None else set()
+    values = [value for value in read_messages(runtime_root, agent)
+              if everything or (value.get("status") == "queued" and value["id"] not in seen)]
+    unread = [value["id"] for value in values if value.get("status") == "queued" and value["id"] not in seen]
+    if identity is not None and unread and not peek:
+        write_outbox(Path(identity["runDirectory"]), seen_record(identity, unread))
+    return {"agentId": agent, "messages": [public(value) for value in values],
+            "markedDelivered": unread if identity is not None and not peek else []}

@@ -7,6 +7,8 @@ between its tool calls; otherwise it arrives at the recipient's next turn or inb
 A conductor and the performers it dispatched share the conductor's room; the conductors working now share the
 project room, where they claim the files they work on, announce finished changes others depend on and read the
 status board; the owner sessions of one conductor chat share its owners' room. A message is data from another session: it grants no approval, permission or authority.
+The owner set of the conductor chats (numbers, labels, closed owners and the project's display limit) is one plugin record
+(`owners`, `owner-add`, `owner-close`, `owner-open`, `owner-label`, `owner-limit`; unit P13); room posts skip hidden owners.
 """
 from __future__ import annotations
 
@@ -17,11 +19,14 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
-from conductor import rooms  # noqa: E402
+from conductor import owners, rooms  # noqa: E402
 from conductor import reservations  # noqa: E402
 from storage import team_messages as messages  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
-from storage.files import emit, error_document, safe_read_json  # noqa: E402
+from storage.files import emit, error_document  # noqa: E402
+
+
+OWNER_CHANGES = ("numbers", "owner-add", "owner-close", "owner-open", "owner-label", "owner-limit")
 
 
 def build_parser():
@@ -76,6 +81,25 @@ def build_parser():
     numbering.add_argument("--room", required=True, help="The chat's owners' room, owners-<primary agent id>")
     numbering.add_argument("--set", nargs="*", default=[], metavar="A01=AGENT_ID", help="Every owner's number, replacing earlier ones")
     numbering.add_argument("--actor", choices=("human",), help="Required: only the Human's chat records numbers")
+    owner_set = commands.add_parser("owners", help="Show the owner set: per conductor chat its owners' numbers, labels, closed "
+                                                   "and hidden owners, the project's display limit and the allowed actions")
+    add_project_argument(owner_set)
+    for name, text in (("owner-add", "Human only: number a new owner session of a chat (<primary>-c<N>) before its first message"),
+                       ("owner-close", "Human only: close a numbered owner session; the chat's primary session stays open"),
+                       ("owner-open", "Human only: reopen a closed owner session"),
+                       ("owner-label", "Human only: name the area an owner session is responsible for; an empty label removes it")):
+        change = commands.add_parser(name, help=text)
+        add_project_argument(change)
+        change.add_argument("--room", required=True, help="The chat's owners' room, owners-<primary agent id>")
+        change.add_argument("--agent", required=True, help="The owner session's agent id")
+        if name == "owner-label":
+            change.add_argument("--label", required=True, help="One line; empty removes the label")
+        change.add_argument("--actor", choices=("human",), help="Required: only the Human's chat changes the owner set")
+    limit = commands.add_parser("owner-limit", help="Human only: the project's owner display limit; open owners past it "
+                                                    "are hidden and receive no room copies")
+    add_project_argument(limit)
+    limit.add_argument("--count", type=int, required=True, help="Open owners every window shows (1 or more)")
+    limit.add_argument("--actor", choices=("human",), help="Required: only the Human's chat changes the owner set")
     listing = commands.add_parser("rooms", help="Human only: list the project's rooms with entry counts")
     add_project_argument(listing)
     room = commands.add_parser("room", help="Read a room: posts, claims, change notices and the direct messages kept there")
@@ -111,36 +135,8 @@ def build_parser():
     return parser
 
 
-# Room entry fields shown to readers; claims, change notices and runtime notices carry their forms' fields.
-ENTRY_FIELDS = ("id", "kind", "from", "to", "text", "mentions", "replyTo", "createdAt", "paths", "claimIds", "sessions")
-
-
-def room_for(agents_root, identity, requested):
-    """The room a call uses: a run its own room, or as a conductor the project room or its chat's owners' room; the
-    Human names one."""
-    if identity is None:
-        if not requested:
-            raise ContractError("room_required", "Outside an agent run, name the room with --room")
-        return requested
-    return rooms.run_room(agents_root, messages.sender_identity(identity), requested)
-
-
-def pending_seen(identity):
-    """Message ids this run already read but the worker has not relayed yet."""
-    seen = set()
-    for path in messages.outbox_items(Path(identity["runDirectory"])):
-        value = safe_read_json(path)
-        if value.get("outbox") == "seen":
-            seen.update(value.get("messageIds", []))
-    return seen
-
-
-def recipient_status(agents_root, agent_id):
-    state = messages.latest_state(agents_root / agent_id) or {}
-    return "idle" if not state or state.get("status") in messages.TERMINAL else "running"
-
-
 def main(argv=None):
+    """Parse, bind the project and the calling run, then let the runtime check and apply the command (unit P6)."""
     try:
         args = build_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
         binding = runtime_paths.resolve(args.project_root, home=args.runtime_home, project_id=args.project_id)
@@ -148,176 +144,55 @@ def main(argv=None):
             raise ContractError("project_uninitialized", "project has no registered runtime")
         runtime_root, agents_root = Path(binding["runtimeRoot"]), Path(binding["agentsRoot"])
         identity = messages.caller(agents_root)
-        result = {}
-        if args.command == "peers":
-            agent = args.agent or (identity or {}).get("agentId")
-            if not agent:
-                raise ContractError("team_agent_required", "Outside an agent run, name the agent with --agent")
-            if not messages.agent_exists(agents_root, agent):
-                raise ContractError("message_recipient_unknown", f"No agent `{agent}` exists in this project")
-            result = rooms.peers(agents_root, agent)
-        elif args.command == "reserve":
-            if identity is None:
-                raise ContractError("reservation_denied", "Only an owner run reserves its own start")
-            sender = messages.sender_identity(identity)
-            due = reservations.due_time(args.minutes, args.at)
-            reservations.check(runtime_root, agents_root, sender.get("agentId") or "", due, args.note, args.importance)
-            value = messages.outbox_project("reserve", dueAt=due, note=args.note, importance=args.importance)
-            messages.write_outbox(Path(identity["runDirectory"]), value)
-            result = {"id": value["id"], "dueAt": due, "importance": args.importance, "status": "outbox",
-                      "delivery": "The runtime records it within seconds; the chat starts you once at that time."}
-        elif args.command == "reservations":
-            if identity is not None:
-                room = rooms.owners_room(identity["agentId"])
-            elif args.room:
-                room = args.room
-            else:
-                raise ContractError("room_required", "Outside an agent run, name the owners' room with --room")
-            result = {"room": room, "reservations": reservations.listing(runtime_root, room, everything=args.all),
-                      "maxPending": reservations.MAX_PENDING}
-        elif args.command == "unreserve":
-            if identity is not None:
-                if args.actor == "human":
-                    raise ContractError("team_actor_invalid", "An agent run cannot act as the Human")
-                value = messages.outbox_project("unreserve", reservationId=args.id)
-                messages.write_outbox(Path(identity["runDirectory"]), value)
-                result = {"id": value["id"], "reservationId": args.id, "status": "outbox"}
-            elif args.actor != "human":
-                raise ContractError("team_actor_required", "Outside an agent run, cancel only as the Human with --actor human")
-            else:
-                result = reservations.cancel(runtime_root, agents_root, args.room, args.id)
-        elif args.command == "reservation-done":
-            if identity is not None or args.actor != "human":
-                raise ContractError("team_actor_required", "Only the Human's chat records a started reservation")
-            result = reservations.finish(runtime_root, args.room, args.id, args.status)
-        elif args.command == "numbers":
-            if identity is not None or args.actor != "human":
-                raise ContractError("team_actor_required", "Only the Human's chat records owner numbers, with --actor human")
-            assignments = {}
-            for item in args.set:
-                key, separator, agent = item.partition("=")
-                if not separator:
-                    raise ContractError("owner_number_invalid", f"`{item}` is not NUMBER=AGENT_ID")
-                assignments[key] = agent
-            result = rooms.set_numbers(runtime_root, agents_root, args.room, assignments)
-        elif args.command == "rooms":
-            if identity is not None:
-                raise ContractError("room_denied", "A run reads only its own rooms; use room")
-            result = {"rooms": rooms.listing(runtime_root)}
-        elif args.command in ("post", "room"):
-            room = room_for(agents_root, identity, args.room)
-            try:
-                members = rooms.members(agents_root, room)
-            except ContractError:
-                # A removed lead session leaves its recorded conversation; the Human can still read it, no one can post.
-                if identity is not None or args.command != "room" or not rooms.directory(runtime_root, room).is_dir():
-                    raise
-                members = []
-            if args.command == "room":
-                if args.limit < 0:
-                    raise ContractError("room_limit_invalid", "--limit is 0 or more")
-                values, unreadable = rooms.read(runtime_root, room, args.limit or None)
-                entries = [{key: value.get(key) for key in ENTRY_FIELDS if key in value} for value in values]
-                # Everyone who speaks or is addressed, including agents a later lead has since taken over.
-                named = {*members, *(entry.get("to") for entry in entries),
-                         *((entry.get("from") or {}).get("agentId") for entry in entries),
-                         *(session for entry in entries for session in entry.get("sessions") or [])}
-                profiles = {agent: rooms.profile(agents_root, agent) for agent in sorted(name for name in named if name)}
-                result = {"room": room, "roomKind": rooms.kind(room), "members": members, "entries": entries,
-                          "profiles": {agent: value for agent, value in profiles.items() if value},
-                          **({"unreadable": unreadable} if unreadable else {})}
-                if room == rooms.PROJECT:
-                    result["status"] = rooms.status(runtime_root, agents_root)
-            else:
-                text = messages.message_text(args.message, args.message_file)
-                if identity is not None:
-                    if args.actor == "human":
-                        raise ContractError("team_actor_invalid", "An agent run cannot post as the Human")
-                    value = messages.outbox_post(identity, room, text)
-                    messages.write_outbox(Path(identity["runDirectory"]), value)
-                    result = {"id": value["id"], "room": room, "status": "outbox",
-                              "delivery": "The runtime posts it within seconds; working members receive it between tool calls."}
-                elif args.actor != "human":
-                    raise ContractError("team_actor_required", "Outside an agent run, post only as the Human with --actor human")
-                else:
-                    result = {**rooms.post(runtime_root, agents_root, messages.sender_identity(None), room, text),
-                              "status": "posted"}
-        elif args.command in ("claim", "change"):
-            if identity is None:
-                raise ContractError("conductor_required", "Only a conductor's run claims files or announces changes")
-            sender = messages.sender_identity(identity)
-            rooms.is_conductor(agents_root, sender)
-            paths = rooms.paths_of(args.paths)
-            if args.command == "claim":
-                value = messages.outbox_project("claim", paths=paths, text=messages.message_text(args.intent, None))
-                overlaps = rooms.conflicts_preview(runtime_root, agents_root, sender, paths)
-                result = {"id": value["id"], "paths": paths, "status": "outbox", "overlaps": overlaps,
-                          "delivery": ("The runtime records it within seconds. "
-                                       + ("It overlaps the claims listed; both conductors are told and must agree before "
-                                          "editing those files." if overlaps else "No other conductor claims these paths now."))}
-            else:
-                value = messages.outbox_project("change", paths=paths, text=messages.message_text(args.message, args.message_file))
-                result = {"id": value["id"], "paths": paths, "status": "outbox",
-                          "delivery": "Conductors whose claims these paths touch receive it in full within seconds."}
-            messages.write_outbox(Path(identity["runDirectory"]), value)
-        elif args.command == "release":
-            if identity is not None:
-                if args.actor == "human":
-                    raise ContractError("team_actor_invalid", "An agent run cannot release as the Human")
-                rooms.is_conductor(agents_root, messages.sender_identity(identity))
-                value = messages.outbox_project("release", claimIds=args.claim or [], all=bool(args.all))
-                messages.write_outbox(Path(identity["runDirectory"]), value)
-                result = {"id": value["id"], "status": "outbox"}
-            elif args.actor != "human":
-                raise ContractError("team_actor_required", "Outside an agent run, release only as the Human with --actor human")
-            else:
-                result = rooms.release(runtime_root, agents_root, messages.sender_identity(None), args.claim, args.all)
-        elif args.command == "status":
-            if identity is not None:
-                rooms.is_conductor(agents_root, messages.sender_identity(identity))
-            result = {"status": rooms.status(runtime_root, agents_root)}
-        elif args.command == "send":
-            text = messages.message_text(args.message, args.message_file)
-            if identity is not None:
-                if args.actor == "human":
-                    raise ContractError("team_actor_invalid", "An agent run cannot send as the Human")
-                sender = messages.sender_identity(identity)
-                # An owner may name another owner of its chat by its number (`--to A02`).
-                args.to = rooms.resolve_recipient(runtime_root, agents_root, sender.get("agentId"), args.to)
-                duplicate = messages.check_send(runtime_root, agents_root, sender, args.to, text)
-                if duplicate is not None:
-                    result = {"id": duplicate, "status": "queued", "duplicate": True}
-                else:
-                    value = messages.outbox_message(identity, args.to, text, args.reply_to)
-                    messages.write_outbox(Path(identity["runDirectory"]), value)
-                    result = {"id": value["id"], "status": "outbox", "duplicate": False,
-                              "delivery": ("The runtime relays it within seconds. A working recipient receives it between "
-                                           "tool calls; otherwise at its next turn or inbox check.")}
-            else:
-                if args.actor != "human":
-                    raise ContractError("team_actor_required", "Outside an agent run, send only as the Human with --actor human")
-                message = messages.record(messages.sender_identity(None), args.to, text, args.reply_to)
-                result = messages.queue(runtime_root, agents_root, message)
-                messages.after_queue(runtime_root, agents_root, message, result)
-            result.update(to=args.to, recipientStatus=recipient_status(agents_root, args.to))
+        command = args.command
+        if command == "peers":
+            result = rooms.peers_of(agents_root, identity, args.agent)
+        elif command == "reserve":
+            result = reservations.reserve_as(runtime_root, agents_root, identity, args.minutes, args.at, args.note,
+                                             args.importance)
+        elif command == "reservations":
+            result = reservations.listing_of(runtime_root, identity, args.room, args.all)
+        elif command == "unreserve":
+            result = reservations.cancel_as(runtime_root, agents_root, identity, args.room, args.id, args.actor)
+        elif command == "reservation-done":
+            result = reservations.finish_as(runtime_root, identity, args.room, args.id, args.status, args.actor)
+        elif command == "numbers":
+            result = rooms.numbers_as(runtime_root, agents_root, identity, args.room, args.set, args.actor)
+        elif command == "owners":
+            result = owners.view_of(runtime_root, agents_root)
+        elif command == "owner-add":
+            result = owners.add_as(runtime_root, identity, args.room, args.agent, args.actor)
+        elif command in ("owner-close", "owner-open"):
+            result = owners.close_as(runtime_root, identity, args.room, args.agent, command == "owner-close", args.actor)
+        elif command == "owner-label":
+            result = owners.label_as(runtime_root, agents_root, identity, args.room, args.agent, args.label, args.actor)
+        elif command == "owner-limit":
+            result = owners.limit_as(runtime_root, identity, args.count, args.actor)
+        elif command == "rooms":
+            result = rooms.rooms_of(runtime_root, identity)
+        elif command == "room":
+            result = rooms.view(runtime_root, agents_root, identity, args.room, args.limit)
+        elif command == "post":
+            result = rooms.post_as(runtime_root, agents_root, identity, args.room, args.message, args.message_file,
+                                   args.actor)
+        elif command == "claim":
+            result = rooms.claim_as(runtime_root, agents_root, identity, args.paths, args.intent)
+        elif command == "change":
+            result = rooms.change_as(agents_root, identity, args.paths, args.message, args.message_file)
+        elif command == "release":
+            result = rooms.release_as(runtime_root, agents_root, identity, args.claim, args.all, args.actor)
+        elif command == "status":
+            result = rooms.status_of(runtime_root, agents_root, identity)
+        elif command == "send":
+            result = rooms.send_as(runtime_root, agents_root, identity, args.to, args.message, args.message_file,
+                                   args.reply_to, args.actor)
         else:
-            if identity is not None:
-                if args.agent not in (None, identity["agentId"]):
-                    raise ContractError("team_inbox_denied", "An agent run reads only its own inbox")
-                agent = identity["agentId"]
-            elif args.agent:
-                agent = args.agent
-            else:
-                raise ContractError("team_agent_required", "Outside an agent run, name the inbox with --agent")
-            seen = pending_seen(identity) if identity is not None else set()
-            values = [value for value in messages.read_messages(runtime_root, agent)
-                      if args.all or (value.get("status") == "queued" and value["id"] not in seen)]
-            unread = [value["id"] for value in values if value.get("status") == "queued" and value["id"] not in seen]
-            if identity is not None and unread and not args.peek:
-                messages.write_outbox(Path(identity["runDirectory"]), messages.seen_record(identity, unread))
-            result = {"agentId": agent, "messages": [messages.public(value) for value in values],
-                      "markedDelivered": unread if identity is not None and not args.peek else []}
-        emit({"schemaVersion": 1, "kind": "team-messages-result", "command": args.command, **result}, sys.stdout)
+            result = messages.inbox(runtime_root, identity, args.agent, args.all, args.peek)
+        if command in OWNER_CHANGES:
+            # The owner set changed: the project snapshot shows it (a display failure never undoes the change).
+            from screen import publish
+            publish.publish_quietly(binding["projectRoot"])
+        emit({"schemaVersion": 1, "kind": "team-messages-result", "command": command, **result}, sys.stdout)
         return 0
     except (ContractError, OSError, ValueError) as error:
         emit(error_document(getattr(error, "code", "messages_failed"), str(error)), sys.stdout)

@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from native_fixtures import runtime
+from adapters import adapter
 from execution import compaction
 from adapters.codex import transport
 from adapters.claude import control as claude_compaction
@@ -189,9 +190,9 @@ class CompactCommandTests(unittest.TestCase):
     def test_antigravity_is_unsupported(self):
         agent = self.agent("antigravity", "agy-a")
         self.assertEqual(self.compact(agent)["status"], "unsupported")
-        self.assertFalse(compaction.supported("antigravity"))
-        self.assertTrue(compaction.supported("codex"))
-        self.assertTrue(compaction.supported("claude"))
+        self.assertFalse(compaction.supported("antigravity", adapter))
+        self.assertTrue(compaction.supported("codex", adapter))
+        self.assertTrue(compaction.supported("claude", adapter))
 
     def test_a_session_without_a_conversation_has_nothing_to_compact(self):
         agent = self.agent(session_id=None)

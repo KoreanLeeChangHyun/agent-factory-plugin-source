@@ -1,12 +1,14 @@
 """Synchronize selected project Skill hosts from the authoritative docs/skills source."""
 
 from contextlib import ExitStack, contextmanager, nullcontext
+from datetime import datetime, timezone
 import difflib
 import hashlib
 import json
 import os
 import re
 from pathlib import Path
+import stat
 import tempfile
 import subprocess
 
@@ -263,6 +265,22 @@ def classify_file(root, state_dir, source, target, base, wanted, actual):
     return "conflict" if 0 < merged.returncode < 128 else "merge-unavailable"
 
 
+def last_synced(state_dir):
+    """When a sync last changed this copy (unit P16, K29): the newer modification time of the sync manifest and
+    batch record, which only a sync writes, as ISO 8601 UTC with milliseconds; None before the first sync."""
+    newest = 0
+    for name in ("manifest.json", "batch.json"):
+        try:
+            info = os.lstat(state_dir / name)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            newest = max(newest, info.st_mtime_ns // 1_000_000)
+    if not newest:
+        return None
+    return datetime.fromtimestamp(newest // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{newest % 1000:03d}Z"
+
+
 def status(root, *, hosts=HOSTS):
     """Read-only diagnosis. A disk revision never asserts a running session consumed it."""
     root = root.resolve(strict=True)
@@ -317,6 +335,9 @@ def status(root, *, hosts=HOSTS):
             if backups.exists():
                 row["backups"] = [str(path.relative_to(root)) for path in sorted(backups.iterdir())
                                   if path.is_dir() and not path.is_symlink()]
+            synced = last_synced(state_dir)
+            if synced:
+                row["lastSyncedAt"] = synced
             if host_snapshot(root, host) != observed:
                 raise ValueError("Destination changed during diagnosis; refresh status")
         except (OSError, ValueError, TypeError) as error:

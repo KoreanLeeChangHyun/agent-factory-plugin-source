@@ -109,7 +109,7 @@ if __name__ == '__main__':
 
 
 class AdapterStructureTests(unittest.TestCase):
-    COMMON_MODULES = {"__init__", "capabilities", "policy", "preflight", "command", "events", "transport", "control"}
+    COMMON_MODULES = {"__init__", "capabilities", "policy", "preflight", "command", "events", "transport", "control", "usage"}
 
     def test_every_provider_has_the_common_module_layout(self):
         adapters_root = Path(__file__).parents[2] / 'runtime' / 'adapters'

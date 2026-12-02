@@ -24,6 +24,9 @@ SOURCES = (
     ("lessons-learned", "docs/lessons-learned", "canonical"),
 )
 REQUIRED_METADATA = ("document-type", "category", "domain", "name")
+# Documents under these folders are records (lessons and history): the viewer lists them newest first with their
+# date, outside the recent documents (unit P16, K28). Each entry carries `record`; the roots classify other files.
+RECORD_ROOTS = ("docs/lessons-learned/", "docs/refined/history/")
 CONTRACT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 CONTRACT_FILE = re.compile(r"contract-v([1-9][0-9]{0,5})\.md")
 DIRECT_EXECUTION = "direct-execution"
@@ -349,6 +352,7 @@ def build_catalog(root: Path, documents_root=None) -> dict:
                     if kind == "progress":
                         entry["location"] = "legacy"
             entry.setdefault("location", location)
+            entry["record"] = (Path(entry["packagePath"]).as_posix() + "/").startswith(RECORD_ROOTS)
             identity = tuple(entry[field] for field in ("documentType", "category", "domain", "name"))
             if identity in identities:
                 raise ValueError(
@@ -370,4 +374,5 @@ def build_catalog(root: Path, documents_root=None) -> dict:
         "schemaVersion": "0.1.0",
         "kind": "document-catalog",
         "documents": documents,
+        "recordRoots": list(RECORD_ROOTS),
     }

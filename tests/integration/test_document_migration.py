@@ -152,7 +152,8 @@ def test_symlinks_and_escaping_paths_are_rejected(tmp_path):
 
 def test_storage_layout_lossless_preview_apply_and_resume(tmp_path, monkeypatch):
     import runtime_test_home  # noqa: F401
-    from storage import document_migration as migration, paths
+    from documents import migration
+    from storage import paths
     from catalog_documents import build_catalog
     from search_documents import search
     import lessons
@@ -238,7 +239,8 @@ def test_storage_layout_lossless_preview_apply_and_resume(tmp_path, monkeypatch)
 
 def test_storage_layout_conflicts_dirty_exclusions_and_language(tmp_path):
     import runtime_test_home  # noqa: F401
-    from storage import document_migration as migration, paths
+    from documents import migration
+    from storage import paths
     root = tmp_path / 'project'
     root.mkdir()
     paths.resolve(root, create=True)
@@ -280,7 +282,8 @@ def test_storage_layout_conflicts_dirty_exclusions_and_language(tmp_path):
 
 def test_selected_body_language_preserves_original_text_and_source_language(tmp_path):
     import runtime_test_home  # noqa: F401
-    from storage import document_migration as migration, paths
+    from documents import migration
+    from storage import paths
     import lessons
     root = tmp_path / 'project'
     root.mkdir()

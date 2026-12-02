@@ -16,7 +16,9 @@ from typing import Any, Mapping
 from storage.errors import ContractError
 
 NAMES = ("canAnswer", "canApprove", "canCancel", "canStop", "canDelete", "canWithdraw", "canEdit", "canFork",
-         "canReset", "canCompact", "canGoal", "canRename", "canAddOwner", "canHandoff")
+         "canReset", "canCompact", "canGoal", "canRename", "canAddOwner", "canHandoff",
+         # Unit P13: closing an owner session of a conductor chat.
+         "canClose")
 # The command a Human instruction to a worker applies (`loop.py steer|revise|start`), carried by a task's actions.
 WORKER_COMMANDS = ("steer", "revise", "start")
 
@@ -28,10 +30,15 @@ REASONS = {
     "decision_answered": "a later message in the conversation already answered this decision",
     "decision_not_open": "the run is not waiting for a decision",
     "decision_not_approval": "the decision asks for an answer, not an approval",
+    "decision_irreversible": "the response names irreversible operations; reply and name the ones you approve",
     "decision_stale": "the task loop is no longer waiting for this decision",
     "intent_stale": "the question belongs to an earlier conversation or request revision",
     "intent_answer_conflict": "the question already has an answer",
     "intent_invalid": "the request the question belongs to is closed",
+    # Queue ledger inputs (unit P10)
+    "queue_item_dispatching": "the input already left with a batch that is being sent",
+    "queue_item_started": "a run already took the input",
+    "queue_item_withdrawn": "the input was already withdrawn",
     # Goal
     "goal_role_invalid": "Goal controls belong to Main",
     "goal_control_pending": "an earlier Goal control is still being applied to the running turn",
@@ -46,6 +53,11 @@ REASONS = {
     "worker_command_unsupported": "the worker has no recorded task to take its settings from",
     "worker_rework_busy": "the worker is running another task",
     "worker_rework_scope": "the task does not belong to this worker",
+    # The owner set of the conductor chats (unit P13)
+    "owner_limit_reached": "the open owners already reach the project's owner limit",
+    "owner_primary": "the chat's primary session stays open",
+    "owner_closed": "the owner is already closed",
+    "owner_not_started": "the owner session has no run yet",
 }
 
 

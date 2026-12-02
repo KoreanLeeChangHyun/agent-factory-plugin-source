@@ -99,8 +99,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
     docs_git_parser = commands.add_parser("docs-git", help="Report or prepare Git handling of the managed docs/ tree")
     add_project_argument(docs_git_parser)
-    docs_git_parser.add_argument("docs_git_action", choices=("status", "apply", "unignore"),
-                                 help="unignore removes the reported project rule that ignores docs/ in project mode")
+    docs_git_parser.add_argument("docs_git_action", choices=("status", "apply", "unignore", "init", "untrack"),
+                                 help="unignore removes the reported project rule that ignores docs/ in project mode; "
+                                      "init creates the project repository when none exists; untrack removes the "
+                                      "reported tracked-but-ignored docs files from the index, keeping them on disk")
     docs_git_parser.add_argument("--mode", choices=("project", "separate", "local"),
                                  help="apply: docs in the project repository, its own repository, or local only")
 
@@ -142,6 +144,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     add_request_arguments(send_parser)
     send_parser.add_argument("--agent", required=True)
     send_parser.add_argument("--codex")
+    send_parser.add_argument("--provider-move-reference",
+                             help="Source of the Human decision (e.g. message:<id>) to move an idle Main conversation to --model's "
+                                  "provider in this same send; the move is returned when the run is refused")
     execution_policy.add_policy_arguments(send_parser)
 
     for name in ("status", "result", "cancel"):
@@ -196,7 +201,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     worktree_parser = commands.add_parser("worktree", help="Manage a conversation's isolated Git worktree")
     add_project_argument(worktree_parser)
     worktree_parser.add_argument("--agent", required=True)
-    worktree_parser.add_argument("action", choices=("status", "create", "merge", "repositories"))
+    worktree_parser.add_argument("action", choices=("status", "create", "merge", "repositories", "branch", "merge-preview"))
     worktree_parser.add_argument("--changes", choices=("reject", "keep", "copy"), default="reject")
     worktree_parser.add_argument("--path", type=Path)
     worktree_parser.add_argument("--repository", type=Path)

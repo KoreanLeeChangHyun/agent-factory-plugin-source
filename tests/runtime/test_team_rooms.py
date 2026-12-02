@@ -17,6 +17,7 @@ from unittest import mock
 
 import messages as messages_cli
 from conductor import rooms
+from conductor.performers import outbox as outbox_relay
 from execution import team_context
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
@@ -26,6 +27,9 @@ from storage.errors import ContractError
 
 class Runtime:
     runtime_paths = runtime_paths
+    # The runs host serves the conductor layer to execution (unit P5).
+    conductor_rooms = rooms
+    performer_outbox = outbox_relay
 
 
 class TeamRoomTests(unittest.TestCase):
@@ -65,7 +69,7 @@ class TeamRoomTests(unittest.TestCase):
         return json.loads(output.getvalue())
 
     def relay(self, state):
-        return team_context.relay(self.runtime_root, self.agents, team_context.run_identity(state))
+        return outbox_relay.relay(self.runtime_root, self.agents, team_context.run_identity(state))
 
     def inbox(self, agent_id):
         return team_messages.read_messages(self.runtime_root, agent_id)

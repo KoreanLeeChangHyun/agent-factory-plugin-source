@@ -14,7 +14,7 @@ def read_record(path, root=None):
     return body_store.read(root or path.parents[3], path, path.parents[3])
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location('lesson_capture_test_module', ROOT / 'runtime/execution/lessons.py')
+spec = importlib.util.spec_from_file_location('lesson_capture_test_module', ROOT / 'runtime/execution/context/lessons.py')
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 

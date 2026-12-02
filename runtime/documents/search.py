@@ -19,7 +19,9 @@ def snapshot(root, entry, observer=None):
     if observer is not None:
         observer(bodies)
     hashes = {path: hashlib.sha256(body).hexdigest() for path, body in bodies.items()}
-    revision = hashlib.sha256(json.dumps([entry, hashes], ensure_ascii=False,
+    # `record` is the viewer's listing class (unit P16), not document content: revisions stay as before.
+    content = {key: value for key, value in entry.items() if key != 'record'}
+    revision = hashlib.sha256(json.dumps([content, hashes], ensure_ascii=False,
                                        sort_keys=True).encode('utf-8')).hexdigest()
     return bodies, hashes, revision
 
@@ -96,6 +98,7 @@ def read_document(root, path, anchor=None, revision=None, documents_root=None, o
                 entry['location'] = location
     if entry is None:
         raise ValueError('Read path is not a canonical Document content path')
+    entry = {key: value for key, value in entry.items() if key != 'record'}  # Reads carry the document as before.
     bodies, hashes, current = snapshot(root, entry, observer)
     allowed = entry.get('contentPaths') or [entry['contentPath']]
     if path not in allowed and path != entry['metadataPath']:

@@ -167,9 +167,104 @@ COMMANDS = {
     "P6 messages": [
         ("messages.py", "inbox", "--agent", "main-one"),
         ("messages.py", "inbox"),
+        # Unit P6 moved the permission checks, outbox writes and room projection into the runtime.
+        ("messages.py", "peers", "--agent", "main-one"),
+        ("messages.py", "peers"),
+        ("messages.py", "send", "--to", "main-one", "--message", "hi"),
+        ("messages.py", "send", "--to", "main-one", "--message", "hi", "--actor", "human"),
+        ("messages.py", "post", "--room", "main-one", "--message", "hi"),
+        ("messages.py", "post", "--room", "main-one", "--message", "posted", "--actor", "human"),
+        ("messages.py", "claim", "--paths", "src", "--intent", "x"),
+        ("messages.py", "release", "--all", "--actor", "human"),
+        ("messages.py", "status"),
+        ("messages.py", "rooms"),
+        ("messages.py", "room", "--room", "main-one"),
+        ("messages.py", "room", "--room", "project"),
+        ("messages.py", "room"),
+        ("messages.py", "numbers", "--room", "owners-main-one", "--set", "A01=main-one", "--actor", "human"),
+        ("messages.py", "reservations", "--room", "owners-main-one"),
+        ("messages.py", "unreserve", "--id", "res-missing", "--room", "owners-main-one", "--actor", "human"),
+        ("messages.py", "inbox", "--agent", "main-one", "--all"),
+    ],
+    # Unit P10: the queue ledger's commands, the agent snapshot's `queue`, an edit refused without its id, and a fork
+    # whose new agent id the plugin creates.
+    "P10 queue": [
+        ("conductor_queue.py", "enqueue", "--agent", "main-one", "--input-json",
+         '{{"dispatchId": "dispatch-p10", "messageId": "m-p10", "text": "hello", "execution": {{"model": "m"}}}}'),
+        ("conductor_queue.py", "enqueue", "--agent", "main-one", "--input-json", '{{"dispatchId": "dispatch-queue-x", "text": "x"}}'),
+        ("conductor_queue.py", "queue", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "agent", "--agent", "main-one"),
+        ("conductor_queue.py", "take", "--agent", "main-one"),
+        ("conductor_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-p10"),
+        ("conductor_queue.py", "requests"),
+        ("conductor_queue.py", "start-failed", "--agent", "main-one", "--dispatch-id", "dispatch-queue-missing",
+         "--code", "provider_unavailable"),
+        ("conductor_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-missing"),
+        ("rewind.py", "conversation", "--agent", "main-one", "--to-run", "{completed}", "--send-file", "edit.json"),
+        ("fork.py", "create", "--from-agent", "main-one", "--from-run", "{completed}"),
     ],
     "P7 records": [
         ("operation_records.py", "query"),
+    ],
+    # Unit P11: the plugin-owned model settings, their one-time import and the catalog snapshot's added fields.
+    "P11 settings": [
+        ("settings.py", "set", "--json",
+         '{{"execution": {{"workIsolation": true}}, "observedModels": {{"candidates": [{{"id": "gpt-6-astra"}}]}}}}'),
+        ("settings.py", "set", "--json", '{{"roles": {{"work": {{"model": ""}}}}}}'),
+        ("settings.py", "set", "--expected-revision", "0", "--json", "{{}}"),
+        ("settings.py", "import", "--json",
+         '{{"kind": "extension-settings", "schemaVersion": 1, "workIsolation": false, "agentSets": []}}'),
+        ("settings.py", "import", "--json", '{{"kind": "extension-settings", "schemaVersion": 1}}'),
+        ("settings.py", "show"),
+        ("screen.py", "show", "--kind", "catalog"),
+    ],
+    # Unit P16: the plugin decides the document audit, docs Git actions, catalog listing class and sync times.
+    "P16 documents": [
+        ("exec.py", "docs-git", "status"),
+        ("experience.py", "sync-status"),
+        ("exec.py", "docs-git", "untrack"),
+        ("experience.py", "docs-audit", "--input-json", '{{"language": "ko"}}'),
+        ("experience.py", "docs-audit-set", "--input-json", '{{"interval": "custom", "hours": 1}}'),
+        ("experience.py", "docs-audit-record", "--input-json", '{{"messageId": "m-p16", "agentId": "main-one"}}'),
+    ],
+    # Unit P12: background judgements as plugin commands, and the project snapshot's `background` and `helpers`.
+    "P12 background": [
+        ("background.py", "heal"),
+        ("background.py", "sweep"),
+        ("background.py", "reports"),
+        ("background.py", "reservations"),
+        ("background.py", "helpers", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "project"),
+    ],
+    # Unit P13: the owner set of the conductor chats and the project snapshot's `owners`.
+    "P13 owners": [
+        ("messages.py", "owner-limit", "--count", "3", "--actor", "human"),
+        ("messages.py", "owner-add", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
+        ("messages.py", "owner-label", "--room", "owners-main-one", "--agent", "main-one", "--label", "x", "--actor", "human"),
+        ("messages.py", "owner-close", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
+        ("messages.py", "owner-open", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
+        ("messages.py", "owner-close", "--room", "owners-main-one", "--agent", "main-one", "--actor", "human"),
+        ("messages.py", "owners"),
+        ("screen.py", "show", "--kind", "project"),
+    ],
+    # Unit P14: routing on the conductor queue, the routing log and the project's one conductor chat.
+    "P14 routing": [
+        ("conductor_queue.py", "designation"),
+        ("conductor_queue.py", "conductor-on", "--chat-id", "panel-one", "--agent", "main-one"),
+        ("conductor_queue.py", "conductor-on", "--chat-id", "panel-two"),
+        ("conductor_queue.py", "conductor-off"),
+        ("conductor_queue.py", "route", "--agent", "main-one", "--chat-id", "panel-one", "--enqueue", "--input-json",
+         '{{"text": "1번에 확인", "messageId": "m-p14", "dispatchId": "dispatch-m-p14"}}'),
+        ("conductor_queue.py", "route", "--agent", "main-one", "--input-json", '{{"text": "다음 일"}}',
+         "--router-answer-json", '{{"agentId": "main-invented", "continuation": false}}'),
+        ("conductor_queue.py", "reroute", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "project"),
+    ],
+    # Unit P15: the Work Unit rules and the default-branch evidence as plugin commands.
+    "P15 work units": [
+        ("exec.py", "worktree", "--agent", "main-one", "repositories"),
+        ("exec.py", "worktree", "--agent", "main-one", "branch", "--name", "My task"),
+        ("exec.py", "worktree", "--agent", "main-one", "merge-preview"),
     ],
 }
 

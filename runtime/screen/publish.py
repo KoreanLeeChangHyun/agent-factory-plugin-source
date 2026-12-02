@@ -6,6 +6,7 @@
 - `refresh(project_root, agents=None, force=False)`: rewrite the snapshots that are missing or stale
   (`screen.py refresh`); with `agents` only those agents' snapshots besides the project and catalog.
 - `history_page(...)`: write one history page (`screen.py history`).
+- `run_events(path)`: append a running run's new events to its `events` snapshot (the run worker, unit E3).
 
 A display failure never undoes or blocks the work that changed the state: `publish_quietly` reports it on stderr.
 """
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 from contracts import screen as contract
 from screen import agent, catalog, history, project, store
@@ -82,6 +83,20 @@ def publish_quietly(project_root=None, *, path=None) -> list[dict[str, Any]]:
         except OSError:
             pass
     return []
+
+
+def run_events(path) -> Callable[[], dict[str, Any]] | None:
+    """A function appending one run's new provider events to its `events` snapshot, for the run worker that writes
+    them (unit E3: the live display reads only the snapshot); None when the run's project is not registered.
+    `path` is the run's state file."""
+    from screen import events
+    state = Path(path)
+    try:
+        location = store.locate(runtime_paths.project_for(state))
+    except (ContractError, OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None
+    agent_id, run_id = state.parent.parent.parent.name, state.parent.name
+    return lambda: events.sync(location, agent_id, run_id)
 
 
 def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = False) -> dict[str, Any]:

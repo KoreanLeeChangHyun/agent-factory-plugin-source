@@ -801,3 +801,28 @@ def test_reused_catalog_refreshes_metadata_and_dependency_hashes(tmp_path):
         dependency.symlink_to(entry)
         with pytest.raises(ValueError, match='Symlinks'):
             search_documents.read_document(tmp_path, path, catalog=catalog)
+
+
+def test_catalog_marks_records_for_the_document_listing(tmp_path):
+    # Unit P16 (K28): the plugin decides which documents the viewer lists as records (lessons and history).
+    refined(tmp_path)
+    history = tmp_path / "docs/refined/history/history-release-notes"
+    history.mkdir(parents=True)
+    (history / "SKILL.md").write_text(
+        "---\nname: release-notes\nmetadata:\n  document-type: processed\n  category: history\n"
+        "  domain: null\n  name: release-notes\n  language: en\n---\n\n# Notes\n", encoding="utf-8")
+    lessons = tmp_path / "docs/lessons-learned"
+    lessons.mkdir(parents=True)
+    (lessons / "dependency.json").write_text(json.dumps({
+        "schemaVersion": 1, "id": "dependency", "category": "error", "title": "t", "language": "en", "scope": "test",
+        "status": "unresolved", "occurrences": [{"cause": "c", "solution": "s"}], "applications": [], "candidates": [],
+        "publications": []}), encoding="utf-8")
+    result = run(CATALOG, tmp_path)
+    assert result.returncode == 0, result.stderr
+    catalog = json.loads(result.stdout)
+    assert catalog["recordRoots"] == ["docs/lessons-learned/", "docs/refined/history/"]
+    assert {entry["packagePath"]: entry["record"] for entry in catalog["documents"]} == {
+        "docs/refined/analyze-refined-example": False,
+        "docs/refined/history/history-release-notes": True,
+        "docs/lessons-learned/dependency.json": True,
+    }

@@ -111,6 +111,12 @@ def build_project(base: Path) -> tuple[Path, dict, dict]:
                              "currentChild": {"agentId": "work-one", "runId": ids["decision"], "role": "work"},
                              "workflow": {"id": "workflow-one", "tasks": [{"id": "T1"}]}, "currentTaskId": "T1",
                              "stateRevision": 3, "updatedAt": "2026-12-01T00:00:00Z", "error": None})
+    # Unit P11: the plugin's model settings and one used-up account fill the catalog's added fields.
+    from tasks.models import settings
+    settings.update(Path(binding["runtimeRoot"]), binding["home"], {
+        "roles": {"work": {"model": "claude-opus-5-5", "reasoningEffort": "high"}}, "execution": {"workIsolation": True},
+        "observedModels": {"availability": "provider-catalog-observed", "candidates": [{"id": "gpt-6-astra"}, {"id": "claude-opus-5-5"}]},
+        "accountUsage": {"codex": {"weeklyUsedPercent": 97, "weeklyResetsAt": 4102444800, "reportedAt": 1764579600000}}})
     cache = Path(binding["home"]) / "cache" / "native-capabilities"
     cache.mkdir(parents=True, exist_ok=True)
     runtime_paths.write(cache / "codex.json", {"identity": "codex-1", "created": 1764600000.0, "capabilities": {

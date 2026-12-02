@@ -48,6 +48,28 @@ Required: `--room ROOM`
 - `--set A01=AGENT_ID`: Every owner's number, replacing earlier ones
 - `--actor {human}`: Required: only the Human's chat records numbers
 
+## `owners`: Show the owner set: per conductor chat its owners' numbers, labels, closed and hidden owners, the project's display limit and the allowed actions
+
+## `owner-add`: Human only: number a new owner session of a chat (<primary>-c<N>) before its first message
+Required: `--room ROOM`, `--agent AGENT`
+- `--actor {human}`: Required: only the Human's chat changes the owner set
+
+## `owner-close`: Human only: close a numbered owner session; the chat's primary session stays open
+Required: `--room ROOM`, `--agent AGENT`
+- `--actor {human}`: Required: only the Human's chat changes the owner set
+
+## `owner-open`: Human only: reopen a closed owner session
+Required: `--room ROOM`, `--agent AGENT`
+- `--actor {human}`: Required: only the Human's chat changes the owner set
+
+## `owner-label`: Human only: name the area an owner session is responsible for; an empty label removes it
+Required: `--room ROOM`, `--agent AGENT`, `--label LABEL`
+- `--actor {human}`: Required: only the Human's chat changes the owner set
+
+## `owner-limit`: Human only: the project's owner display limit; open owners past it are hidden and receive no room copies
+Required: `--count COUNT`
+- `--actor {human}`: Required: only the Human's chat changes the owner set
+
 ## `rooms`: Human only: list the project's rooms with entry counts
 
 ## `room`: Read a room: posts, claims, change notices and the direct messages kept there

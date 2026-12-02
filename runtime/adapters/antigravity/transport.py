@@ -23,13 +23,13 @@ from adapters.antigravity.control import goal_record, publish_goal
 from adapters.antigravity.events import Events  # noqa: F401
 from adapters.antigravity.capabilities import effort_levels
 from adapters.antigravity.policy import effort, native_model, validate
-from execution import checkpoints
+from execution.conversation import checkpoints
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
 from hooks import orchestrator_guard
 from storage.files import now, safe_read_json
-from runs import trace
+from storage import trace
 
 # Host markers that describe the invoking agent, never this child.
 HOST_MARKERS = ("CODEX_THREAD_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_AGENT")

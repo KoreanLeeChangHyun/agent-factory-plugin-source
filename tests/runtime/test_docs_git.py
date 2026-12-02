@@ -95,3 +95,48 @@ def test_rules_outside_project_ignore_files_are_reported_not_removed(project):
     assert found["removable"] is False and found["file"].endswith("exclude")
     with pytest.raises(ValueError):
         docs_git.unignore(root, runtime)
+
+
+def test_init_creates_a_repository_only_where_none_exists(tmp_path):
+    # Unit P16 (K27): the extension asks; the plugin runs `git init`.
+    root = tmp_path / "plain"
+    root.mkdir()
+    assert docs_git.status(root, None)["repository"] is False
+    created = docs_git.init(root, None)
+    assert created["repository"] is True and created["kind"] == "docs-git" and (root / ".git").is_dir()
+    head = (root / ".git/HEAD").read_text()
+    assert docs_git.init(root, None)["repository"] is True and (root / ".git/HEAD").read_text() == head, "idempotent"
+
+
+def test_untrack_removes_reported_files_from_the_index_only(project):
+    root, runtime = project
+    evidence = root / "docs/artifact/evidence"
+    evidence.mkdir(parents=True)
+    bundle = evidence / ("run__" + "1" * 13 + "-00000000-0000-4000-8000-000000000000.zip")
+    bundle.write_bytes(b"zip")
+    (root / "docs/kept.md").write_text("kept\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "initial")
+    with pytest.raises(ValueError):
+        docs_git.untrack(root, runtime)  # No docs mode chosen yet.
+    assert docs_git.apply(root, runtime, "project")["trackedIgnored"] == ["artifact/evidence/" + bundle.name]
+    result = docs_git.untrack(root, runtime)
+    assert result["untracked"] == ["artifact/evidence/" + bundle.name] and result["trackedIgnored"] == []
+    assert bundle.read_bytes() == b"zip", "the file stays on disk"
+    listed = subprocess.run(["git", "ls-files", "docs"], cwd=root, capture_output=True, text=True, check=True).stdout
+    assert listed.split() == ["docs/kept.md"]
+    assert docs_git.untrack(root, runtime)["untracked"] == []
+
+
+def test_untrack_in_a_separate_docs_repository(project):
+    root, runtime = project
+    docs = root / "docs"
+    (docs / "artifact/evidence").mkdir(parents=True)
+    git(docs, "init", "-q")
+    bundle = docs / "artifact/evidence" / ("run__" + "2" * 13 + "-00000000-0000-4000-8000-000000000000.zip")
+    bundle.write_bytes(b"")
+    git(docs, "add", "-A")
+    git(docs, "commit", "-qm", "initial")
+    docs_git.apply(root, runtime, "separate")
+    assert docs_git.untrack(root, runtime)["untracked"] == ["artifact/evidence/" + bundle.name]
+    assert subprocess.run(["git", "ls-files"], cwd=docs, capture_output=True, text=True, check=True).stdout == ""

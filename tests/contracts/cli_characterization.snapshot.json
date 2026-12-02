@@ -540,6 +540,1590 @@
    "workingDirectory": "<str>"
   }
  },
+ "P10 queue: conductor_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-p10\", \"messageId\": \"m-p10\", \"text\": \"hello\", \"execution\": {{\"model\": \"m\"}}}}": {
+  "exit": 0,
+  "shape": {
+   "acceptedAt": "<number>",
+   "agentId": "<str>",
+   "attachments": [],
+   "deduplicated": false,
+   "dispatchId": null,
+   "execution": {
+    "model": "<str>"
+   },
+   "id": "<str>",
+   "kind": "queue-input",
+   "messageId": "<str>",
+   "revision": "<number>",
+   "runId": null,
+   "status": "queued",
+   "text": "<str>",
+   "updatedAt": "<number>"
+  }
+ },
+ "P10 queue: conductor_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-queue-x\", \"text\": \"x\"}}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_dispatch_id",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P10 queue: conductor_queue.py queue --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "hold": null,
+   "items": {
+    "<list of>": {
+     "acceptedAt": "<number>",
+     "actions": {
+      "canWithdraw": {
+       "allowed": true
+      }
+     },
+     "agentId": "<str>",
+     "attachments": [],
+     "dispatchId": null,
+     "execution": {
+      "model": "<str>"
+     },
+     "id": "<str>",
+     "messageId": "<str>",
+     "revision": "<number>",
+     "runId": null,
+     "status": "queued",
+     "text": "<str>",
+     "updatedAt": "<number>"
+    }
+   },
+   "kind": "queue",
+   "next": {
+    "<list of>": "<str>"
+   },
+   "revision": "<number>"
+  }
+ },
+ "P10 queue: conductor_queue.py requests": {
+  "exit": 0,
+  "shape": {
+   "kind": "queue-requests",
+   "requests": {
+    "<list of>": {
+     "acceptedAt": "<number>",
+     "agentId": "<str>",
+     "id": "<str>",
+     "messageId": "<str>",
+     "next": "<str>",
+     "reason": "<str>",
+     "stage": "<str>",
+     "stalled": false,
+     "updatedAt": "<number>"
+    }
+   }
+  }
+ },
+ "P10 queue: conductor_queue.py start-failed --agent main-one --dispatch-id dispatch-queue-missing --code provider_unavailable": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "dispatchId": "<str>",
+   "items": [],
+   "kind": "queue-start-failed",
+   "retained": false
+  }
+ },
+ "P10 queue: conductor_queue.py take --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "dispatchId": "<str>",
+   "hold": null,
+   "items": {
+    "<list of>": {
+     "acceptedAt": "<number>",
+     "agentId": "<str>",
+     "attachments": [],
+     "dispatchId": "<str>",
+     "execution": {
+      "model": "<str>"
+     },
+     "id": "<str>",
+     "messageId": "<str>",
+     "revision": "<number>",
+     "runId": null,
+     "status": "dispatching",
+     "text": "<str>",
+     "updatedAt": "<number>"
+    }
+   },
+   "kind": "queue-batch",
+   "recovered": false
+  }
+ },
+ "P10 queue: conductor_queue.py withdraw --agent main-one --item-id m-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "queue_item_missing",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P10 queue: conductor_queue.py withdraw --agent main-one --item-id m-p10": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "queue_item_dispatching",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P10 queue: fork.py create --from-agent main-one --from-run {completed}": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "from": {
+    "agentId": "<str>",
+    "runId": "<str>"
+   },
+   "kind": "fork-result",
+   "mode": "<str>",
+   "provider": "codex",
+   "schemaVersion": 1
+  }
+ },
+ "P10 queue: rewind.py conversation --agent main-one --to-run {completed} --send-file edit.json": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "edit_request_invalid",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P10 queue: screen.py show --kind agent --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "actions": {
+     "canGoal": {
+      "allowed": true
+     }
+    },
+    "activeRun": null,
+    "activeRunCount": "<number>",
+    "agentId": "<str>",
+    "conversations": [],
+    "decisions": [],
+    "eventCursor": {
+     "path": "<str>",
+     "runId": "<str>",
+     "seq": "<number>"
+    },
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "goalWait": null,
+    "historyBasis": "<str>",
+    "kind": "agent",
+    "latestRun": {
+     "acceptedAt": "<str>",
+     "actions": {
+      "canCancel": {
+       "allowed": false,
+       "reason": "<str>"
+      }
+     },
+     "actor": "<str>",
+     "agentId": "<str>",
+     "attempt": "<number>",
+     "error": null,
+     "events": {
+      "path": "<str>",
+      "seq": "<number>"
+     },
+     "finishedAt": "<str>",
+     "judgement": {
+      "active": false,
+      "decisionOpen": false,
+      "ended": true
+     },
+     "maxAttempts": "<number>",
+     "provider": "codex",
+     "role": "main",
+     "runId": "<str>",
+     "status": "failed",
+     "taskMode": "<str>",
+     "unread": true,
+     "updatedAt": "<str>"
+    },
+    "openDecision": null,
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "questions": [],
+    "queue": {
+     "hold": null,
+     "items": {
+      "<list of>": {
+       "acceptedAt": "<number>",
+       "actions": {
+        "canWithdraw": {
+         "allowed": true
+        }
+       },
+       "agentId": "<str>",
+       "attachments": [],
+       "dispatchId": null,
+       "execution": {
+        "model": "<str>"
+       },
+       "id": "<str>",
+       "messageId": "<str>",
+       "revision": "<number>",
+       "runId": null,
+       "status": "queued",
+       "text": "<str>",
+       "updatedAt": "<number>"
+      }
+     },
+     "next": {
+      "<list of>": "<str>"
+     },
+     "revision": "<number>"
+    },
+    "revision": "<number>",
+    "runCount": "<number>",
+    "runs": [],
+    "schemaVersion": 1,
+    "session": {
+     "provider": "codex",
+     "role": "main"
+    }
+   },
+   "stale": false
+  }
+ },
+ "P11 settings: screen.py show --kind catalog": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "accountUsage": {},
+    "fallbackCandidates": {
+     "designer": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "explore": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "main": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "resolver": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "router": {
+      "<list of>": {
+       "fast": true,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "scribe": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "verification": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "work": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "workLight": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     }
+    },
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "catalog",
+    "models": {
+     "<list of>": {
+      "id": "<str>",
+      "provider": "codex",
+      "vendor": "<str>"
+     }
+    },
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "providerSwitch": {
+     "exhaustedProviders": [],
+     "fallbacks": {
+      "designer": {},
+      "direct": {
+       "antigravity": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       },
+       "claude": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       }
+      },
+      "explore": {},
+      "main": {
+       "antigravity": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       },
+       "claude": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       }
+      },
+      "resolver": {
+       "antigravity": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       },
+       "claude": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       }
+      },
+      "router": {},
+      "scribe": {},
+      "verification": {
+       "antigravity": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       },
+       "claude": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       }
+      },
+      "work": {
+       "antigravity": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       },
+       "claude": {
+        "fast": false,
+        "model": "<str>",
+        "reasoningEffort": "<str>"
+       }
+      },
+      "workLight": {}
+     },
+     "lastNotice": null,
+     "notices": "<number>",
+     "quotaExhaustedPercent": "<number>",
+     "quotaHandoffLimit": "<number>"
+    },
+    "providers": {},
+    "revision": "<number>",
+    "roleFallback": {
+     "explore": "<str>",
+     "scribe": "<str>",
+     "workLight": "<str>"
+    },
+    "schemaVersion": 1,
+    "settings": {
+     "execution": {
+      "workIsolation": true
+     },
+     "fastModes": {},
+     "hire": {},
+     "observedModels": {
+      "candidates": {
+       "<list of>": {
+        "id": "<str>"
+       }
+      }
+     },
+     "revision": "<number>",
+     "roles": {},
+     "sessions": {},
+     "updatedAt": "<str>"
+    }
+   },
+   "stale": false
+  }
+ },
+ "P11 settings: settings.py import --json {{\"kind\": \"extension-settings\", \"schemaVersion\": 1, \"workIsolation\": false, \"agentSets\": []}}": {
+  "exit": 0,
+  "shape": {
+   "accountsRecorded": [],
+   "applied": [],
+   "importId": "<str>",
+   "kind": "model-settings-import",
+   "path": "<str>",
+   "revision": "<number>",
+   "schemaVersion": 1,
+   "sha256": "<str>",
+   "skipped": [],
+   "status": "imported",
+   "unmapped": {
+    "<list of>": "<str>"
+   }
+  }
+ },
+ "P11 settings: settings.py import --json {{\"kind\": \"extension-settings\", \"schemaVersion\": 1}}": {
+  "exit": 0,
+  "shape": {
+   "accountsRecorded": [],
+   "applied": [],
+   "imports": {
+    "<list of>": {
+     "applied": [],
+     "force": false,
+     "importId": "<str>",
+     "importedAt": "<str>",
+     "path": "<str>",
+     "sha256": "<str>",
+     "skipped": [],
+     "unmapped": {
+      "<list of>": "<str>"
+     }
+    }
+   },
+   "kind": "model-settings-import",
+   "revision": "<number>",
+   "schemaVersion": 1,
+   "skipped": [],
+   "status": "already-imported"
+  }
+ },
+ "P11 settings: settings.py set --expected-revision 0 --json {{}}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "model_settings_stale",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P11 settings: settings.py set --json {{\"execution\": {{\"workIsolation\": true}}, \"observedModels\": {{\"candidates\": [{{\"id\": \"gpt-6-astra\"}}]}}}}": {
+  "exit": 0,
+  "shape": {
+   "accountsRecorded": [],
+   "applied": {
+    "<list of>": "<str>"
+   },
+   "kind": "model-settings-update",
+   "revision": "<number>",
+   "schemaVersion": 1
+  }
+ },
+ "P11 settings: settings.py set --json {{\"roles\": {{\"work\": {{\"model\": \"\"}}}}}}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "model_settings_invalid",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P11 settings: settings.py show": {
+  "exit": 0,
+  "shape": {
+   "accountUsage": {},
+   "fallbackCandidates": {
+    "designer": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "explore": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "main": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "resolver": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "router": {
+     "<list of>": {
+      "fast": true,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "scribe": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "verification": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "work": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    },
+    "workLight": {
+     "<list of>": {
+      "fast": false,
+      "model": "<str>",
+      "reasoningEffort": "<str>"
+     }
+    }
+   },
+   "imports": {
+    "<list of>": {
+     "applied": [],
+     "force": false,
+     "importId": "<str>",
+     "importedAt": "<str>",
+     "path": "<str>",
+     "sha256": "<str>",
+     "skipped": [],
+     "unmapped": {
+      "<list of>": "<str>"
+     }
+    }
+   },
+   "kind": "model-settings",
+   "models": {
+    "<list of>": {
+     "id": "<str>",
+     "provider": "codex",
+     "vendor": "<str>"
+    }
+   },
+   "providerSwitch": {
+    "exhaustedProviders": [],
+    "fallbacks": {
+     "designer": {},
+     "direct": {
+      "antigravity": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      },
+      "claude": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "explore": {},
+     "main": {
+      "antigravity": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      },
+      "claude": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "resolver": {
+      "antigravity": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      },
+      "claude": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "router": {},
+     "scribe": {},
+     "verification": {
+      "antigravity": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      },
+      "claude": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "work": {
+      "antigravity": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      },
+      "claude": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "workLight": {}
+    },
+    "lastNotice": null,
+    "notices": "<number>",
+    "quotaExhaustedPercent": "<number>",
+    "quotaHandoffLimit": "<number>"
+   },
+   "revision": "<number>",
+   "roleFallback": {
+    "explore": "<str>",
+    "scribe": "<str>",
+    "workLight": "<str>"
+   },
+   "schemaVersion": 1,
+   "settings": {
+    "execution": {
+     "workIsolation": true
+    },
+    "fastModes": {},
+    "hire": {},
+    "observedModels": {
+     "candidates": {
+      "<list of>": {
+       "id": "<str>"
+      }
+     }
+    },
+    "roles": {},
+    "sessions": {}
+   },
+   "updatedAt": "<str>"
+  }
+ },
+ "P12 background: background.py heal": {
+  "exit": 0,
+  "shape": {
+   "finishedAt": "<str>",
+   "healed": "<number>",
+   "job": "<str>",
+   "kind": "background",
+   "loops": [],
+   "schemaVersion": 1,
+   "startedAt": "<str>",
+   "status": "done",
+   "targets": "<number>"
+  }
+ },
+ "P12 background: background.py helpers --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "children": [],
+   "kind": "background-helpers",
+   "numbers": {},
+   "owner": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P12 background: background.py reports": {
+  "exit": 0,
+  "shape": {
+   "accepted": [],
+   "baseline": "<number>",
+   "finishedAt": "<str>",
+   "job": "<str>",
+   "kind": "background",
+   "queued": [],
+   "schemaVersion": 1,
+   "startedAt": "<str>",
+   "status": "done"
+  }
+ },
+ "P12 background: background.py reservations": {
+  "exit": 0,
+  "shape": {
+   "finishedAt": "<str>",
+   "fired": [],
+   "job": "<str>",
+   "kind": "background",
+   "nextCheckSeconds": "<number>",
+   "pending": [],
+   "schemaVersion": 1,
+   "skipped": [],
+   "startedAt": "<str>",
+   "status": "done"
+  }
+ },
+ "P12 background: background.py sweep": {
+  "exit": 0,
+  "shape": {
+   "finishedAt": "<str>",
+   "job": "<str>",
+   "kind": "background",
+   "loops": [],
+   "schemaVersion": 1,
+   "startedAt": "<str>",
+   "status": "done",
+   "swept": "<number>",
+   "targets": "<number>"
+  }
+ },
+ "P12 background: screen.py show --kind project": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "background": {
+     "heal": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "healed": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reports": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "accepted": "<number>",
+       "baseline": "<number>",
+       "queued": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reservations": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "fired": "<number>",
+       "nextCheckSeconds": "<number>",
+       "pending": "<number>",
+       "skipped": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "sweep": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "swept": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     }
+    },
+    "conductors": [],
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "project",
+    "owners": {
+     "actions": {
+      "canAddOwner": {
+       "allowed": true
+      }
+     },
+     "chats": {
+      "<list of>": {
+       "actions": {
+        "canAddOwner": {
+         "allowed": true
+        }
+       },
+       "owners": {
+        "<list of>": {
+         "actions": {
+          "canAddOwner": {
+           "allowed": true
+          },
+          "canClose": {
+           "allowed": false,
+           "reason": "<str>"
+          },
+          "canRename": {
+           "allowed": true
+          }
+         },
+         "agentId": "<str>",
+         "closed": false,
+         "hidden": false,
+         "number": "<str>",
+         "started": true
+        }
+       },
+       "primary": "<str>",
+       "room": "<str>"
+      }
+     },
+     "hidden": [],
+     "limit": {
+      "count": null,
+      "recorded": false
+     },
+     "open": "<number>",
+     "shown": {
+      "<list of>": "<str>"
+     }
+    },
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "requests": {
+     "<list of>": {
+      "acceptedAt": "<number>",
+      "agentId": "<str>",
+      "id": "<str>",
+      "messageId": "<str>",
+      "next": "<str>",
+      "reason": "<str>",
+      "stage": "<str>",
+      "stalled": false,
+      "updatedAt": "<number>"
+     }
+    },
+    "revision": "<number>",
+    "schemaVersion": 1,
+    "workflows": []
+   },
+   "stale": false
+  }
+ },
+ "P13 owners: messages.py owner-add --room owners-main-one --agent main-one-c1 --actor human": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "command": "owner-add",
+   "kind": "team-messages-result",
+   "number": "<str>",
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: messages.py owner-close --room owners-main-one --agent main-one --actor human": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "owner_primary",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P13 owners: messages.py owner-close --room owners-main-one --agent main-one-c1 --actor human": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "closed": true,
+   "command": "owner-close",
+   "kind": "team-messages-result",
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: messages.py owner-label --room owners-main-one --agent main-one --label x --actor human": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "command": "owner-label",
+   "kind": "team-messages-result",
+   "label": "<str>",
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: messages.py owner-limit --count 3 --actor human": {
+  "exit": 0,
+  "shape": {
+   "command": "owner-limit",
+   "kind": "team-messages-result",
+   "limit": {
+    "count": "<number>",
+    "recorded": true
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: messages.py owner-open --room owners-main-one --agent main-one-c1 --actor human": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "closed": false,
+   "command": "owner-open",
+   "kind": "team-messages-result",
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: messages.py owners": {
+  "exit": 0,
+  "shape": {
+   "command": "owners",
+   "kind": "team-messages-result",
+   "owners": {
+    "actions": {
+     "canAddOwner": {
+      "allowed": true
+     }
+    },
+    "chats": {
+     "<list of>": {
+      "actions": {
+       "canAddOwner": {
+        "allowed": true
+       }
+      },
+      "owners": {
+       "<list of>": {
+        "actions": {
+         "canAddOwner": {
+          "allowed": true
+         },
+         "canClose": {
+          "allowed": false,
+          "reason": "<str>"
+         },
+         "canRename": {
+          "allowed": true
+         }
+        },
+        "agentId": "<str>",
+        "closed": false,
+        "hidden": false,
+        "label": "<str>",
+        "number": "<str>",
+        "started": true
+       }
+      },
+      "primary": "<str>",
+      "room": "<str>"
+     }
+    },
+    "hidden": [],
+    "limit": {
+     "count": "<number>",
+     "recorded": true
+    },
+    "open": "<number>",
+    "shown": {
+     "<list of>": "<str>"
+    }
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P13 owners: screen.py show --kind project": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "background": {
+     "heal": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "healed": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reports": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "accepted": "<number>",
+       "baseline": "<number>",
+       "queued": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reservations": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "fired": "<number>",
+       "nextCheckSeconds": "<number>",
+       "pending": "<number>",
+       "skipped": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "sweep": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "swept": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     }
+    },
+    "conductors": [],
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "project",
+    "owners": {
+     "actions": {
+      "canAddOwner": {
+       "allowed": true
+      }
+     },
+     "chats": {
+      "<list of>": {
+       "actions": {
+        "canAddOwner": {
+         "allowed": true
+        }
+       },
+       "owners": {
+        "<list of>": {
+         "actions": {
+          "canAddOwner": {
+           "allowed": true
+          },
+          "canClose": {
+           "allowed": false,
+           "reason": "<str>"
+          },
+          "canRename": {
+           "allowed": true
+          }
+         },
+         "agentId": "<str>",
+         "closed": false,
+         "hidden": false,
+         "label": "<str>",
+         "number": "<str>",
+         "started": true
+        }
+       },
+       "primary": "<str>",
+       "room": "<str>"
+      }
+     },
+     "hidden": [],
+     "limit": {
+      "count": "<number>",
+      "recorded": true
+     },
+     "open": "<number>",
+     "shown": {
+      "<list of>": "<str>"
+     }
+    },
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "requests": {
+     "<list of>": {
+      "acceptedAt": "<number>",
+      "agentId": "<str>",
+      "id": "<str>",
+      "messageId": "<str>",
+      "next": "<str>",
+      "reason": "<str>",
+      "stage": "<str>",
+      "stalled": false,
+      "updatedAt": "<number>"
+     }
+    },
+    "revision": "<number>",
+    "schemaVersion": 1,
+    "workflows": []
+   },
+   "stale": false
+  }
+ },
+ "P14 routing: conductor_queue.py conductor-off": {
+  "exit": 0,
+  "shape": {
+   "conductor": {
+    "agentId": "<str>",
+    "chatId": "<str>",
+    "demoted": [],
+    "designatedAt": "<str>",
+    "enabled": false
+   },
+   "kind": "conductor-designation"
+  }
+ },
+ "P14 routing: conductor_queue.py conductor-on --chat-id panel-one --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "conductor": {
+    "agentId": "<str>",
+    "chatId": "<str>",
+    "demoted": [],
+    "designatedAt": "<str>",
+    "enabled": true
+   },
+   "created": true,
+   "demoted": [],
+   "kind": "conductor-designation"
+  }
+ },
+ "P14 routing: conductor_queue.py conductor-on --chat-id panel-two": {
+  "exit": 0,
+  "shape": {
+   "conductor": {
+    "agentId": "<str>",
+    "chatId": "<str>",
+    "demoted": [],
+    "designatedAt": "<str>",
+    "enabled": true
+   },
+   "created": false,
+   "demoted": [],
+   "kind": "conductor-designation"
+  }
+ },
+ "P14 routing: conductor_queue.py designation": {
+  "exit": 0,
+  "shape": {
+   "conductor": null,
+   "kind": "conductor-designation"
+  }
+ },
+ "P14 routing: conductor_queue.py reroute --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "chatId": "<str>",
+   "kind": "routing-moves",
+   "moved": [],
+   "primary": "<str>"
+  }
+ },
+ "P14 routing: conductor_queue.py route --agent main-one --chat-id panel-one --enqueue --input-json {{\"text\": \"1번에 확인\", \"messageId\": \"m-p14\", \"dispatchId\": \"dispatch-m-p14\"}}": {
+  "exit": 0,
+  "shape": {
+   "chatId": "<str>",
+   "decision": {
+    "addressedNumber": "<str>",
+    "agentId": "<str>",
+    "candidates": {
+     "<list of>": {
+      "agentId": "<str>",
+      "busy": false,
+      "closed": false,
+      "number": "<str>",
+      "topic": "<str>",
+      "waiting": "<number>"
+     }
+    },
+    "continuation": true,
+    "created": false,
+    "flexible": false,
+    "method": "<str>",
+    "number": "<str>",
+    "reasonCode": "<str>",
+    "routing": {
+     "agentId": "<str>"
+    }
+   },
+   "enqueued": {
+    "acceptedAt": "<number>",
+    "agentId": "<str>",
+    "attachments": [],
+    "deduplicated": false,
+    "dispatchId": null,
+    "execution": {
+     "routing": {
+      "agentId": "<str>",
+      "flexible": false
+     }
+    },
+    "id": "<str>",
+    "messageId": "<str>",
+    "revision": "<number>",
+    "runId": null,
+    "status": "queued",
+    "text": "<str>",
+    "updatedAt": "<number>"
+   },
+   "kind": "routing-decision",
+   "primary": "<str>"
+  }
+ },
+ "P14 routing: conductor_queue.py route --agent main-one --input-json {{\"text\": \"다음 일\"}} --router-answer-json {{\"agentId\": \"main-invented\", \"continuation\": false}}": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "routing_invalid",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P14 routing: screen.py show --kind project": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "background": {
+     "heal": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "healed": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reports": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "accepted": "<number>",
+       "baseline": "<number>",
+       "queued": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "reservations": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "fired": "<number>",
+       "nextCheckSeconds": "<number>",
+       "pending": "<number>",
+       "skipped": "<number>"
+      },
+      "pid": "<number>"
+     },
+     "sweep": {
+      "finishedAt": "<str>",
+      "lastRunAt": "<str>",
+      "outcome": {
+       "swept": "<number>",
+       "targets": "<number>"
+      },
+      "pid": "<number>"
+     }
+    },
+    "conductor": {
+     "agentId": "<str>",
+     "chatId": "<str>",
+     "demoted": [],
+     "designatedAt": "<str>",
+     "enabled": false,
+     "started": true,
+     "title": "<str>"
+    },
+    "conductors": [],
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "project",
+    "owners": {
+     "actions": {
+      "canAddOwner": {
+       "allowed": true
+      }
+     },
+     "chats": {
+      "<list of>": {
+       "actions": {
+        "canAddOwner": {
+         "allowed": true
+        }
+       },
+       "owners": {
+        "<list of>": {
+         "actions": {
+          "canAddOwner": {
+           "allowed": true
+          },
+          "canClose": {
+           "allowed": false,
+           "reason": "<str>"
+          },
+          "canRename": {
+           "allowed": true
+          }
+         },
+         "agentId": "<str>",
+         "closed": false,
+         "hidden": false,
+         "label": "<str>",
+         "number": "<str>",
+         "started": true
+        }
+       },
+       "primary": "<str>",
+       "room": "<str>"
+      }
+     },
+     "hidden": [],
+     "limit": {
+      "count": "<number>",
+      "recorded": true
+     },
+     "open": "<number>",
+     "shown": {
+      "<list of>": "<str>"
+     }
+    },
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "requests": {
+     "<list of>": {
+      "acceptedAt": "<number>",
+      "agentId": "<str>",
+      "id": "<str>",
+      "messageId": "<str>",
+      "next": "<str>",
+      "reason": "<str>",
+      "stage": "<str>",
+      "stalled": false,
+      "updatedAt": "<number>"
+     }
+    },
+    "revision": "<number>",
+    "schemaVersion": 1,
+    "workflows": []
+   },
+   "stale": false
+  }
+ },
+ "P15 work units: exec.py worktree --agent main-one branch --name My task": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "work_unit_repository",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "worktree",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P15 work units: exec.py worktree --agent main-one merge-preview": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "work_unit_merge_missing",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "worktree",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P15 work units: exec.py worktree --agent main-one repositories": {
+  "exit": 0,
+  "shape": {
+   "kind": "worktree-repositories",
+   "operation": {
+    "action": "worktree",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "repositories": [],
+   "schemaVersion": 1
+  }
+ },
+ "P16 documents: exec.py docs-git status": {
+  "exit": 0,
+  "shape": {
+   "conflict": null,
+   "docsRepository": false,
+   "kind": "docs-git",
+   "managed": false,
+   "mode": null,
+   "operation": {
+    "action": "docs-git",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "repository": false,
+   "schemaVersion": 1,
+   "suggestedMode": "<str>",
+   "trackedIgnored": []
+  }
+ },
+ "P16 documents: exec.py docs-git untrack": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "runtime_failure",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "docs-git",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P16 documents: experience.py docs-audit --input-json {{\"language\": \"ko\"}}": {
+  "exit": 0,
+  "shape": {
+   "action": "docs-audit",
+   "checkIntervalMs": "<number>",
+   "due": false,
+   "intervals": {
+    "<list of>": "<str>"
+   },
+   "kind": "project-experience",
+   "records": [],
+   "request": "<str>",
+   "schedule": {
+    "interval": "<str>"
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P16 documents: experience.py docs-audit-record --input-json {{\"messageId\": \"m-p16\", \"agentId\": \"main-one\"}}": {
+  "exit": 0,
+  "shape": {
+   "accepted": false,
+   "action": "docs-audit-record",
+   "checkIntervalMs": "<number>",
+   "due": false,
+   "intervals": {
+    "<list of>": "<str>"
+   },
+   "kind": "project-experience",
+   "lastRunAt": "<number>",
+   "records": [],
+   "request": "<str>",
+   "schedule": {
+    "hours": "<number>",
+    "interval": "<str>"
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P16 documents: experience.py docs-audit-set --input-json {{\"interval\": \"custom\", \"hours\": 1}}": {
+  "exit": 0,
+  "shape": {
+   "action": "docs-audit-set",
+   "checkIntervalMs": "<number>",
+   "due": false,
+   "intervals": {
+    "<list of>": "<str>"
+   },
+   "kind": "project-experience",
+   "lastRunAt": "<number>",
+   "records": [],
+   "request": "<str>",
+   "schedule": {
+    "hours": "<number>",
+    "interval": "<str>"
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P16 documents: experience.py sync-status": {
+  "exit": 0,
+  "shape": {
+   "action": "sync-status",
+   "hosts": [],
+   "kind": "project-experience",
+   "planId": "<str>",
+   "schemaVersion": 1,
+   "sourceRevision": null,
+   "syncHosts": [],
+   "syncPlanId": null
+  }
+ },
  "P2 loop: loop.py status --work-agent work-none --loop-id loop-missing": {
   "exit": 2,
   "shape": {
@@ -562,6 +2146,9 @@
   "shape": {
    "documents": [],
    "kind": "document-catalog",
+   "recordRoots": {
+    "<list of>": "<str>"
+   },
    "schemaVersion": "0.1.0"
   }
  },
@@ -721,6 +2308,17 @@
    "syncPlanId": null
   }
  },
+ "P6 messages: messages.py claim --paths src --intent x": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "conductor_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
  "P6 messages: messages.py inbox": {
   "exit": 1,
   "shape": {
@@ -741,6 +2339,249 @@
    "markedDelivered": [],
    "messages": [],
    "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py inbox --agent main-one --all": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "command": "inbox",
+   "kind": "team-messages-result",
+   "markedDelivered": [],
+   "messages": {
+    "<list of>": {
+     "createdAt": "<str>",
+     "deliveries": [],
+     "from": {
+      "actor": "<str>"
+     },
+     "id": "<str>",
+     "replyTo": null,
+     "status": "queued",
+     "text": "<str>",
+     "to": "<str>"
+    }
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py numbers --room owners-main-one --set A01=main-one --actor human": {
+  "exit": 0,
+  "shape": {
+   "command": "numbers",
+   "kind": "team-messages-result",
+   "numbers": {
+    "A01": "<str>"
+   },
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py peers": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "team_agent_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py peers --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "agentId": "<str>",
+   "command": "peers",
+   "conductors": [],
+   "kind": "team-messages-result",
+   "lead": "<str>",
+   "members": {
+    "<list of>": {
+     "agentId": "<str>",
+     "lastRunId": "<str>",
+     "lead": true,
+     "model": null,
+     "provider": "codex",
+     "queuedMessages": "<number>",
+     "role": "main",
+     "self": true,
+     "status": "idle",
+     "task": null,
+     "workProfile": null
+    }
+   },
+   "room": "<str>",
+   "roomKind": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py post --room main-one --message hi": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "team_actor_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py post --room main-one --message posted --actor human": {
+  "exit": 0,
+  "shape": {
+   "command": "post",
+   "delivered": {
+    "<list of>": "<str>"
+   },
+   "id": "<str>",
+   "kind": "team-messages-result",
+   "mentions": [],
+   "room": "<str>",
+   "schemaVersion": 1,
+   "skipped": [],
+   "status": "posted"
+  }
+ },
+ "P6 messages: messages.py release --all --actor human": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "claim_release_invalid",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py reservations --room owners-main-one": {
+  "exit": 0,
+  "shape": {
+   "command": "reservations",
+   "kind": "team-messages-result",
+   "maxPending": "<number>",
+   "reservations": [],
+   "room": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py room": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "room_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py room --room main-one": {
+  "exit": 0,
+  "shape": {
+   "command": "room",
+   "entries": {
+    "<list of>": {
+     "createdAt": "<str>",
+     "from": {
+      "actor": "<str>"
+     },
+     "id": "<str>",
+     "kind": "room-direct",
+     "replyTo": null,
+     "text": "<str>",
+     "to": "<str>"
+    }
+   },
+   "kind": "team-messages-result",
+   "members": {
+    "<list of>": "<str>"
+   },
+   "profiles": {
+    "main-one": {
+     "model": null,
+     "provider": "codex",
+     "role": "main",
+     "workProfile": null
+    }
+   },
+   "room": "<str>",
+   "roomKind": "<str>",
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py room --room project": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "room_unknown",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py rooms": {
+  "exit": 0,
+  "shape": {
+   "command": "rooms",
+   "kind": "team-messages-result",
+   "rooms": {
+    "<list of>": {
+     "entries": "<number>",
+     "kind": "session",
+     "lastAt": "<str>",
+     "lastFrom": "<str>",
+     "lastKind": "<str>",
+     "lastText": "<str>",
+     "room": "<str>"
+    }
+   },
+   "schemaVersion": 1
+  }
+ },
+ "P6 messages: messages.py send --to main-one --message hi": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "team_actor_required",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P6 messages: messages.py send --to main-one --message hi --actor human": {
+  "exit": 0,
+  "shape": {
+   "command": "send",
+   "duplicate": false,
+   "id": "<str>",
+   "kind": "team-messages-result",
+   "recipientStatus": "<str>",
+   "schemaVersion": 1,
+   "status": "queued",
+   "to": "<str>"
+  }
+ },
+ "P6 messages: messages.py status": {
+  "exit": 0,
+  "shape": {
+   "command": "status",
+   "kind": "team-messages-result",
+   "schemaVersion": 1,
+   "status": []
+  }
+ },
+ "P6 messages: messages.py unreserve --id res-missing --room owners-main-one --actor human": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "reservation_unknown",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
   }
  },
  "P7 records: operation_records.py query": {
@@ -909,14 +2750,115 @@
    "path": "<str>",
    "schemaVersion": 1,
    "snapshot": {
+    "accountUsage": {},
+    "fallbackCandidates": {
+     "designer": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "explore": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "main": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "resolver": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "router": {
+      "<list of>": {
+       "fast": true,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "scribe": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "verification": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "work": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     },
+     "workLight": {
+      "<list of>": {
+       "fast": false,
+       "model": "<str>",
+       "reasoningEffort": "<str>"
+      }
+     }
+    },
     "freshUntil": "<str>",
     "generatedAt": "<str>",
     "kind": "catalog",
+    "models": [],
     "pluginVersion": "<str>",
     "projectId": "<str>",
+    "providerSwitch": {
+     "exhaustedProviders": [],
+     "fallbacks": {
+      "designer": {},
+      "direct": {},
+      "explore": {},
+      "main": {},
+      "resolver": {},
+      "router": {},
+      "scribe": {},
+      "verification": {},
+      "work": {},
+      "workLight": {}
+     },
+     "lastNotice": null,
+     "notices": "<number>",
+     "quotaExhaustedPercent": "<number>",
+     "quotaHandoffLimit": "<number>"
+    },
     "providers": {},
     "revision": "<number>",
-    "schemaVersion": 1
+    "roleFallback": {
+     "explore": "<str>",
+     "scribe": "<str>",
+     "workLight": "<str>"
+    },
+    "schemaVersion": 1,
+    "settings": {
+     "execution": {},
+     "fastModes": {},
+     "hire": {},
+     "observedModels": {},
+     "revision": "<number>",
+     "roles": {},
+     "sessions": {},
+     "updatedAt": null
+    }
    },
    "stale": false
   }

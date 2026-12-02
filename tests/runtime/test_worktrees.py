@@ -317,6 +317,38 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(one["worktree"]["branch"], two["worktree"]["branch"])
         self.assertEqual(worktrees.checked_path(runtime.load_session(self.root, "main-first")), Path(one["workingDirectory"]))
 
+    def test_plugin_names_checks_and_previews_the_unit_branch(self):
+        # Unit P15 (K32): the branch rule is the plugin's; without --branch the plugin names it from the Work Unit name.
+        choice = self.command("branch", "--name", "로그인 수정 / API")
+        self.assertEqual((choice["kind"], choice["branch"], choice["valid"]), ("work-unit-branch", "로그인-수정-API", True))
+        self.assertEqual(self.command("branch", "--name", "x", "--branch", "main")["error"]["code"], "work_unit_branch_exists")
+        with self.assertRaisesRegex(runtime.ContractError, "Select a repository"):
+            self.command("branch", "--name", "x", "--repository", self.temp.name)
+        with self.assertRaisesRegex(runtime.ContractError, "no Work Unit"):
+            self.command("merge-preview")
+        created = self.command("create", "--name", " My task ", "--base", "main", "--changes", "keep")
+        self.assertEqual((created["worktree"]["branch"], created["worktree"]["name"]), ("My-task", "My task"))
+        path = Path(created["workingDirectory"])
+        (path / "added").write_text("value"); self.git("add", ".", root=path); self.git("commit", "-m", "unit", root=path)
+        self.git("branch", "other")
+        preview = self.command("merge-preview")
+        self.assertEqual((preview["kind"], preview["target"], preview["targets"]), ("work-unit-merge-preview", "main", ["main", "other"]))
+        self.assertIn("added", preview["diffStat"])
+        with self.assertRaisesRegex(runtime.ContractError, "existing target branch"):
+            self.command("merge-preview", "--target", "My-task")
+        with self.assertRaisesRegex(runtime.ContractError, "Session missing|Create a conversation first"):
+            self.command("merge-preview", agent="main-none")
+
+    def test_repositories_carry_the_default_branch_evidence(self):
+        # Unit P15 (K33): the reflog reading is the plugin's; the notice itself stays a display.
+        evidence = self.command("repositories")["repositories"][0]["defaultBranchEvidence"]
+        self.assertEqual((evidence["branch"], evidence["onDefaultBranch"], evidence["operations"]), ("main", True, []))
+        self.git("checkout", "-b", "side"); self.git("commit", "--allow-empty", "-m", "side"); self.git("checkout", "main")
+        self.git("merge", "--no-edit", "side")
+        merged = self.command("repositories")["repositories"][0]["defaultBranchEvidence"]
+        self.assertEqual(merged["key"], evidence["key"])
+        self.assertEqual(len(merged["operations"]), 2)
+
 
 class TaskWorkspaceTests(unittest.TestCase):
     setUp = WorktreeTests.setUp

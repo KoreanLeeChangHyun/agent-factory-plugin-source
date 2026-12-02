@@ -281,8 +281,8 @@ class ConventionSkillMetadataTests(unittest.TestCase):
                 self.assertEqual(list((SKILLS / name).rglob("*.py")), [])
         self.assertEqual(
             {path.name for path in (ROOT / "scripts").glob("*.py")},
-            {"archify.py", "exec.py", "fork.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "messages.py", "memory.py", "progress.py", "rewind.py", "screen.py", "tool_server.py", "imagegen.py", "catalog_documents.py", "export_documents.py", "evidence.py", "experience.py",
-             "migrate_document_paths.py", "migrate_runtime_lessons.py", "search_documents.py", "sync_documents.py", "testing.py"},
+            {"archify.py", "background.py", "exec.py", "fork.py", "loop.py", "commit.py", "coordination.py", "conductor.py", "conductor_queue.py", "lessons.py", "operation_records.py", "messages.py", "memory.py", "progress.py", "rewind.py", "screen.py", "settings.py", "tool_server.py", "imagegen.py", "catalog_documents.py", "export_documents.py", "evidence.py", "experience.py",
+             "migrate_document_paths.py", "migrate_runtime_lessons.py", "search_documents.py", "sync_documents.py", "testing.py", "tools.py"},
         )
 
     def test_legacy_artifacts_are_excluded_and_runtime_state_is_ignored(self):

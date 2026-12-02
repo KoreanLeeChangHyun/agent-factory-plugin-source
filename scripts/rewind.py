@@ -7,6 +7,8 @@ file checkpoints, so Agent Factory restores the Git snapshot it stored before th
 state the same way so the rewind can be undone. Without --apply this only previews the files that would change.
 `conversation` restarts the conversation from the end of the run before it instead: Claude and Codex fork
 their own session there, other providers continue from the earlier conversation as text; undone runs stay recorded.
+An edit is one command (unit P10, K11): `conversation --edit-id … --apply --send-file <input.json>` rewinds and puts the
+edited message in the agent's queue ledger under `dispatch-edit-<edit id>`; replaying the edit never queues it twice.
 """
 from __future__ import annotations
 
@@ -20,7 +22,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from contracts import status as run_status  # noqa: E402
-from execution import checkpoints, conversation_fork  # noqa: E402
+from execution.conversation import checkpoints, fork as conversation_fork  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
@@ -48,7 +50,32 @@ def build_parser():
     conversation.add_argument("--to-run", required=True, help="Run to undo in the conversation, together with every later run")
     conversation.add_argument("--edit-id", help="Stable edit request ID; replaying it never rewinds twice")
     conversation.add_argument("--apply", action="store_true", help="Rewind; without it only the preview is returned")
+    conversation.add_argument("--send-file", type=Path,
+                              help='Edited message to queue after the rewind: {"text", "messageId"?, "attachments"?, "execution"?}; '
+                                   "needs --edit-id and --apply")
     return parser
+
+
+def edited_message(args) -> dict | None:
+    """The edited message of `--send-file`, read before anything is rewound."""
+    if args.command != "conversation" or getattr(args, "send_file", None) is None:
+        return None
+    if not args.edit_id or not args.apply:
+        raise ContractError("edit_request_invalid", "--send-file needs --edit-id and --apply")
+    message = safe_read_json(args.send_file)
+    if not isinstance(message, dict) or not isinstance(message.get("text"), str) or not message["text"].strip():
+        raise ContractError("request_invalid", "the edited message needs its text")
+    return {key: message[key] for key in ("text", "messageId", "attachments", "execution") if key in message}
+
+
+def queue_edit(args, project_root: Path, message: dict) -> dict:
+    """Put the edited message in the agent's queue ledger; the same edit id finds the first record."""
+    from conductor.queue import sends as queue_sends  # noqa: E402  The ledger is needed only for an edit.
+    ledger = queue_sends.Ledger.for_project(project_root, runtime_home=args.runtime_home, project_id=args.project_id)
+    try:
+        return ledger.enqueue(args.agent, {**message, "dispatchId": f"dispatch-edit-{args.edit_id}"})
+    finally:
+        ledger.close()
 
 
 def rewind_conversation(args, project_root: Path, agents_root: Path, agent_directory: Path, session: dict) -> dict:
@@ -157,8 +184,13 @@ def main(argv=None):
             if safe_read_json(state_path).get("status") in ACTIVE:
                 raise ContractError("rewind_agent_busy", "Wait until the agent's running work finishes")
         if args.command == "conversation":
+            message = edited_message(args)
             result = {"schemaVersion": 1, "kind": "rewind-conversation-result", "agentId": args.agent, "runId": args.to_run,
                       "applied": args.apply, **rewind_conversation(args, project_root, Path(binding["agentsRoot"]), agent_directory, session)}
+            if message is not None:
+                result["queued"] = queue_edit(args, project_root, message)
+                from screen import publish as screen_publish  # noqa: E402
+                screen_publish.publish_quietly(project_root)
             emit(result, sys.stdout)
             return 0
         checkpoint = checkpoints.read(run_directory)

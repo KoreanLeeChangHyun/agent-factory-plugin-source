@@ -45,7 +45,9 @@ REQUIRED = {
 # One normalized event line of the `events` file.
 EVENT_FIELDS = ("seq", "type")
 EVENT_TYPES = ("connected", "turn", "delta", "commentary", "activity", "goal", "interviewQuestion", "plan",
-               "context", "accountLimits", "model")
+               "context", "accountLimits", "model",
+               # Unit E3: what the live run display read from the run's own log until then.
+               "goalContinuing", "error", "image")
 ACTIVITY_PHASES = ("started", run_status.COMPLETED, run_status.FAILED)
 SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\Z")

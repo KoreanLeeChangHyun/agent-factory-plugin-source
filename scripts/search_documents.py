@@ -18,7 +18,7 @@ from storage.errors import ContractError  # noqa: E402
 
 def read_selections(root, selections, documents_root=None):
     """Read explicit sources in order; publish no partial or mixed-revision bundle."""
-    from execution.document_context import validate
+    from execution.context.documents import validate
 
     selections = validate({'selections': selections})['selections']
     return document_search.read_selections(root, selections, documents_root)
@@ -32,7 +32,7 @@ def encode_result(result, *, compact=False, pretty=False):
     if not compact:
         return inline
     if result.get('kind') in ('document-read', 'document-read-context'):
-        from execution.document_context import encode_context
+        from execution.context.documents import encode_context
 
         bundle = result if result['kind'] == 'document-read-context' else dict(
             schemaVersion=result['schemaVersion'], kind='document-read-context',
