@@ -115,9 +115,54 @@ COMMANDS = {
     "P2 loop": [
         ("loop.py", "status", "--work-agent", "work-none", "--loop-id", "loop-missing"),
     ],
+    # Runs after the P1 commands, whose state writes the exec.py entry point publishes: the first `show` finds the
+    # agent snapshot before any refresh.
+    "P8 screen": [
+        ("screen.py", "show", "--kind", "agent", "--agent", "main-one"),
+        ("screen.py", "refresh"),
+        ("screen.py", "refresh", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "project"),
+        ("screen.py", "show", "--kind", "catalog"),
+        ("screen.py", "show", "--kind", "events", "--agent", "main-one", "--run-id", "{completed}"),
+        ("screen.py", "history", "--agent", "main-one", "--limit", "2"),
+        ("screen.py", "show", "--kind", "history", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "agent", "--agent", "main-missing"),
+        ("screen.py", "refresh", "--agent", "main-missing"),
+        ("screen.py", "show", "--kind", "events", "--agent", "main-one"),
+        ("screen.py", "show", "--kind", "events", "--agent", "main-one", "--run-id", "run-missing"),
+    ],
+    # Unit P9: `status --agent` without a run reports the run lifecycle and allowed actions (kind agent-status).
+    "P9 actions": [
+        ("exec.py", "status", "--agent", "main-one"),
+        ("exec.py", "status", "--agent", "main-one", "--document", "state"),
+    ],
+    # Unit P3 moved the five document scripts' logic into runtime/documents/; their CLIs keep these outputs.
+    # Braces are doubled because each part goes through str.format.
     "P3 documents": [
         ("memory.py", "list"),
         ("memory.py", "search", "--query", "refactoring"),
+        ("lessons.py", "check", "--input-json", "{{}}"),
+        ("lessons.py", "retrieve", "--input-json", '{{"query": "needle", "scope": "project"}}'),
+        ("lessons.py", "retrieve", "--compact", "--input-json", '{{"query": "needle", "scope": "project"}}'),
+        ("lessons.py", "audit", "--input-json", '{{"occurrenceIds": ["occurrence-missing"]}}'),
+        ("lessons.py", "pending", "--input-json", "{{}}"),
+        ("lessons.py", "brief", "--input-json", "{{}}"),
+        ("lessons.py", "resolve", "--input-json", '{{"id": "lesson-missing"}}'),
+        ("catalog_documents.py",),
+        ("search_documents.py", "--query", "needle"),
+        ("search_documents.py", "--read-path", "docs/missing.md"),
+        ("sync_documents.py", "--check"),
+        ("sync_documents.py", "--status"),
+        ("sync_documents.py",),
+        ("export_documents.py",),
+    ],
+    # Unit E4: the timeline reads one conversation's finished runs from the history snapshot.
+    "E4 timeline": [
+        ("screen.py", "history", "--agent", "main-one", "--conversation", "current", "--all"),
+        # The page is kept under the agent snapshot's history basis, which the agent snapshot shows with the earlier
+        # conversations (`show --kind history` keeps showing the page of every run).
+        ("screen.py", "show", "--kind", "agent", "--agent", "main-one"),
+        ("screen.py", "history", "--agent", "main-one", "--conversation", "../bad"),
     ],
     "P6 messages": [
         ("messages.py", "inbox", "--agent", "main-one"),

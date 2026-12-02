@@ -18,6 +18,7 @@ from typing import Any, Callable, IO, Iterator
 from system import portable
 from system.containment import now
 from storage.errors import ContractError
+from storage import screen_changes
 from contracts.capabilities import safe_read_caller_file
 
 SCHEMA_VERSION = "0.1.0"
@@ -130,6 +131,8 @@ def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
         path,
         (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode(),
     )
+    # A session, run or loop state change leaves a screen change mark; the entry point publishes it.
+    screen_changes.note(path)
 
 
 def safe_read_bytes(path: Path, limit: int | None) -> bytes:

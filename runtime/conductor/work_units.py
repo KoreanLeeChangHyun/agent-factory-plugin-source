@@ -11,6 +11,7 @@ from storage.errors import ContractError
 from tasks import workspaces
 from conductor.queue import digest
 from conductor.intents import scope_paths
+from conductor import runs_host
 
 
 class WorkUnits:
@@ -21,7 +22,7 @@ class WorkUnits:
         return self.queue_path.parent / 'worktrees' / ('cq-' + task_id) / 'state.json'
 
     def prepare(self, request):
-        import exec as runtime
+        runtime = runs_host.get()
         task = request['task']
         plan = task['spec'].get('workspace')
         if plan is None:
@@ -70,7 +71,7 @@ class WorkUnits:
         return state.get('taskWorkspaces', {}).get(task_id) or state.get('taskContexts', {}).get(task_id)
 
     def action(self, task_id, action, *, work=None, receipt=None, authorization=None):
-        import exec as runtime
+        runtime = runs_host.get()
         if not authorization:
             raise ContractError('authority_missing', 'Exact operator authorization reference required')
         path = self.state_path(task_id)

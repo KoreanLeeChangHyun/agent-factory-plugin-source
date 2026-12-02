@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from adapters.plan_progress import MAX_STEPS, plan_progress  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
+from screen import publish as screen_publish  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage import team_messages  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
@@ -74,6 +75,7 @@ def main(argv=None):
             if event.get("current"):
                 value["activity"] = event["current"]
         update_json(state_path, state_path.parent / ".state.lock", record)
+        screen_publish.publish_quietly(path=state_path)
         emit({"schemaVersion": 1, "kind": "progress-result", "command": args.command, **progress,
               **({"current": event["current"]} if event.get("current") else {})}, sys.stdout)
         return 0

@@ -19,10 +19,13 @@ from runs import host as run_host
 # This module's globals become the host namespace; `_runtime` is its live view (formerly `_HostView()`).
 _runtime = run_host.populate(globals(), Path(__file__))
 _HostView = run_host.HostView
+# Commands that change no run state, or run before a runtime exists, publish no screen snapshot.
+SCREEN_SILENT = {"init", "location", "projects", "map-path", "rebind", "measure", "_standby", "_bootstrap"}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     operation_token = _runtime.response_operation.set(None)
+    args, platform_ready = None, False
     try:
         arguments = list(sys.argv[1:] if argv is None else argv)
         if arguments and arguments[0] == "doctor":
@@ -31,6 +34,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.command.startswith("_"):
             _runtime.response_operation.set({"schemaVersion": 1, "provider": "agent-factory", "script": "exec.py", "action": args.command})
         _runtime.require_managed_platform()
+        platform_ready = True
         if hasattr(args, "project_root") and args.command != "rebind":
             binding = _runtime.runtime_paths.resolve(args.project_root, create=args.command == "init" or (
                                                 args.command == "docs-git" and args.docs_git_action == "apply"),
@@ -129,6 +133,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     finally:
         _runtime.response_operation.reset(operation_token)
+        if platform_ready and args.command not in SCREEN_SILENT and getattr(args, "project_root", None) is not None:
+            # Rewrite the screen snapshots this command's state writes marked; never affects its result.
+            _runtime.screen_publish.publish_quietly(args.project_root)
 
 
 if __name__ == "__main__":

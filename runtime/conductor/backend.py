@@ -11,6 +11,7 @@ from pathlib import Path
 from contracts import status as run_status
 from storage import files
 from storage.errors import ContractError
+from conductor import runs_host
 
 
 class ManagedBackend:
@@ -111,7 +112,7 @@ class ManagedBackend:
         return result.get('run',result)
 
     def workspace_action(self, ctx, action, authorization):
-        import exec as runtime
+        runtime = runs_host.get()
         external = ctx['external']
         work = runtime.find_run(self.conductor.root, external['agentId'], external['runId'])
         receipt = runtime.validate_receipt(self.conductor.root, work, agent_id=external['agentId'], run_id=external['runId']) if action == 'integrate' else None
@@ -125,7 +126,7 @@ class ManagedBackend:
             state = self.workflows.observe(external)['workflowState']
             decision = state.get('pendingDecision') or {}
             return {'text': decision.get('question') or decision.get('reason') or str(state.get('controlPlaneError')), 'decisionKind': decision.get('kind', 'clarification'), 'decisionScope': decision.get('scope'), 'decision': decision}
-        import exec as runtime
+        runtime = runs_host.get()
         raw = runtime.find_run(self.conductor.root, external['agentId'], external['runId'])
         text = runtime.safe_read_bytes(Path(raw['resultPath']), None).decode('utf-8') if raw.get('resultPath') else raw.get('response')
         return {'text': text, 'resultPath': raw.get('resultPath'), 'decisionKind': raw.get('decisionKind'), 'decisionScope': raw.get('decisionScope')}
@@ -133,7 +134,7 @@ class ManagedBackend:
     def completion(self, external):
         if external.get('workflow'):
             return self.workflows.completion(external)
-        import exec as runtime
+        runtime = runs_host.get()
         raw = runtime.find_run(self.conductor.root, external['agentId'], external['runId'])
         receipt = runtime.validate_receipt(self.conductor.root, raw, agent_id=external['agentId'], run_id=external['runId'])
         return {'resultPath': raw.get('resultPath'), 'receiptPath': raw.get('receiptPath'), 'checks': receipt['tests']}
@@ -143,14 +144,14 @@ class ManagedBackend:
             state = self.workflows.observe(external)['workflowState']
             stopped = not state.get('currentChild') and not state.get('stopPending')
             if state.get('currentChild') and state['status'] in run_status.HALTED:
-                import exec as runtime
+                runtime = runs_host.get()
                 from runs.deletion import require_ended
                 child = state['currentChild']
                 raw = runtime.find_run(self.conductor.root, child['agentId'], child['runId'])
                 require_ended(runtime, raw)
                 stopped = True
             return {'stopped': stopped, 'zombie': False}
-        import exec as runtime
+        runtime = runs_host.get()
         from runs.deletion import require_ended
         raw = runtime.find_run(self.conductor.root, external['agentId'], external['runId'])
         stopped = False
@@ -191,7 +192,7 @@ class ManagedBackend:
         session=state['sessions'][run['sessionId']]
         value=self.call(['status','--agent',session['agentId'],'--run-id',run['managedRunId']])['run']
         # The same process/containment evidence used by existing lifecycle guards.
-        import exec as runtime
+        runtime = runs_host.get()
         from runs.deletion import require_ended
         from tasks.loop.failures import failure_class
         raw=runtime.find_run(self.conductor.root,session['agentId'],run['managedRunId'])

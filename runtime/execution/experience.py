@@ -81,7 +81,7 @@ def read_evidence(root, ref, documents_root=None):
     ref = source(ref)
     identity = {key: value for key, value in ref.items() if key != 'revision'}
     if ref['kind'] == 'document':
-        from search_documents import read_document
+        from documents.search import read_document
         read = read_document(root, ref['path'], ref.get('anchor'), ref.get('revision'), documents_root)
         return {'source': {**identity, 'revision': read['revision']}, 'title': read['path'],
                 'text': read['text'], 'document': read, 'revision': read['revision']}
@@ -95,7 +95,7 @@ def read_evidence(root, ref, documents_root=None):
         title = f"{ref['agentId']} / {ref['runId']} / {ref['document']}"
         revision = hashlib.sha256(text.encode('utf-8')).hexdigest()
     else:
-        import lessons
+        from documents import lessons
         record = lessons.find(root, ref['id'], documents_root)
         text = json.dumps(record, ensure_ascii=False, sort_keys=True, indent=2)
         title = record['title']
@@ -160,7 +160,7 @@ def search_runs(root, query):
 
 
 def search_lessons(root, query, scope=None):
-    import lessons
+    from documents import lessons
     words = query.casefold().split()
     rows = []
     for record in lessons.records(root):
@@ -189,7 +189,7 @@ def operate(root, action, payload):
     if action == 'sync-status':
         if payload:
             fail('Sync status accepts no mutation or path parameters')
-        from sync_documents import HOST_DIRECTORIES, status
+        from documents.sync import HOST_DIRECTORIES, status
         # Observe existing host installations only; opening the view creates nothing.
         hosts = tuple(host for host, directory in HOST_DIRECTORIES.items() if (root / directory).exists())
         return status(root, hosts=hosts)

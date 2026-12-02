@@ -22,8 +22,8 @@ from execution.cli import JsonArgumentParser
 from tasks.loop import host as loop_host
 from tasks.modes import WORK_PROFILES
 
-# Conductor services the engine reaches through the host (`host.team`); the tasks layer may not import them.
-SERVICES = {"team": "conductor.team", "control_center": "conductor.control_center"}
+# Conductor and screen services the engine reaches through the host (`host.team`); the tasks layer may not import them.
+SERVICES = {"team": "conductor.team", "control_center": "conductor.control_center", "screen": "screen.publish"}
 # This module's globals become the loop host and `_host` is its live view; LOOP_SCRIPT is this file.
 _host = loop_host.populate(globals(), runs=run_host.create(), services=SERVICES, script=Path(__file__))
 

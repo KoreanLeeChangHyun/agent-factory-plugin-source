@@ -35,6 +35,7 @@ metadata:
 | [`memory.py`](references/usage/memory.md) | Shared project memory: index, search, candidate entries, Human approval | [Shared memory](../agent/references/team-messages.md#memory) |
 | [`fork.py`](references/usage/fork.md) | Fork an agent's conversation at one of its finished runs into a new agent (Claude and Codex fork their own sessions; other providers get the earlier conversation as text) | — |
 | [`progress.py`](references/usage/progress.md) | Step progress of the calling run for providers without a wrapped to-do tool (Antigravity); the chat shows completed/total and the active step | — |
+| [`screen.py`](references/usage/screen.md) | Screen snapshots the extension reads: refresh missing or stale ones, write a history page, show one. Agents do not call it | — |
 | [`rewind.py`](references/usage/rewind.md) | Preview or restore the files an agent changed back to before one of its runs (Claude rewinds its own checkpoints; other providers restore Agent Factory's Git snapshots) | — |
 | [`tool_server.py`](references/usage/tool_server.md) | Local stdio tool server each provider starts per run; offers these actions as native tools. Agents call the tools, not this script | [Native tools](../agent/references/team-messages.md#native-tools) |
 | [`evidence.py`](references/usage/evidence.md) | Screen capture with browser log, baseline-compared checks, shared environment holds | [Verification environment](../convention/references/verification-environment.md) |

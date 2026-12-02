@@ -659,6 +659,7 @@ def test_batch_cli_failure_has_no_partial_output(tmp_path, failure):
 
 def test_batch_rejects_package_revision_change_between_selections(tmp_path, monkeypatch):
     import search_documents
+    from documents import search as document_search  # The CLI's logic (unit P3).
 
     package = processed(tmp_path)
     path = (package / 'SKILL.md').relative_to(tmp_path).as_posix()
@@ -672,7 +673,7 @@ def test_batch_rejects_package_revision_change_between_selections(tmp_path, monk
             (package / 'SKILL.md').write_text((package / 'SKILL.md').read_text() + '\n- New exception.\n')
         return original_read(*args, **kwargs)
 
-    monkeypatch.setattr(search_documents, 'read_document', changing_read)
+    monkeypatch.setattr(document_search, 'read_document', changing_read)
     with pytest.raises(ValueError, match='revision changed within batch'):
         search_documents.read_selections(tmp_path, [dict(path=path), dict(path=path)])
 
@@ -776,12 +777,13 @@ def test_reused_catalog_refreshes_metadata_and_dependency_hashes(tmp_path):
     from unittest import mock
     import search_documents
     from catalog_documents import build_catalog
+    from documents import search as document_search  # The CLI's logic (unit P3).
 
     package = processed(tmp_path, body='needle')
     entry = package / 'SKILL.md'
     catalog = build_catalog(tmp_path)['documents']
     path = entry.relative_to(tmp_path).as_posix()
-    with mock.patch.object(search_documents, 'build_catalog', side_effect=AssertionError('Unexpected catalog rebuild')):
+    with mock.patch.object(document_search, 'build_catalog', side_effect=AssertionError('Unexpected catalog rebuild')):
         hit = search_documents.search(tmp_path, 'needle', limit=None, catalog=catalog)['results'][0]
         original = search_documents.read_document(tmp_path, path, revision=hit['revision'], catalog=catalog)
         entry.write_text(entry.read_text().replace('domain: null', 'domain: null\nscope: changed'))

@@ -37,6 +37,16 @@ def save_loop_state(host, path, state):
     from runs.trace import loop_transition
     loop_transition(state)
     host.publish_progress(path, state)
+    host.publish_screen(path)
+
+
+def publish_screen(host, path):
+    """Rewrite the screen snapshots this loop's state write marked (P8); a host without the service skips it."""
+    try:
+        service = host.screen
+    except AttributeError:
+        return []
+    return service.publish_quietly(path=path)
 
 
 def supervise(host, args, loop_id):

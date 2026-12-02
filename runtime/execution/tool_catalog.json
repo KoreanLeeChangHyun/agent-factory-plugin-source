@@ -1665,7 +1665,7 @@
     "--project-id"
    ],
    "command": "status",
-   "description": "Give exactly one of: run_id, dispatch_id.",
+   "description": "Give at most one of: run_id, dispatch_id.",
    "effect": "read",
    "groups": [
     {
@@ -1673,7 +1673,7 @@
       "run_id",
       "dispatch_id"
      ],
-     "required": true
+     "required": false
     }
    ],
    "inputSchema": {
@@ -1718,6 +1718,7 @@
       "type": "string"
      },
      "run_id": {
+      "description": "Omit it and --dispatch-id to report the agent's active run, open decision, Goal wait and allowed actions (kind agent-status)",
       "type": "string"
      }
     },

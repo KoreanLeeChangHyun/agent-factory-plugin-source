@@ -1,4 +1,107 @@
 {
+ "E4 timeline: screen.py history --agent main-one --conversation ../bad": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_conversation_id",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "E4 timeline: screen.py history --agent main-one --conversation current --all": {
+  "exit": 0,
+  "shape": {
+   "basis": "<str>",
+   "entries": "<number>",
+   "kind": "screen-history",
+   "page": {
+    "before": null,
+    "limit": null,
+    "next": null,
+    "total": "<number>"
+   },
+   "path": "<str>",
+   "revision": "<number>",
+   "schemaVersion": 1
+  }
+ },
+ "E4 timeline: screen.py show --kind agent --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "actions": {
+     "canGoal": {
+      "allowed": true
+     }
+    },
+    "activeRun": null,
+    "activeRunCount": "<number>",
+    "agentId": "<str>",
+    "conversations": [],
+    "decisions": [],
+    "eventCursor": {
+     "path": "<str>",
+     "runId": "<str>",
+     "seq": "<number>"
+    },
+    "freshUntil": null,
+    "generatedAt": "<str>",
+    "goalWait": null,
+    "historyBasis": "<str>",
+    "kind": "agent",
+    "latestRun": {
+     "acceptedAt": "<str>",
+     "actions": {
+      "canCancel": {
+       "allowed": false,
+       "reason": "<str>"
+      }
+     },
+     "actor": "<str>",
+     "agentId": "<str>",
+     "attempt": "<number>",
+     "error": null,
+     "events": {
+      "path": "<str>",
+      "seq": "<number>"
+     },
+     "finishedAt": "<str>",
+     "judgement": {
+      "active": false,
+      "decisionOpen": false,
+      "ended": true
+     },
+     "maxAttempts": "<number>",
+     "provider": "codex",
+     "role": "main",
+     "runId": "<str>",
+     "status": "failed",
+     "taskMode": "<str>",
+     "unread": true,
+     "updatedAt": "<str>"
+    },
+    "openDecision": null,
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "questions": [],
+    "revision": "<number>",
+    "runCount": "<number>",
+    "runs": [],
+    "schemaVersion": 1,
+    "session": {
+     "provider": "codex",
+     "role": "main"
+    }
+   },
+   "stale": false
+  }
+ },
  "P1 runs: exec.py cancel --agent main-one --run-id {completed}": {
   "exit": 2,
   "shape": {
@@ -454,6 +557,95 @@
    "schemaVersion": "0.1.0"
   }
  },
+ "P3 documents: catalog_documents.py": {
+  "exit": 0,
+  "shape": {
+   "documents": [],
+   "kind": "document-catalog",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P3 documents: export_documents.py": {
+  "exit": 0,
+  "shape": {
+   "mode": "<str>",
+   "packages": []
+  }
+ },
+ "P3 documents: lessons.py audit --input-json {{\"occurrenceIds\": [\"occurrence-missing\"]}}": {
+  "exit": 0,
+  "shape": {
+   "missing": {
+    "<list of>": "<str>"
+   }
+  }
+ },
+ "P3 documents: lessons.py brief --input-json {{}}": {
+  "exit": 0,
+  "shape": {
+   "brief": null,
+   "factCount": "<number>",
+   "occurrenceIds": [],
+   "runIds": []
+  }
+ },
+ "P3 documents: lessons.py check --input-json {{}}": {
+  "exit": 0,
+  "shape": {
+   "compatible": true,
+   "count": "<number>",
+   "supportedFormats": {
+    "<list of>": "<str>"
+   },
+   "toolPath": "<str>"
+  }
+ },
+ "P3 documents: lessons.py pending --input-json {{}}": {
+  "exit": 0,
+  "shape": {
+   "items": []
+  }
+ },
+ "P3 documents: lessons.py resolve --input-json {{\"id\": \"lesson-missing\"}}": {
+  "exit": 1,
+  "shape": {
+   "error": "<str>"
+  }
+ },
+ "P3 documents: lessons.py retrieve --compact --input-json {{\"query\": \"needle\", \"scope\": \"project\"}}": {
+  "exit": 0,
+  "shape": {
+   "count": "<number>",
+   "discoveryOnly": false,
+   "match": "<str>",
+   "metrics": {
+    "correction": "<number>",
+    "recurrence": "<number>",
+    "success": "<number>",
+    "unused": "<number>"
+   },
+   "records": [],
+   "requestedScope": "<str>",
+   "scopeMode": "<str>"
+  }
+ },
+ "P3 documents: lessons.py retrieve --input-json {{\"query\": \"needle\", \"scope\": \"project\"}}": {
+  "exit": 0,
+  "shape": {
+   "count": "<number>",
+   "discoveryOnly": false,
+   "match": "<str>",
+   "metrics": {
+    "correction": "<number>",
+    "recurrence": "<number>",
+    "success": "<number>",
+    "unused": "<number>"
+   },
+   "records": [],
+   "requestedScope": "<str>",
+   "scopeMode": "<str>"
+  }
+ },
  "P3 documents: memory.py list": {
   "exit": 0,
   "shape": {
@@ -470,6 +662,63 @@
    "entries": [],
    "kind": "shared-memory-result",
    "schemaVersion": 1
+  }
+ },
+ "P3 documents: search_documents.py --query needle": {
+  "exit": 0,
+  "shape": {
+   "count": "<number>",
+   "kind": "document-search-results",
+   "match": "<str>",
+   "nextOffset": null,
+   "offset": "<number>",
+   "query": "<str>",
+   "results": [],
+   "schemaVersion": "0.1.0",
+   "totalCount": "<number>"
+  }
+ },
+ "P3 documents: search_documents.py --read-path docs/missing.md": {
+  "exit": 1,
+  "shape": {
+   "<no JSON>": "<str>"
+  }
+ },
+ "P3 documents: sync_documents.py": {
+  "exit": 0,
+  "shape": {
+   "changes": []
+  }
+ },
+ "P3 documents: sync_documents.py --check": {
+  "exit": 0,
+  "shape": {
+   "errors": [],
+   "hosts": {
+    "<list of>": "<str>"
+   },
+   "outdated": []
+  }
+ },
+ "P3 documents: sync_documents.py --status": {
+  "exit": 0,
+  "shape": {
+   "hosts": {
+    "<list of>": {
+     "backups": [],
+     "files": [],
+     "host": "<str>",
+     "lastSyncedRevision": "<str>",
+     "path": "<str>",
+     "revision": "<str>",
+     "sessionRevision": null,
+     "state": "<str>"
+    }
+   },
+   "planId": "<str>",
+   "sourceRevision": null,
+   "syncHosts": [],
+   "syncPlanId": null
   }
  },
  "P6 messages: messages.py inbox": {
@@ -511,6 +760,329 @@
    "schemaVersion": 1,
    "sessions": [],
    "tasks": []
+  }
+ },
+ "P8 screen: screen.py history --agent main-one --limit 2": {
+  "exit": 0,
+  "shape": {
+   "entries": "<number>",
+   "kind": "screen-history",
+   "page": {
+    "before": null,
+    "limit": "<number>",
+    "next": "<str>",
+    "total": "<number>"
+   },
+   "path": "<str>",
+   "revision": "<number>",
+   "schemaVersion": 1
+  }
+ },
+ "P8 screen: screen.py refresh": {
+  "exit": 0,
+  "shape": {
+   "checkedAgents": "<number>",
+   "kind": "screen-refresh",
+   "schemaVersion": 1,
+   "screenRoot": "<str>",
+   "written": {
+    "<list of>": {
+     "kind": "project",
+     "path": "<str>",
+     "revision": "<number>"
+    }
+   }
+  }
+ },
+ "P8 screen: screen.py refresh --agent main-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "agent_not_found",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P8 screen: screen.py refresh --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "checkedAgents": "<number>",
+   "kind": "screen-refresh",
+   "schemaVersion": 1,
+   "screenRoot": "<str>",
+   "written": []
+  }
+ },
+ "P8 screen: screen.py show --kind agent --agent main-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "screen_snapshot_missing",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P8 screen: screen.py show --kind agent --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "actions": {
+     "canGoal": {
+      "allowed": true
+     }
+    },
+    "activeRun": null,
+    "activeRunCount": "<number>",
+    "agentId": "<str>",
+    "conversations": [],
+    "decisions": [],
+    "eventCursor": {
+     "path": "<str>",
+     "runId": "<str>",
+     "seq": "<number>"
+    },
+    "freshUntil": null,
+    "generatedAt": "<str>",
+    "goalWait": null,
+    "historyBasis": "<str>",
+    "kind": "agent",
+    "latestRun": {
+     "acceptedAt": "<str>",
+     "actions": {
+      "canCancel": {
+       "allowed": false,
+       "reason": "<str>"
+      }
+     },
+     "actor": "<str>",
+     "agentId": "<str>",
+     "attempt": "<number>",
+     "error": null,
+     "events": {
+      "path": "<str>",
+      "seq": "<number>"
+     },
+     "finishedAt": "<str>",
+     "judgement": {
+      "active": false,
+      "decisionOpen": false,
+      "ended": true
+     },
+     "maxAttempts": "<number>",
+     "provider": "codex",
+     "role": "main",
+     "runId": "<str>",
+     "status": "failed",
+     "taskMode": "<str>",
+     "unread": true,
+     "updatedAt": "<str>"
+    },
+    "openDecision": null,
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "questions": [],
+    "revision": "<number>",
+    "runCount": "<number>",
+    "runs": [],
+    "schemaVersion": 1,
+    "session": {
+     "provider": "codex",
+     "role": "main"
+    }
+   },
+   "stale": false
+  }
+ },
+ "P8 screen: screen.py show --kind catalog": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "catalog",
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "providers": {},
+    "revision": "<number>",
+    "schemaVersion": 1
+   },
+   "stale": false
+  }
+ },
+ "P8 screen: screen.py show --kind events --agent main-one": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_arguments",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P8 screen: screen.py show --kind events --agent main-one --run-id run-missing": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "screen_snapshot_missing",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P8 screen: screen.py show --kind events --agent main-one --run-id {completed}": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "events": [],
+   "header": {
+    "agentId": "<str>",
+    "freshUntil": null,
+    "generatedAt": "<str>",
+    "kind": "events",
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "revision": "<number>",
+    "runId": "<str>",
+    "schemaVersion": 1,
+    "seq": "<number>"
+   },
+   "kind": "screen-events",
+   "schemaVersion": 1,
+   "seq": "<number>"
+  }
+ },
+ "P8 screen: screen.py show --kind history --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "agentId": "<str>",
+    "conversation": null,
+    "conversations": [],
+    "entries": {
+     "<list of>": {
+      "acceptedAt": "<str>",
+      "actor": "<str>",
+      "agentId": "<str>",
+      "attempt": "<number>",
+      "conversationId": null,
+      "error": null,
+      "finishedAt": "<str>",
+      "goalMode": false,
+      "images": [],
+      "interviewQuestions": [],
+      "judgement": {
+       "active": false,
+       "decisionOpen": false,
+       "ended": true
+      },
+      "maxAttempts": "<number>",
+      "provider": "codex",
+      "request": "<str>",
+      "result": "<str>",
+      "role": "main",
+      "runId": "<str>",
+      "status": "failed",
+      "taskMode": "<str>",
+      "unread": true,
+      "updatedAt": "<str>"
+     }
+    },
+    "fork": null,
+    "freshUntil": null,
+    "generatedAt": "<str>",
+    "kind": "history",
+    "page": {
+     "before": null,
+     "limit": "<number>",
+     "next": "<str>",
+     "total": "<number>"
+    },
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "revision": "<number>",
+    "schemaVersion": 1
+   },
+   "stale": false
+  }
+ },
+ "P8 screen: screen.py show --kind project": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "conductors": [],
+    "freshUntil": null,
+    "generatedAt": "<str>",
+    "kind": "project",
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "revision": "<number>",
+    "schemaVersion": 1,
+    "workflows": []
+   },
+   "stale": false
+  }
+ },
+ "P9 actions: exec.py status --agent main-one": {
+  "exit": 0,
+  "shape": {
+   "actions": {
+    "canGoal": {
+     "allowed": true
+    }
+   },
+   "activeRun": null,
+   "activeRunCount": "<number>",
+   "agentId": "<str>",
+   "goalWait": null,
+   "kind": "agent-status",
+   "openDecision": null,
+   "operation": {
+    "action": "status",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "questions": [],
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P9 actions: exec.py status --agent main-one --document state": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_arguments",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "status",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "exec.py"
+   },
+   "schemaVersion": "0.1.0"
   }
  }
 }

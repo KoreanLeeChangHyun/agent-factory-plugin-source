@@ -77,7 +77,7 @@ def test_legacy_baseline_missing_and_unowned_status(tmp_path):
 
 
 def test_changes_between_hosts_never_report_mixed_success(tmp_path, monkeypatch):
-    import sync_documents as sync
+    from documents import sync  # The CLI's logic (unit P3); patches must reach it.
     source = package(tmp_path, 'skills') / 'SKILL.md'
     source.write_text('version one')
     sync.sync(tmp_path, hosts=('codex', 'claude'))
@@ -105,7 +105,7 @@ def test_changes_between_hosts_never_report_mixed_success(tmp_path, monkeypatch)
 
 @pytest.mark.parametrize('timing', ['before-output', 'after-output'])
 def test_destination_change_keeps_journal_and_reports_incomplete(tmp_path, monkeypatch, timing):
-    import sync_documents as sync
+    from documents import sync  # The CLI's logic (unit P3); patches must reach it.
     source = package(tmp_path, 'skills') / 'SKILL.md'
     sync.sync(tmp_path, hosts=('codex',))
     source.write_text('new')
@@ -309,7 +309,8 @@ def test_interrupted_mutation_blocks_retry_without_adoption(tmp_path, phase):
 import os, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import sync_documents as sync
+import sync_documents  # noqa: F401  Puts runtime/ on the path.
+from documents import sync
 original = sync.atomic_write
 phase = sys.argv[3]
 def interrupted(path, content):
@@ -374,6 +375,8 @@ def test_cli_runs_from_relocated_document_skill(tmp_path):
     shutil.copytree(ROOT / "skills/document", installed / "skills/document",
                     ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / "scripts", installed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    # An installed plugin ships runtime/ beside scripts/; the CLI's logic lives there (unit P3).
+    shutil.copytree(ROOT / "runtime", installed / "runtime", ignore=shutil.ignore_patterns("__pycache__"))
     project = tmp_path / "consumer"
     project.mkdir()
     source = package(project, "skills")
@@ -609,7 +612,8 @@ def test_source_change_during_copy_leaves_recoverable_journal(tmp_path):
 import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import sync_documents as sync
+import sync_documents  # noqa: F401  Puts runtime/ on the path.
+from documents import sync
 root = Path(sys.argv[2])
 original = sync.atomic_write
 def mutate_source(path, content):

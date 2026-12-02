@@ -83,7 +83,7 @@ BOUND = {
         "log_child_failure",
     ),
     "state": (
-        "publish_progress", "save_loop_state", "supervise", "refresh_progress", "loop_directory", "state_path",
+        "publish_progress", "publish_screen", "save_loop_state", "supervise", "refresh_progress", "loop_directory", "state_path",
         "read_state", "upgrade_execution_policy", "public_state", "write_request",
     ),
     "assignment": (
@@ -148,8 +148,9 @@ def populate(namespace: dict[str, Any], *, runs: Any, services: dict[str, Any], 
     """Fill `namespace` (a module's globals) with the loop engine and return its live view.
 
     - `runs`: the runs host the engine reads exec-layer names from (`runs.host.create()`); stored as `runs`.
-    - `services`: the conductor services `team` and `control_center`, as modules or module names. The tasks
-      layer may not import the conductor, so the caller supplies them; names are imported on first use.
+    - `services`: the conductor services `team` and `control_center`, as modules or module names, and optionally
+      `screen` (`screen.publish`), which rewrites the screen snapshots after each loop state write. The tasks
+      layer may not import them, so the caller supplies them; names are imported on first use.
     - `script`: the loop.py a driver runs (`LOOP_SCRIPT`).
     """
     namespace.update(_SHARED)

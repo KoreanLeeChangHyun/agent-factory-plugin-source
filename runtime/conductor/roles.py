@@ -5,7 +5,7 @@ import json
 
 from contracts import status as run_status
 from storage.errors import ContractError
-from conductor import domains, pool
+from conductor import domains, pool, runs_host
 from tasks.modes import check_designer_model
 
 SCHEMA = '''
@@ -32,7 +32,7 @@ class Roles:
         if root is None:
             return []
         if self.native_cache is None or self.store.clock() - self.native_cache[0] >= 30:
-            import exec as runtime
+            runtime = runs_host.get()
             from conductor import team
             roster = team.roster(runtime, root)
             # The team roster carries no domains any more (Human decision 2026-11-05); this experimental queue

@@ -1,0 +1,10 @@
+{"agentId":"main-one","freshUntil":null,"generatedAt":"2026-12-01T09:00:00.000Z","kind":"events","pluginVersion":"1.0.32","projectId":"project-0123456789abcdef0123456789abcdef","revision":0,"runId":"run-20261201T090100000000Z-bbbbbbbb","schemaVersion":1,"seq":0}
+{"seq":1,"type":"connected"}
+{"model":"gpt-5.5","provider":"codex","seq":2,"type":"model"}
+{"phase":"started","seq":3,"type":"turn"}
+{"seq":4,"text":"Reading the plan","type":"commentary"}
+{"command":"ls","id":"c1","itemType":"command_execution","phase":"started","seq":5,"type":"activity"}
+{"command":"ls","exitCode":0,"id":"c1","itemType":"command_execution","phase":"completed","seq":6,"type":"activity"}
+{"command":"false","exitCode":1,"id":"c2","itemType":"command_execution","phase":"failed","seq":7,"type":"activity"}
+{"id":"m1","seq":8,"stream":"final","text":"Done.","type":"delta"}
+{"phase":"completed","seq":9,"type":"turn"}

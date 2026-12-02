@@ -111,8 +111,7 @@ def revise_loop(host, args):
             if previous["message"] != args.message or previous["previousRunId"] != args.run_id:
                 raise host.runs.ContractError("revision_conflict", "This reference already records a different correction")
             return host.public_state(state)  # Lost acknowledgement never creates A-2.
-        if (state["status"] not in run_status.FAULTED | {run_status.COMPLETED}
-                or selected.get("workRunId") != args.run_id or state.get("pendingDispatch")):
+        if revision_reason(state, selected, args.run_id):
             raise host.runs.ContractError("revision_unavailable", "Correction must bind the selected task's latest ended Work run")
         work_agent = selected.get("workAgentId", state["workAgentId"])
         verification_agent = selected.get("verificationAgentId", state.get("verificationAgentId"))
@@ -291,12 +290,14 @@ def stop_task(host, args):
         state = host.runs.safe_read_json(path)
         workflow = state.get("workflow") or {}
         tasks = workflow.get("tasks", [])
-        if workflow.get("id") != args.workflow_id or len(tasks) != 1 or tasks[0].get("id") != args.task_id:
+        if workflow.get("id") != args.workflow_id or not tasks or tasks[0].get("id") != args.task_id:
             raise host.runs.ContractError("loop_stop_scope", "Only an exactly bound single-task Loop can be stopped")
-        if state.get("pendingDispatch") and (state["pendingDispatch"].get("attemptedAt") or state.get("phase") != "preparing"):
-            raise host.runs.ContractError("loop_stop_dispatch_uncertain", "Resolve the uncertain dispatch before stopping this task")
-        if state["status"] in run_status.CLOSED and not state.get("stopPending"):
+        # The task's `canStop` on the screen (unit P9); an ended task is acknowledged without change.
+        reason = stop_reason(state)
+        if reason == "loop_closed":
             return host.public_state(state)
+        if reason:
+            raise host.runs.ContractError(reason, STOP_MESSAGES[reason])
         current = state.get("currentChild")
         from tasks import checks
         for value in state.get("taskWorkspaces", {}).values():
@@ -360,6 +361,96 @@ def close_loop(host, args):
         })
         host.save_loop_state(path, state)
         return host.public_state(state)
+
+
+# Allowed task actions (unit P9, K20). Pure functions of loop states, without a host: the commands above check them and
+# the project and agent screens show them (`actions.canStop`, `actions.workerCommand`).
+
+STOP_MESSAGES = {"loop_stop_scope": "Only an exactly bound single-task Loop can be stopped",
+                 "loop_stop_dispatch_uncertain": "Resolve the uncertain dispatch before stopping this task"}
+
+
+def stop_reason(state: dict[str, Any]) -> str | None:
+    """Why `loop.py stop-task` would not stop this loop now, or None (`loop_closed`: it already ended)."""
+    tasks = (state.get("workflow") or {}).get("tasks") or []
+    if len(tasks) != 1:
+        return "loop_stop_scope"
+    pending = state.get("pendingDispatch")
+    if pending and (pending.get("attemptedAt") or state.get("phase") != "preparing"):
+        return "loop_stop_dispatch_uncertain"
+    if state.get("status") in run_status.CLOSED and not state.get("stopPending"):
+        return "loop_closed"
+    return None
+
+
+def revision_reason(state: dict[str, Any], task: dict[str, Any], run_id: Any) -> str | None:
+    """Why `loop.py revise` cannot reopen this task from `run_id`, or None."""
+    if (state.get("status") not in run_status.FAULTED | {run_status.COMPLETED}
+            or not run_id or task.get("workRunId") != run_id or state.get("pendingDispatch")):
+        return "revision_unavailable"
+    return None
+
+
+def worker_command(loops: list[dict[str, Any]], rework: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The command a Human instruction to one worker applies, as the worker's `workerCommand` verdict.
+
+    `loops` are the worker's own loop states. One active task receives an addition (`steer`); `rework` names an ended
+    task of this worker to correct (`revise`, only while the worker runs nothing); otherwise the instruction starts a new
+    task with the settings of the worker's latest one (`start`). The allowed verdict names the command and its target.
+    """
+    from contracts import actions
+
+    def newest(values):
+        return sorted(values, key=lambda loop: str(loop.get("createdAt") or ""), reverse=True)
+
+    active = [loop for loop in loops if loop.get("status") == "active"]
+    if len(active) > 1:
+        return actions.block("worker_command_ambiguous")
+    if rework is not None:
+        if active:
+            return actions.block("worker_rework_busy")
+        workflow_id, task_id = rework.get("workflowId"), rework.get("taskId")
+        origin, task = None, None
+        for loop in newest(loops):
+            workflow = loop.get("workflow") or {}
+            task = next((item for item in workflow.get("tasks") or [] if item.get("id") == task_id), None)
+            if workflow.get("id") == workflow_id and task is not None:
+                origin = loop
+                break
+        if origin is None:
+            return actions.block("worker_rework_scope")
+        run_id = task.get("workRunId") or origin.get("latestWorkRunId")
+        if not run_id:
+            return actions.block("worker_command_not_ready")
+        reason = revision_reason(origin, task, run_id)
+        if reason:
+            return actions.block(reason)
+        return {"allowed": True, "command": "revise", "loopId": origin.get("loopId"), "workflowId": workflow_id,
+                "taskId": task_id, "runId": run_id}
+    if active:
+        loop = active[0]
+        task_id = ((loop.get("execution") or {}).get("taskBinding") or {}).get("taskId")
+        run_id = loop.get("latestWorkRunId")
+        if not isinstance(run_id, str) or not isinstance(task_id, str):
+            return actions.block("worker_command_not_ready")
+        return {"allowed": True, "command": "steer", "loopId": loop.get("loopId"), "taskId": task_id, "runId": run_id}
+    latest = newest(loops)
+    if not latest:
+        return actions.block("worker_command_unsupported")
+    return {"allowed": True, "command": "start", "sourceLoopId": latest[0].get("loopId")}
+
+
+def task_actions(loop: dict[str, Any], worker_loops: list[dict[str, Any]]) -> dict[str, Any]:
+    """A task's (one loop's) `canStop` and `workerCommand`: steer it while it runs, otherwise revise its bound task."""
+    from contracts import actions
+    stop = stop_reason(loop)
+    if loop.get("status") == "active":
+        command = worker_command(worker_loops)
+    else:
+        task_id = ((loop.get("execution") or {}).get("taskBinding") or {}).get("taskId")
+        command = (worker_command(worker_loops, {"workflowId": (loop.get("workflow") or {}).get("id"), "taskId": task_id})
+                   if task_id else actions.block("worker_command_not_ready"))
+    return {"canStop": actions.verdict(stop), "workerCommand": command}
 
 
 # loop.py command → the engine entry point that runs it.

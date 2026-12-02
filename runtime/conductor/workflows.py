@@ -9,6 +9,7 @@ from pathlib import Path
 
 from storage import files
 from storage.errors import ContractError
+from conductor import runs_host
 
 
 class Workflows:
@@ -127,7 +128,7 @@ class Workflows:
                 'verificationAgentId': state['verificationAgentId'], 'verificationRunId': state.get('latestVerificationRunId')}}
 
     def completion(self, external):
-        import exec as runtime
+        runtime = runs_host.get()
         observed = self.observe(external)
         state = observed['workflowState']
         if state['status'] != 'completed':

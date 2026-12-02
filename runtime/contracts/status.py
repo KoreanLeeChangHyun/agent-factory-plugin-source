@@ -69,6 +69,16 @@ def loop_holds(loop: Mapping[str, Any], run: Mapping[str, Any]) -> bool:
                 and any(task.get("id") == binding.get("taskId") for task in tasks))
 
 
+def loop_awaits(loop: Mapping[str, Any], run_id: Any) -> bool:
+    """Whether a loop stopped on a Human decision waits for the answer to exactly this child run (`loop.py answer`)."""
+    pending = loop.get("pendingDecisionId")
+    decisions = loop.get("decisions") if isinstance(loop.get("decisions"), Mapping) else {}
+    decision = decisions.get(pending) if pending else None
+    child = loop.get("currentChild") if isinstance(loop.get("currentChild"), Mapping) else {}
+    return bool(loop.get("status") == DECISION and isinstance(decision, Mapping) and decision.get("runId") == run_id
+                and child.get("runId") == run_id and not loop.get("pendingDispatch"))
+
+
 def decision_released(run: Mapping[str, Any], loops: Iterable[Mapping[str, Any]]) -> bool:
     """A dispatched run waiting for a Human decision that no live loop holds any longer.
 

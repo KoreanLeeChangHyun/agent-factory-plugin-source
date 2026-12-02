@@ -47,6 +47,7 @@ class Heartbeat:
             self.codex_pid = codex_pid
             self.codex_identity = codex_identity
         self._write()
+        self._publish()
 
     def close(self) -> None:
         self.stop_event.set()
@@ -57,6 +58,13 @@ class Heartbeat:
         while not self.stop_event.wait(self.interval):
             with contextlib.suppress(Exception):
                 self._write()
+            self._publish()
+
+    def _publish(self) -> None:
+        """Rewrite the screen snapshots the worker's state writes marked (P8): at each status update, and at each
+        tick for the writes between them (the running transition follows its status update)."""
+        with contextlib.suppress(Exception):
+            self.runtime.screen_publish.publish_quietly(path=self.state_path)
 
     def _write(self) -> None:
         with self.lock:

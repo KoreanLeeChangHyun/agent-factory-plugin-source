@@ -63,7 +63,7 @@ def failure_class(error):
 
 def lesson_records(project_root):
     """Lessons through the lesson CLI's own reader, each with its Markdown body path."""
-    import lessons
+    from documents import lessons
     from storage import lessons as body_store
     found = []
     for record in lessons.records(project_root):

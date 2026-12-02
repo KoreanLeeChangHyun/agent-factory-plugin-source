@@ -63,6 +63,8 @@ def emit_read_page(runtime, args, document, *, force=False):
 def command_status(runtime, args: argparse.Namespace) -> int:
     root = runtime.resolve_project_root(args.project_root)
     dispatch_id = getattr(args, "dispatch_id", None)
+    if dispatch_id is None and getattr(args, "run_id", None) is None:
+        return agent_status(runtime, root, args)
     if dispatch_id is not None:
         runtime.validate_id(dispatch_id, runtime.DISPATCH_ID, "dispatch_id")
         matches = [state for state in runtime.iter_run_states(root, args.agent) if state.get("dispatchId") == dispatch_id]
@@ -106,6 +108,24 @@ def command_status(runtime, args: argparse.Namespace) -> int:
             "heartbeat": heartbeat,
         }
     )
+    return 0
+
+
+def agent_status(runtime, root: Path, args: argparse.Namespace) -> int:
+    """`status --agent` without a run: the agent's run lifecycle and allowed actions (unit P9, K14).
+
+    The values a screen kept in host memory: the active run, the open decision, a pending Goal control, open intent
+    questions, and `actions`, computed by the functions the commands check (runs.actions).
+    """
+    from runs import actions
+    if getattr(args, "document", None):
+        raise runtime.ContractError("invalid_arguments", "--document requires --run-id or --dispatch-id")
+    runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
+    runtime.load_session(root, args.agent)
+    agents = runtime.agent_root(root, create=False)
+    agent = actions.load(agents, args.agent, runtime.iter_run_states(root, args.agent))
+    emit_read_page(runtime, args, {"schemaVersion": runtime.SCHEMA_VERSION, "kind": "agent-status",
+                                   "agentId": args.agent, **actions.lifecycle(agent)})
     return 0
 
 
@@ -227,26 +247,50 @@ def loop_states(runtime, root: Path) -> list[dict[str, Any]]:
     return loops
 
 
+def cancel_context(runtime, root: Path, agent: str, state: dict[str, Any]):
+    """The records `runs.actions.cancel_verdict` judges a cancel by.
+
+    Only a run seen waiting for a decision needs the agent's other runs (a later one answered it) and the loops (one may
+    hold it); the verdict itself is repeated under the state lock.
+    """
+    from runs import actions
+    if state.get("status") != run_status.DECISION:
+        return None
+    session = None
+    with contextlib.suppress(runtime.ContractError, OSError, ValueError):
+        session = runtime.safe_read_json(runtime.session_file(root, agent))
+    states = actions.ordered(runtime.iter_run_states(root, agent))
+    return actions.Agent(session, states, loop_states(runtime, root) if actions.needs_loops([state]) else [])
+
+
 def stop_run(runtime, root: Path, agent: str, run_id: str) -> bool:
     """Request cancellation and empty the run's containment without emitting a response.
 
-    Returns True when the run ended at once: a decision run that no live loop holds is ended as cancelled.
+    Returns True when the run ended at once: a decision run that nothing else will answer (an open conversation
+    decision, or a dispatched one that no live loop holds) is ended as cancelled. Whether the cancel is allowed is the
+    run's `canCancel` (`runs.actions.cancel_verdict`), the verdict its screen shows.
     """
+    from contracts import actions as allowed_actions
+    from runs import actions
     path = runtime.state_file(root, agent, run_id)
-    # Only a run seen waiting for a decision needs the loops; the judgment itself is repeated under the lock.
-    loops = loop_states(runtime, root) if runtime.safe_read_json(path).get("status") == run_status.DECISION else None
+    context = cancel_context(runtime, root, agent, runtime.safe_read_json(path))
     released = False
 
     def request(value: dict[str, Any]) -> None:
         nonlocal released
-        if loops is not None and run_status.decision_released(value, loops):
-            # Nothing runs and nothing can answer it any longer; the Human ends it.
+        # Checked under the state lock: a run that just finished must keep its terminal status.
+        if context is None and value.get("status") == run_status.DECISION:
+            # It became a decision after the first read: judged without its loops, it stays protected as before.
+            verdict = allowed_actions.block("run_terminal")
+        else:
+            verdict = actions.cancel_verdict(value, context or actions.Agent(None, []))
+        if not verdict["allowed"]:
+            allowed_actions.require(verdict, "run is already terminal")
+        if actions.ends_at_once(value):
+            # Nothing runs and nothing else will answer it; the Human ends it.
             released = True
             value.update({"cancelRequested": True, "status": run_status.CANCELLED})
             return
-        # Checked under the state lock: a run that just finished must keep its terminal status.
-        if value.get("status") in runtime.TERMINAL_STATES:
-            raise runtime.ContractError("run_terminal", "run is already terminal")
         value.update({"cancelRequested": True, "status": "cancelling"})
 
     state = runtime.update_json(path, path.parent / ".state.lock", request)
@@ -492,8 +536,14 @@ def wait_native_pause(runtime, path: Path) -> None:
 
 def command_goal(runtime, args: argparse.Namespace) -> int:
     from adapters.contracts import GoalServices
+    from contracts import actions as allowed_actions
+    from runs import actions
     root = runtime.resolve_project_root(args.project_root)
     session = runtime.load_session(root, args.agent)
+    if args.action not in actions.GOAL_READS:
+        # The agent's `canGoal`; the provider adapter repeats its own checks under the dispatch lock.
+        allowed_actions.require(actions.goal_verdict(actions.Agent(session, actions.ordered(
+            runtime.iter_run_states(root, args.agent)))))
     services = GoalServices(runtime.emit, runtime.agent_directory, runtime.file_lock, runtime.iter_run_states, runtime.update_json,
                             runtime.parse_args, runtime.submit, frozenset(runtime.ACTIVE_STATES), runtime.SCHEMA_VERSION,
                             lambda agent, run_id: stop_run(runtime, root, agent, run_id))

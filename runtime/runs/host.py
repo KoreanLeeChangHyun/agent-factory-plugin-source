@@ -116,6 +116,8 @@ LAZY_MODULES = {
     "task_announcement": "tasks.announcement",
     "task_allocation": "tasks.allocation",
     "task_workspaces": "tasks.workspaces",
+    # Screen snapshots (layer 9): entry points publish what their state writes marked (refactoring unit P8).
+    "screen_publish": "screen.publish",
 }
 
 # Domain functions that take the host first; `populate` binds each to the host's view.

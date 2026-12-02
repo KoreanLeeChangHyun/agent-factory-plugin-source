@@ -1,4 +1,9 @@
 {
+ "crowdedDirs": {
+  "runtime/conductor": 14,
+  "runtime/execution": 28,
+  "runtime/tasks": 17
+ },
  "imports": [
   "runtime/adapters/antigravity/capabilities.py -> tasks.modes",
   "runtime/adapters/antigravity/transport.py -> runs",
@@ -45,43 +50,28 @@
   "runtime/system/transport.py -> tasks.modes",
   "runtime/system/windows.py -> storage.errors"
  ],
+ "missingEntries": [],
  "note": "Recorded debt of refactoring phase 1 (2026-12-01). Entries may only be removed; see docs/skills/design-workspace-architecture.",
+ "prefixGroups": {
+  "runtime/execution/tool_*": 3
+ },
  "privateImports": [
   "runtime/adapters/codex/__init__.py -> execution.policy._configured_policy",
   "runtime/adapters/codex/policy.py -> execution.policy._json,_open_regular",
   "runtime/adapters/codex/policy.py -> execution.policy._path"
  ],
  "scriptImports": [
-  "runtime/conductor/backend.py -> exec",
-  "runtime/conductor/roles.py -> exec",
-  "runtime/conductor/work_units.py -> exec",
-  "runtime/conductor/workflows.py -> exec",
-  "runtime/execution/document_context.py -> search_documents",
-  "runtime/execution/experience.py -> lessons",
-  "runtime/execution/experience.py -> search_documents",
-  "runtime/execution/experience.py -> sync_documents",
   "runtime/storage/document_migration.py -> catalog_documents",
-  "runtime/storage/document_migration.py -> lessons",
-  "scripts/catalog_documents.py -> export_documents",
-  "scripts/coordination.py -> sync_documents",
-  "scripts/lessons.py -> catalog_documents",
-  "scripts/lessons.py -> export_documents",
-  "scripts/lessons.py -> sync_documents",
-  "scripts/migrate_runtime_lessons.py -> lessons",
-  "scripts/operation_records.py -> lessons",
-  "scripts/search_documents.py -> catalog_documents",
-  "scripts/sync_documents.py -> export_documents"
+  "runtime/storage/document_migration.py -> lessons"
  ],
  "sizes": {
   "runtime/adapters/codex/transport.py": 1251,
-  "runtime/conductor/performers.py": 1040,
-  "runtime/conductor/queue.py": 1994,
-  "runtime/conductor/runtime.py": 812,
   "runtime/execution/test_harness.py": 896,
   "runtime/runs/attempt.py": 835
  },
  "statusSets": [
   "runtime/storage/team_messages.py x1",
   "runtime/system/transport.py x2"
- ]
+ ],
+ "strayFiles": []
 }

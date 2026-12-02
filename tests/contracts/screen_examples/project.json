@@ -1,0 +1,49 @@
+{
+  "conductors": [
+    {
+      "active": true,
+      "agentId": "main-one",
+      "lastActivity": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "freshUntil": "2026-12-01T09:00:00.000Z",
+  "generatedAt": "2026-12-01T09:00:00.000Z",
+  "kind": "project",
+  "pluginVersion": "1.0.32",
+  "projectId": "project-0123456789abcdef0123456789abcdef",
+  "revision": 1,
+  "schemaVersion": 1,
+  "workflows": [
+    {
+      "actions": {
+        "canStop": {
+          "allowed": true
+        },
+        "workerCommand": {
+          "allowed": false,
+          "reason": "worker_command_not_ready"
+        }
+      },
+      "currentChild": {
+        "agentId": "work-one",
+        "role": "work",
+        "runId": "run-20261201T090200000000Z-cccccccc"
+      },
+      "currentTaskId": "T1",
+      "error": null,
+      "judgement": {
+        "active": false,
+        "decisionOpen": true,
+        "ended": false
+      },
+      "loopId": "loop-one",
+      "stateRevision": 3,
+      "status": "needs-human-decision",
+      "taskCount": 1,
+      "updatedAt": "2026-12-01T09:00:00.000Z",
+      "verificationAgentId": "verify-one",
+      "workAgentId": "work-one",
+      "workflowId": "workflow-one"
+    }
+  ]
+}

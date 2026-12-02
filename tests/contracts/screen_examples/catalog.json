@@ -1,0 +1,22 @@
+{
+  "freshUntil": "2026-12-01T09:00:00.000Z",
+  "generatedAt": "2026-12-01T09:00:00.000Z",
+  "kind": "catalog",
+  "pluginVersion": "1.0.32",
+  "projectId": "project-0123456789abcdef0123456789abcdef",
+  "providers": {
+    "codex": {
+      "capabilities": {
+        "diagnostic": null,
+        "schemaVersion": "0.1.0",
+        "submit": {
+          "fast": true,
+          "model": true
+        }
+      },
+      "probedAt": 1764600000.0
+    }
+  },
+  "revision": 1,
+  "schemaVersion": 1
+}

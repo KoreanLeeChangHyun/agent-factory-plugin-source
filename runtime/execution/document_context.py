@@ -73,7 +73,7 @@ def links(text):
 
 
 def collect(project_root, documents_root, requirements, *, run_id, task_id=None, observer=None):
-    from search_documents import build_catalog, search, read_document
+    from documents.search import build_catalog, search, read_document
     req = validate(requirements)
     started = time.perf_counter()
     events, reads, gaps, candidates = [], [], [], []

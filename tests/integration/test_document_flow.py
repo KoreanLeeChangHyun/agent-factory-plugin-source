@@ -213,10 +213,10 @@ def test_lesson_state_and_cross_scope_discovery_survive_runtime_flow(tmp_path):
 
 
 def test_managed_flow_reads_all_search_pages(tmp_path):
-    import search_documents
+    from documents import search as document_search  # The search logic behind the CLI (unit P3).
     for index in range(21):
         package(tmp_path,name=f'example-{index}',body='needle pagination')
-    with mock.patch.object(search_documents, 'build_catalog', wraps=search_documents.build_catalog) as catalog:
+    with mock.patch.object(document_search, 'build_catalog', wraps=document_search.build_catalog) as catalog:
         bundle, metrics = collect(tmp_path,query='needle pagination',scope='plugin')
     assert catalog.call_count == 1
     assert len(bundle['candidates']) == 21 and len(bundle['reads']) == 21

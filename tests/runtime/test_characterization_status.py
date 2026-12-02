@@ -54,11 +54,16 @@ class StatusJudgmentTests(unittest.TestCase):
         return self.runtime.safe_read_json(path)["status"]
 
     def test_cancel_judgment_for_every_run_status(self):
-        """Cancel refuses every terminal run, needs-human-decision included; an unstarted active run ends cancelled."""
+        """Cancel refuses every ended run; an unstarted active run ends cancelled.
+
+        A Main run waiting for a decision that no later message answered yet (each run here is the agent's newest when
+        it is cancelled) ends cancelled whether or not the agent is busy (unit P9, K3; it was refused as run_terminal
+        before). An answered one is still refused (test_allowed_actions).
+        """
         observed = {status: self.cancel(self.run_in(status)) for status in RUN_STATUSES}
         self.assertEqual(observed, {
             "accepted": "cancelled", "queued": "cancelled", "starting": "cancelled", "running": "cancelled",
-            "cancelling": "cancelled", "completed": "run_terminal", "needs-human-decision": "run_terminal",
+            "cancelling": "cancelled", "completed": "run_terminal", "needs-human-decision": "cancelled",
             "failed": "run_terminal", "cancelled": "run_terminal"})
 
     def test_cli_status_vocabulary_is_unchanged(self):

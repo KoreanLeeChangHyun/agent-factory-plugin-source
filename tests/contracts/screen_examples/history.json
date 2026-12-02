@@ -1,0 +1,89 @@
+{
+  "agentId": "main-one",
+  "basis": "4b1f33e4168494ba4aa70c57",
+  "conversation": {
+    "current": null,
+    "id": null
+  },
+  "conversations": [],
+  "entries": [
+    {
+      "acceptedAt": "2026-12-01T09:00:00.000Z",
+      "actor": "human",
+      "agentId": "main-one",
+      "attempt": 0,
+      "conversationId": null,
+      "error": null,
+      "finishedAt": "2026-12-01T09:00:00.000Z",
+      "goalMode": false,
+      "images": [
+        {
+          "digest": "d9c9bcbbba3f78d5acb0e0223861c44f79e918c161d4ea7b571f5cc6df50797f",
+          "id": "img-1",
+          "phase": "ready",
+          "src": "data:image/png;base64,iVBORw0KGgoAAAAAAAAAAA=="
+        }
+      ],
+      "interviewQuestions": [
+        {
+          "line": 1,
+          "question": {
+            "current": 1,
+            "id": "q-1",
+            "options": [
+              {
+                "cons": "small",
+                "label": "A",
+                "pros": "fast",
+                "value": "a"
+              },
+              {
+                "cons": "slow",
+                "label": "B",
+                "pros": "big",
+                "value": "b"
+              }
+            ],
+            "text": "Which one?",
+            "total": 1,
+            "yesNo": false
+          }
+        }
+      ],
+      "judgement": {
+        "active": false,
+        "decisionOpen": false,
+        "ended": true
+      },
+      "maxAttempts": 1,
+      "provider": "codex",
+      "request": "request completed",
+      "result": "answer\n",
+      "role": "main",
+      "runId": "run-20261201T090000000000Z-aaaaaaaa",
+      "status": "completed",
+      "taskMode": "direct",
+      "unread": true,
+      "updatedAt": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "fork": null,
+  "freshUntil": null,
+  "generatedAt": "2026-12-01T09:00:00.000Z",
+  "kind": "history",
+  "page": {
+    "before": null,
+    "limit": 1,
+    "next": null,
+    "total": 2
+  },
+  "pluginVersion": "1.0.32",
+  "projectId": "project-0123456789abcdef0123456789abcdef",
+  "request": {
+    "before": null,
+    "conversation": "current",
+    "limit": 1
+  },
+  "revision": 1,
+  "schemaVersion": 1
+}

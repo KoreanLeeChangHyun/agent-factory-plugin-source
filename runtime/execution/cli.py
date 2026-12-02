@@ -149,8 +149,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         add_project_argument(command_parser)
         command_parser.add_argument("--agent", required=True)
         if name == "status":
-            identity = command_parser.add_mutually_exclusive_group(required=True)
-            identity.add_argument("--run-id")
+            # Without either, the agent's run lifecycle and allowed actions (kind agent-status, unit P9).
+            identity = command_parser.add_mutually_exclusive_group()
+            identity.add_argument("--run-id", help="Omit it and --dispatch-id to report the agent's active run, open decision, "
+                                                   "Goal wait and allowed actions (kind agent-status)")
             identity.add_argument("--dispatch-id")
             command_parser.add_argument("--document", choices=("state", "request", "result", "receipt", "capability", "loop", "trace", "trace-error", "events", "provider-events"),
                                         help="Read a document as lossless Unicode text pages (default page: 4000 characters)")

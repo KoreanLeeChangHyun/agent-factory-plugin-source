@@ -17,6 +17,7 @@ sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location('lesson_lifecycle', SCRIPTS / 'lessons.py')
 lessons = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lessons)
+from documents import lessons as lifecycle  # noqa: E402  The CLI's logic (unit P3); patches must reach it.
 
 
 def seed(root, category='error'):
@@ -119,7 +120,7 @@ def test_inline_queries_create_no_input_file_or_write_lock(tmp_path, monkeypatch
     import json
     def forbidden_lock(*_args):
         raise AssertionError('Queries must not acquire a write lock')
-    monkeypatch.setattr(lessons, 'locked', forbidden_lock)
+    monkeypatch.setattr(lifecycle, 'locked', forbidden_lock)
     for action, payload in (('retrieve', {'query': 'example', 'scope': 'runtime'}),
                             ('audit', {'occurrenceIds': ['unknown']})):
         monkeypatch.setattr(sys, 'argv', ['lessons.py', '--project-root', str(tmp_path), action,
@@ -366,7 +367,7 @@ def test_judgment_resolution_and_same_event_links_are_distinct(tmp_path):
 def test_storage_check_is_read_only_and_reports_markdown_support(tmp_path, monkeypatch):
     seed(tmp_path)
     before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
-    monkeypatch.setattr(lessons, 'locked', lambda _: pytest.fail('check must not acquire a write lock'))
+    monkeypatch.setattr(lifecycle, 'locked', lambda _: pytest.fail('check must not acquire a write lock'))
     result = lessons.operate(tmp_path, 'check', {})
     assert result['compatible'] is True and result['count'] == 1
     assert 'categorized-markdown-with-runtime-metadata-v2' in result['supportedFormats']

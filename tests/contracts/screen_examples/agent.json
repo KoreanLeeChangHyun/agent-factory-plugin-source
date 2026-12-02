@@ -1,0 +1,98 @@
+{
+  "actions": {
+    "canGoal": {
+      "allowed": true
+    }
+  },
+  "activeRun": {
+    "acceptedAt": "2026-12-01T09:00:00.000Z",
+    "role": "main",
+    "runId": "run-20261201T090100000000Z-bbbbbbbb",
+    "status": "accepted"
+  },
+  "activeRunCount": 1,
+  "agentId": "main-one",
+  "conversations": [],
+  "decisions": [],
+  "eventCursor": {
+    "path": "events/main-one/run-20261201T090100000000Z-bbbbbbbb.jsonl",
+    "runId": "run-20261201T090100000000Z-bbbbbbbb",
+    "seq": 9
+  },
+  "freshUntil": "2026-12-01T09:00:00.000Z",
+  "generatedAt": "2026-12-01T09:00:00.000Z",
+  "goalWait": null,
+  "historyBasis": "4b1f33e4168494ba4aa70c57",
+  "kind": "agent",
+  "latestRun": {
+    "acceptedAt": "2026-12-01T09:00:00.000Z",
+    "actions": {
+      "canCancel": {
+        "allowed": true
+      }
+    },
+    "actor": "human",
+    "agentId": "main-one",
+    "attempt": 0,
+    "error": null,
+    "events": {
+      "path": "events/main-one/run-20261201T090100000000Z-bbbbbbbb.jsonl",
+      "seq": 9
+    },
+    "judgement": {
+      "active": true,
+      "decisionOpen": false,
+      "ended": false
+    },
+    "maxAttempts": 1,
+    "provider": "codex",
+    "role": "main",
+    "runId": "run-20261201T090100000000Z-bbbbbbbb",
+    "status": "accepted",
+    "taskMode": "direct",
+    "unread": false,
+    "updatedAt": "2026-12-01T09:00:00.000Z"
+  },
+  "openDecision": null,
+  "pluginVersion": "1.0.32",
+  "projectId": "project-0123456789abcdef0123456789abcdef",
+  "questions": [],
+  "revision": 1,
+  "runCount": 2,
+  "runs": [
+    {
+      "acceptedAt": "2026-12-01T09:00:00.000Z",
+      "actions": {
+        "canCancel": {
+          "allowed": true
+        }
+      },
+      "actor": "human",
+      "agentId": "main-one",
+      "attempt": 0,
+      "error": null,
+      "events": {
+        "path": "events/main-one/run-20261201T090100000000Z-bbbbbbbb.jsonl",
+        "seq": 9
+      },
+      "judgement": {
+        "active": true,
+        "decisionOpen": false,
+        "ended": false
+      },
+      "maxAttempts": 1,
+      "provider": "codex",
+      "role": "main",
+      "runId": "run-20261201T090100000000Z-bbbbbbbb",
+      "status": "accepted",
+      "taskMode": "direct",
+      "unread": false,
+      "updatedAt": "2026-12-01T09:00:00.000Z"
+    }
+  ],
+  "schemaVersion": 1,
+  "session": {
+    "provider": "codex",
+    "role": "main"
+  }
+}
