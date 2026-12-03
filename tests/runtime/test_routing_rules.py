@@ -177,6 +177,15 @@ class HiddenOwnerRoutingTests(unittest.TestCase):
         moved = rules.redistribute(state, [{"messageId": "m", "agentId": "main-chat-c2", "flexible": True}])
         self.assertEqual([(item["to"], item["reason"]) for item in moved], [("main-chat-c1", "free")])
 
+    def test_one_redistribution_adds_at_most_one_new_owner(self):
+        # Observed in unit E8: `can_add` says whether one new owner may be added now; after adding one in a call the
+        # next independent message must not get a second new owner beyond the limit.
+        state = chat(busy=["main-chat", "main-chat-c1", "main-chat-c2"])
+        waiting = [{"messageId": f"m{index}", "id": f"d{index}", "agentId": "main-chat", "flexible": True} for index in range(3)]
+        moved = rules.redistribute(state, waiting)
+        self.assertEqual([(item["messageId"], item["to"]) for item in moved], [("m0", "main-chat-c3")])
+        self.assertFalse(state.can_add, "the added owner used the room the caller reported")
+
     def test_a_free_session_for_an_independent_message_is_never_a_hidden_owner(self):
         state = chat(["main-chat-c1"], busy=["main-chat"])
         self.assertEqual(rules.free_session(state), "main-chat-c2")

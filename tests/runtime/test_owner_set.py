@@ -188,6 +188,36 @@ class OwnerSetTests(unittest.TestCase):
 
     # -- the project snapshot carries the set ---------------------------------------------------------------------------
 
+    def test_the_first_owner_is_numbered_by_owner_add_even_at_the_limit(self):
+        # Unit E9: the window no longer numbers owners; the chat's first session takes the project's next number too.
+        self.cli("owner-limit", "--count", "1", "--actor", "human")
+        first = self.cli("owner-add", "--room", self.room, "--agent", "main-ui", "--actor", "human")
+        self.assertEqual(first["number"], "A01")
+        self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui", "--actor", "human")["number"], "A01")
+        # An added owner is still refused at the limit.
+        self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui-c1", "--actor", "human")["error"]["code"],
+                         "owner_limit_reached")
+        self.cli("owner-limit", "--count", "2", "--actor", "human")
+        self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui-c1", "--actor", "human")["number"], "A02")
+
+    def test_a_demoted_conductor_chats_owners_are_not_counted(self):
+        # Unit E9 (the extension's demoteConductors, the A07 incident): the designation's demoted chats keep their numbers
+        # but are no conductor chat's owners, so they neither take a place nor hide the kept conductor's owners.
+        self.number_all()
+        self.agent("main-old")
+        self.assertEqual(self.cli("numbers", "--room", "owners-main-old", "--actor", "human", "--set", "A07=main-old")["room"], "owners-main-old")
+        self.cli("owner-limit", "--count", "4", "--actor", "human")
+        self.assertEqual(owners.hidden(self.runtime_root), {"main-old"})
+        (self.runtime_root / "conductor.json").write_text(json.dumps({"schemaVersion": 1, "enabled": True, "chatId": "chat-ui",
+            "agentId": "main-ui", "demoted": [{"chatId": "chat-old", "agentId": "main-old", "at": "2026-12-03T00:00:00Z"}]}))
+        self.assertEqual(owners.hidden(self.runtime_root), set())
+        view = self.cli("owners")["owners"]
+        self.assertEqual([chat["room"] for chat in view["chats"]], [self.room])
+        self.assertEqual(view["open"], 4)
+        # Its numbers are never given again.
+        self.cli("owner-limit", "--count", "5", "--actor", "human")
+        self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui-c4", "--actor", "human")["number"], "A08")
+
     def test_the_project_snapshot_carries_the_owner_set(self):
         location = store.locate(self.project)
         body, _ = project_snapshot.build(location)

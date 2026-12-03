@@ -9,6 +9,7 @@ from pathlib import Path
 
 from contracts import status as run_status
 from contracts.status import ENDED
+from storage import screen_changes
 from storage.errors import ContractError
 
 TASK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
@@ -229,6 +230,10 @@ def delete(runtime, args):
                 file.unlink(missing_ok=True)
         for directory in sorted(directories):
             shutil.rmtree(directory)
+        # A removed record leaves no write mark; the screen snapshots that showed it are marked here (unit 30: the
+        # task list and the project workflows, and each removed run's agent).
+        for path in [*(path for path, _state in loops), *(path for path, _state in runs)]:
+            screen_changes.note(path)
         return {"kind": "task-history-deleted", "mainAgentId": args.main_agent,
                 "workflowId": args.workflow_id, "taskId": args.task_id,
                 "deletedRuns": [{"agentId": agent, "runId": run} for agent, run in sorted(removed)]}

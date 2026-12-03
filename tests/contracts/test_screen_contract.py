@@ -109,7 +109,7 @@ def build_project(base: Path) -> tuple[Path, dict, dict]:
                              "pendingDecisionId": "decision-one",
                              "decisions": {"decision-one": {"id": "decision-one", "runId": ids["decision"]}},
                              "currentChild": {"agentId": "work-one", "runId": ids["decision"], "role": "work"},
-                             "workflow": {"id": "workflow-one", "tasks": [{"id": "T1"}]}, "currentTaskId": "T1",
+                             "workflow": {"id": "workflow-one", "title": "Workflow one", "tasks": [{"id": "T1", "title": "Task one", "description": "Do one thing"}]}, "currentTaskId": "T1",
                              "stateRevision": 3, "updatedAt": "2026-12-01T00:00:00Z", "error": None})
     # Unit P11: the plugin's model settings and one used-up account fill the catalog's added fields.
     from tasks.models import settings
@@ -138,7 +138,9 @@ def documents(location: store.Location, ids: dict) -> dict:
             # The conversation page (unit E4) is kept under the agent's history basis.
             "history": store.read(next((location.screen_root / "history" / "main-one").glob("*/*.json"))),
             "project": store.read(location.path("project")),
-            "catalog": store.read(location.path("catalog"))}
+            "catalog": store.read(location.path("catalog")),
+            # Unit 30 (마무리 플러그인): the task list the loop's state change published.
+            "tasks": store.read(location.path("tasks"))}
 
 
 def example(kind: str):
@@ -282,7 +284,7 @@ class ScreenContractTests(unittest.TestCase):
         screen_changes.take(location.runtime_root)  # Only refresh writes here.
         first = publish.refresh(project)
         self.assertEqual(sorted(item["path"] for item in first["written"]),
-                         ["agents/main-one.json", "agents/work-one.json", "catalog.json", "project.json"])
+                         ["agents/main-one.json", "agents/work-one.json", "catalog.json", "project.json", "tasks.json"])
         second = publish.refresh(project)
         # The running Main agent's snapshot is fresh for a while, the others have no freshUntil; nothing is due.
         self.assertEqual(second["written"], [])

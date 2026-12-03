@@ -13,8 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-# The catalog stays at runtime/execution/tool_catalog.json: the extension reads it there (tool-catalog.ts).
-CATALOG = Path(__file__).parent.parent / "tool_catalog.json"
+# The catalog lives beside this module (runtime/execution/tools/tool_catalog.json, unit 30); the extension reads it
+# there (tool-catalog.ts), and at the earlier runtime/execution/tool_catalog.json of an older plugin.
+CATALOG = Path(__file__).parent / "tool_catalog.json"
 VERSION = 1
 # The runtime supplies these from the calling run; a tool never takes them as arguments.
 BOUND_OPTIONS = {"--project-root", "--runtime-home", "--project-id"}

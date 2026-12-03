@@ -387,6 +387,8 @@ def redistribute(chat: Chat, waiting: Iterable[Mapping[str, Any]]) -> list[dict[
         owner = chat.owner(destination)
         if owner is None:
             chat.owners.append({"agentId": destination, "waiting": 1})
+            # `can_add` is room for one new owner now; the next message of this call waits for a free one.
+            chat.can_add = False
         else:
             owner["waiting"] = int(owner.get("waiting") or 0) + 1
     return moves

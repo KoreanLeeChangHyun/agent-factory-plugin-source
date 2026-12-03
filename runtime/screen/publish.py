@@ -1,7 +1,8 @@
 """The calls the plugin's entry points make to keep the screen snapshots current.
 
 - `publish_changes(project_root)`: rewrite the snapshots marked by state writes since the last publish (CLI
-  commands, the run worker and the loop driver call it after their state transitions).
+  commands, the run worker and the loop driver call it after their state transitions). The task list (`tasks`,
+  unit 30) is rewritten after a loop state change and after a run change of an agent it follows.
 - `publish_path(path)`: the same, for a caller that knows a runtime file rather than the project root.
 - `refresh(project_root, agents=None, force=False)`: rewrite the snapshots that are missing or stale
   (`screen.py refresh`); with `agents` only those agents' snapshots besides the project and catalog.
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from contracts import screen as contract
-from screen import agent, catalog, history, project, store
+from screen import agent, catalog, history, project, store, tasks
 from storage import paths as runtime_paths
 from storage import screen_changes
 from storage.errors import ContractError
@@ -30,7 +31,7 @@ def _written(document: dict[str, Any], path: Path, location: store.Location, **e
 
 
 def publish(project_root, *, agents: Iterable[str] = (), include_project: bool = False,
-            include_catalog: bool = False) -> list[dict[str, Any]]:
+            include_catalog: bool = False, include_tasks: bool = False) -> list[dict[str, Any]]:
     location = store.locate(project_root)
     written = []
     for agent_id in sorted(set(agents)):
@@ -48,6 +49,8 @@ def publish(project_root, *, agents: Iterable[str] = (), include_project: bool =
         written.append(_written(project.publish(location), location.path("project"), location))
     if include_catalog:
         written.append(_written(catalog.publish(location), location.path("catalog"), location))
+    if include_tasks:
+        written.append(_written(tasks.publish(location), location.path("tasks"), location))
     return written
 
 
@@ -57,7 +60,8 @@ def publish_changes(project_root) -> list[dict[str, Any]]:
     if not marks:
         return []
     agents = [name.split(".", 1)[1] for name in marks if name.startswith("agent.")]
-    return publish(project_root, agents=agents, include_project=screen_changes.PROJECT in marks)
+    include_tasks = screen_changes.TASKS in marks or (bool(agents) and tasks.follows(location, agents))
+    return publish(project_root, agents=agents, include_project=screen_changes.PROJECT in marks, include_tasks=include_tasks)
 
 
 def publish_path(path) -> list[dict[str, Any]]:
@@ -116,7 +120,8 @@ def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = 
                   and (force or store.stale(store.read(location.path("agent", agent_id))))]
     written = publish(project_root, agents=due_agents,
                       include_project="project.json" not in fresh_paths and (force or store.stale(store.read(location.path("project")))),
-                      include_catalog=force or store.stale(store.read(location.path("catalog"))))
+                      include_catalog=force or store.stale(store.read(location.path("catalog"))),
+                      include_tasks="tasks.json" not in fresh_paths and (force or store.stale(store.read(location.path("tasks")))))
     return {"schemaVersion": 1, "kind": "screen-refresh", "screenRoot": str(location.screen_root),
             "written": published + written, "checkedAgents": len(chosen)}
 

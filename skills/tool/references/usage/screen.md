@@ -8,6 +8,7 @@ Every subcommand with options also accepts: `--project-root PROJECT_ROOT`, `--ru
 ## `refresh`: Rewrite the missing or stale snapshots and print what was written
 - `--agent AGENT`: Refresh only this agent's snapshot (repeatable); the project and catalog snapshots are always checked
 - `--force`: Rewrite even the snapshots that are current
+- `--project-only`: Check only the project-wide snapshots (project, catalog, tasks), no agent snapshot; pending change marks are still published
 
 ## `history`: Write one page of an agent's conversation and print its path
 Required: `--agent AGENT`
@@ -17,7 +18,7 @@ Required: `--agent AGENT`
 - `--conversation CONVERSATION`: Only the finished runs of this conversation: current, none or its ID (omitted: every run)
 
 ## `show`: Print one snapshot (for events, the lines after --after)
-Required: `--kind {agent,events,history,project,catalog}`
+Required: `--kind {agent,events,history,project,catalog,tasks}`
 - `--agent AGENT`: Agent ID for the agent, history and events kinds
 - `--run-id RUN_ID`: Run ID for the events kind
 - `--after AFTER`: Show events with a larger seq

@@ -10,6 +10,7 @@ from pathlib import Path
 from contracts import status as run_status
 from contracts.status import ENDED
 from runs.commands import loop_states
+from storage import screen_changes
 from storage.errors import ContractError
 
 
@@ -193,5 +194,9 @@ def delete_agent(runtime, args, remove=True):
                     raise ContractError("agent_delete_shared", "Another agent or child task still references this agent; finish or remove its task history first")
         # rmtree's errors propagate: partial filesystem failure is never success.
         shutil.rmtree(directory)
+        # Its loops and runs leave no write mark when removed: mark the snapshots that may show them (unit 30).
+        for name in (screen_changes.PROJECT, screen_changes.TASKS, screen_changes.agent_mark(args.agent)):
+            with contextlib.suppress(OSError, ValueError):
+                screen_changes.mark(agents.parent, name)
         return {"kind": "agent-deleted", "agentId": args.agent,
                 "deletedRuns": [{"agentId": args.agent, "runId": run} for run in sorted(run_ids)]}

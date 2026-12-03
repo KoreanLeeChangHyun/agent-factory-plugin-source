@@ -133,6 +133,8 @@ def build_parser():
         if name in {"conductor-on", "conductor-recover"}:
             p.add_argument("--flows-file", required=name == "conductor-recover",
                            help="JSON list of the extension's flow records (agentFactory.controlCenter.messageFlows)")
+            p.add_argument("--deleted-chat", action="append", default=[],
+                           help="A chat the Human deleted from the chat list (repeatable); it is never kept or chosen")
     return parser
 
 
@@ -198,11 +200,13 @@ def routing_command(args):
         return {"kind": "conductor-designation", "conductor": designation.view(runtime_root, agents_root)}
     if args.command == "conductor-on":
         result = {"kind": "conductor-designation", **designation.turn_on(runtime_root, agents_root, chat_id=args.chat_id,
-                                                                         agent_id=args.agent, flows=flows)}
+                                                                         agent_id=args.agent, flows=flows,
+                                                                         deleted=args.deleted_chat)}
     elif args.command == "conductor-off":
         result = {"kind": "conductor-designation", "conductor": designation.turn_off(runtime_root)}
     elif args.command == "conductor-recover":
-        result = {"kind": "conductor-designation", **designation.recover(runtime_root, agents_root, flows)}
+        result = {"kind": "conductor-designation", **designation.recover(runtime_root, agents_root, flows,
+                                                                         args.deleted_chat)}
     else:
         state = json.loads(args.state_json) if args.state_json else None
         ledger = conductor_queue.database_path(args.project_root, runtime_home=args.runtime_home, project_id=args.project_id)

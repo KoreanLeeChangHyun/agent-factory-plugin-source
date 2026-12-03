@@ -37,6 +37,8 @@ NUMBER = re.compile(r"^A\d{2,3}$")
 # Earlier per-room number files, read while a room has no record entry.
 NUMBERS_FILE = "numbers.json"
 LABEL_LIMIT = 200
+# The project's conductor designation (conductor/routing/designation.py, unit P14), read for its demoted chats.
+DESIGNATION_FILE = "conductor.json"
 
 
 def primary_of(agent_id: str) -> str:
@@ -112,8 +114,25 @@ def _stored(runtime_root: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _retired(runtime_root: Path) -> set[str]:
+    """The owners' rooms of the chats the designation demoted (unit E8): they keep their record but are no conductor
+    chat's owners any more, so they are not counted, hidden or shown (the extension's `demoteConductors`, unit E9)."""
+    path = Path(runtime_root) / DESIGNATION_FILE
+    try:
+        value = safe_read_json(path) if path.is_file() else {}
+    except (ContractError, OSError, ValueError):
+        return set()
+    if not isinstance(value, dict):
+        return set()
+    current = value.get("agentId") if isinstance(value.get("agentId"), str) else None
+    return {owners_room(item["agentId"]) for item in value.get("demoted") or []
+            if isinstance(item, dict) and isinstance(item.get("agentId"), str) and AGENT_ID.fullmatch(item["agentId"])
+            and item["agentId"] != current}
+
+
 def read(runtime_root: Path) -> dict[str, Any]:
-    """The owner set: the recorded limit (or None) and per owners' room its numbers, labels and closed owners."""
+    """The owner set: the recorded limit (or None) and per owners' room its numbers, labels and closed owners.
+    `retired` names the rooms of demoted conductor chats, which `_sessions` and `view` leave out."""
     value = _stored(runtime_root)
     limit = value.get("limit")
     chats = {}
@@ -124,7 +143,7 @@ def read(runtime_root: Path) -> dict[str, Any]:
     for room, numbers in _legacy(runtime_root).items():
         chats.setdefault(room, {"numbers": numbers, "labels": {}, "closed": {}})
     return {"limit": limit if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else None,
-            "chats": dict(sorted(chats.items()))}
+            "chats": dict(sorted(chats.items())), "retired": _retired(runtime_root)}
 
 
 def _update(runtime_root: Path, change) -> dict[str, Any]:
@@ -164,7 +183,9 @@ def set_numbers(runtime_root: Path, room: str, assignments: Mapping[str, str]) -
 
 def _sessions(record: dict[str, Any]) -> list[dict[str, Any]]:
     found = []
-    for chat in record["chats"].values():
+    for room, chat in record["chats"].items():
+        if room in record.get("retired", ()):
+            continue
         numbered = {agent: number for number, agent in chat["numbers"].items()}
         for agent in sorted({*numbered, *chat["labels"], *chat["closed"]}):
             found.append({"agentId": agent, "number": numbered.get(agent), "closed": agent in chat["closed"]})
@@ -205,12 +226,14 @@ def _owner_actions(record: dict[str, Any], agents_root: Path, room: str, agent: 
 def view(runtime_root: Path, agents_root: Path) -> dict[str, Any] | None:
     """The owner set as the project snapshot's `owners` shows it; None when no owner set is recorded."""
     record = read(runtime_root)
-    if not record["chats"] and record["limit"] is None:
+    if not set(record["chats"]) - record["retired"] and record["limit"] is None:
         return None
     shown = display(_sessions(record), record["limit"])
     add = actions.verdict(_add_reason(record))
     chats = []
     for room, chat in record["chats"].items():
+        if room in record["retired"]:
+            continue
         numbered = {agent: number for number, agent in chat["numbers"].items()}
         entries = []
         for agent in sorted({*numbered, *chat["labels"], *chat["closed"]}, key=lambda name: (_order(numbered.get(name)), name)):
@@ -247,17 +270,19 @@ def _next_number(record: dict[str, Any]) -> str:
 
 
 def add(runtime_root: Path, room: str, agent: str) -> dict[str, Any]:
-    """Number a new owner session of a chat at once, before its first message; a numbered owner keeps its number."""
+    """Number an owner session of a chat at once, before its first message; a numbered owner keeps its number.
+
+    The chat's primary session is its first owner and is numbered the same way when the chat first shows it (unit E9);
+    it is the chat itself, not an added owner, so the display limit does not refuse it."""
     room, agent = _room(room), _member(_room(room), agent)
-    if agent == primary_of(agent):
-        raise ContractError("owner_primary", "The chat's primary session is numbered with its chat")
 
     def change(record):
         chat = _chat(record, room)
         known = next((number for number, value in chat["numbers"].items() if value == agent), None)
         if known:
             return known
-        actions.require(actions.verdict(_add_reason(record)))
+        if agent != primary_of(agent):
+            actions.require(actions.verdict(_add_reason(record)))
         number = _next_number(record)
         chat["numbers"] = dict(sorted({**chat["numbers"], number: agent}.items()))
         return number

@@ -14,9 +14,17 @@ outcome of each background job, `conductor.reports.snapshot`). Unit P13 adds the
 owner set of the conductor chats with the project's display limit, hidden owners and each owner's `canAddOwner`,
 `canClose` and `canRename` (`conductor.owners.view`). Unit P14 adds the optional `conductor` (K15): the project's one
 conductor chat, whether it is on and the demoted chats (`conductor.routing.designation.view`).
+
+Unit 30 (마무리 플러그인) adds to each workflow what the extension read from the loop and its parent run to observe a
+workflow and to run a Human decision on it (`agent-client.ts` `refreshWorkflows`, `workflowDecision`, `answerWorkflow`),
+each only when it has a value: `createdAt`; `parent`, the Main run that started the loop (`agentId`, `runId`,
+`statePath`, the binding `loop.py` takes as `AGENT_FACTORY_PARENT_STATE`, `conversationId`, `executionPolicy`), present
+only when the loop's `parentStatePath` is that run's state file in this project; and `decisionQuestions`, each question
+decision's `questionHash`, `taskId` and `runId`.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -25,13 +33,42 @@ from conductor.queue import sends as queue_sends
 from conductor.routing import designation as conductor_designation
 from contracts import screen as contract
 from screen import store
+from screen.tasks import MANAGED_ID, read_record
 from tasks import helpers as task_helpers
 from tasks.loop import commands as loop_commands
 from storage.errors import ContractError
 from storage.files import safe_read_json
 
 
-def workflow(path: Path, loop: dict[str, Any]) -> dict[str, Any]:
+def loop_parent(agents_root: Path, loop: dict[str, Any], cache: dict[str, dict[str, Any] | None]) -> dict[str, Any] | None:
+    """The Main run that started the loop, when its recorded parent state path is that run's state file here."""
+    path = loop.get("parentStatePath")
+    parts = path.split(os.sep) if isinstance(path, str) else []
+    if len(parts) < 4 or parts[-3] != "runs" or parts[-1] != "state.json":
+        return None
+    agent_id, run_id = parts[-4], parts[-2]
+    if not MANAGED_ID.match(agent_id) or not MANAGED_ID.match(run_id) \
+            or path != str(agents_root / agent_id / "runs" / run_id / "state.json"):
+        return None
+    if path not in cache:
+        cache[path] = read_record(Path(path))
+    parent = cache[path]
+    if parent is None:
+        return None
+    return {"agentId": agent_id, "runId": run_id, "statePath": path, "conversationId": parent.get("conversationId"),
+            **({"executionPolicy": parent["executionPolicy"]} if isinstance(parent.get("executionPolicy"), dict) else {})}
+
+
+def decision_questions(loop: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each question decision's hash and binding, which an answer must repeat (`loop.py answer --response-json`)."""
+    decisions = loop.get("decisions") if isinstance(loop.get("decisions"), dict) else {}
+    return {key: {"questionHash": value["questionHash"],
+                  "taskId": (value.get("taskBinding") if isinstance(value.get("taskBinding"), dict) else {}).get("taskId"),
+                  "runId": value.get("runId")}
+            for key, value in decisions.items() if isinstance(value, dict) and isinstance(value.get("questionHash"), str)}
+
+
+def workflow(path: Path, loop: dict[str, Any], parents: dict[str, dict[str, Any] | None] | None = None) -> dict[str, Any]:
     tasks = [task for task in ((loop.get("workflow") or {}).get("tasks") or []) if isinstance(task, dict)]
     current = loop.get("currentChild") if isinstance(loop.get("currentChild"), dict) else None
     return {"loopId": loop.get("loopId") or path.parent.name, "workAgentId": path.parents[2].name,
@@ -40,7 +77,20 @@ def workflow(path: Path, loop: dict[str, Any]) -> dict[str, Any]:
             "taskCount": len(tasks), "currentTaskId": loop.get("currentTaskId"),
             "currentChild": {key: current.get(key) for key in ("agentId", "runId", "role")} if current else None,
             "stateRevision": loop.get("stateRevision"), "updatedAt": loop.get("updatedAt"),
-            "error": loop.get("error")}
+            "error": loop.get("error"), **_decision_fields(path, loop, {} if parents is None else parents)}
+
+
+def _decision_fields(path: Path, loop: dict[str, Any], parents: dict[str, dict[str, Any] | None]) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    if isinstance(loop.get("createdAt"), str):
+        found["createdAt"] = loop["createdAt"]
+    parent = loop_parent(path.parents[3], loop, parents)
+    if parent:
+        found["parent"] = parent
+    questions = decision_questions(loop)
+    if questions:
+        found["decisionQuestions"] = questions
+    return found
 
 
 def build(location: store.Location) -> tuple[dict[str, Any], bool]:
@@ -55,9 +105,10 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
     for path, loop in loops:
         by_worker.setdefault(path.parents[2].name, []).append(loop)
     workflows = []
+    parents: dict[str, dict[str, Any] | None] = {}
     for path, loop in loops:
         try:
-            entry = workflow(path, loop)
+            entry = workflow(path, loop, parents)
             entry["actions"] = loop_commands.task_actions(loop, by_worker[path.parents[2].name])
         except (AttributeError, KeyError, TypeError, ValueError):
             continue

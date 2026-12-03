@@ -108,6 +108,27 @@ class DesignationTests(unittest.TestCase):
         self.assertEqual([item["chatId"] for item in result["demoted"]], ["3afb09dc"], "the later one is demoted")
         self.assertTrue(self.agents.joinpath("main-83c0").is_dir(), "the demoted chat's records are kept")
 
+    def test_a_conductor_designated_after_its_predecessor_was_deleted_demotes_the_old_record(self):
+        # Extension conductor-recovery "case 2": the deleted conductor's owners must not be counted beside the new one's.
+        result = self.on("new-panel", flows=[ORIGINAL])
+        self.assertEqual((result["conductor"]["chatId"], result["created"]), ("new-panel", True))
+        self.assertEqual([(item["chatId"], item["agentId"]) for item in result["demoted"]], [("f3803963", "main-0775")])
+        self.assertEqual(designation.recover(self.runtime_root, self.agents, [ORIGINAL])["changed"], False)
+
+    def test_a_deleted_conductor_chat_is_never_kept_even_before_its_first_session(self):
+        self.on("deleted-panel")
+        replaced = designation.turn_on(self.runtime_root, self.agents, chat_id="new-panel", deleted=["deleted-panel"])
+        self.assertEqual((replaced["conductor"]["chatId"], replaced["created"]), ("new-panel", True))
+        self.assertEqual([item["chatId"] for item in replaced["demoted"]], ["deleted-panel"])
+        for agent in ORIGINAL["sessionNumbers"]:
+            self.agent(agent)
+        kept = designation.recover(self.runtime_root, self.agents, [ORIGINAL], deleted=["f3803963"])
+        self.assertEqual(kept["conductor"]["chatId"], "new-panel", "a deleted recorded conductor is not taken back")
+
+    def test_recover_without_a_kept_conductor_demotes_nothing(self):
+        repaired = designation.recover(self.runtime_root, self.agents, [ORIGINAL])
+        self.assertEqual((repaired["conductor"]["chatId"], repaired["demoted"]), (None, []))
+
     def test_a_recorded_conductor_whose_session_no_longer_exists_is_not_recovered(self):
         result = self.on("new-panel", flows=[ORIGINAL])
         self.assertEqual((result["conductor"]["chatId"], result["created"]), ("new-panel", True))

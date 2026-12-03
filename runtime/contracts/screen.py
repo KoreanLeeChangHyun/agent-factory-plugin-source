@@ -3,7 +3,8 @@
 docs/skills/design-plugin-extension-boundary, "화면 스냅숏 계약". Only the plugin writes the files, under the
 project's runtime directory (`~/.agent-factory/projects/<id>/screen/`); the extension reads them and draws.
 
-- Five kinds, each with its file and schema version (`KINDS`, `SCHEMA_VERSIONS`, `relative_path`).
+- Six kinds, each with its file and schema version (`KINDS`, `SCHEMA_VERSIONS`, `relative_path`). Unit 30 (마무리
+  플러그인) adds `tasks`, the project's task list the extension built from loop and run records until then.
 - Every snapshot starts with the common header (`HEADER`). `revision` grows by one on every write of the same
   file; `freshUntil` is when the content should have been rewritten if anything changed (null: nothing can change
   without a command, and every changing command rewrites it).
@@ -28,12 +29,12 @@ from typing import Any, Iterable, Mapping
 from contracts import status as run_status
 
 DIRECTORY = "screen"
-KINDS = ("agent", "events", "history", "project", "catalog")
-SCHEMA_VERSIONS = {"agent": 1, "events": 1, "history": 1, "project": 1, "catalog": 1}
+KINDS = ("agent", "events", "history", "project", "catalog", "tasks")
+SCHEMA_VERSIONS = {"agent": 1, "events": 1, "history": 1, "project": 1, "catalog": 1, "tasks": 1}
 HEADER = ("kind", "schemaVersion", "revision", "generatedAt", "freshUntil", "pluginVersion", "projectId")
 # Seconds a snapshot stays fresh after it is written while its content can change without a command (a running
 # worker, a loop driver). An agent with nothing running and the history page have no such source: freshUntil null.
-FRESH_SECONDS = {"agent": 120, "project": 300, "catalog": 3600}
+FRESH_SECONDS = {"agent": 120, "project": 300, "catalog": 3600, "tasks": 300}
 # Fields every snapshot body of a kind carries in this schema version (optional fields are not listed).
 REQUIRED = {
     "agent": ("agentId", "runs", "decisions", "latestRun", "eventCursor"),
@@ -41,6 +42,7 @@ REQUIRED = {
     "history": ("agentId", "entries", "page"),
     "project": ("conductors", "workflows"),
     "catalog": ("providers",),
+    "tasks": ("briefs", "origins"),
 }
 # One normalized event line of the `events` file.
 EVENT_FIELDS = ("seq", "type")

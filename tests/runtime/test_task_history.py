@@ -53,6 +53,8 @@ class TaskHistoryTests(unittest.TestCase):
         loop = self.loop([{"id": "task-one"}])
         announcement = self.parent / "task-announcements" / "flow-one"
         self.runtime.atomic_write_json(announcement / "task-list.json", {"tasks": [{"id": "task-one"}]})
+        from storage import screen_changes
+        screen_changes.take(self.main.parent.parent)  # The fixture's own writes marked them already.
         result = history.delete(self.runtime, self.args)
         self.assertEqual(len(result["deletedRuns"]), 2)
         for path in selected + [loop, announcement]:
@@ -61,6 +63,9 @@ class TaskHistoryTests(unittest.TestCase):
         for path in [other, another, self.main / "session.json", self.parent / "state.json"]:
             self.assertTrue(path.exists())
         self.assertEqual((self.parent / "events.jsonl").read_bytes(), b'Main conversation\n')
+        # Removed records leave no write mark: the deletion marks the task list, the workflows and the runs' agent.
+        changes = self.main.parent.parent / "screen" / ".changes"
+        self.assertTrue({"tasks", "project", "agent.work-one"} <= {path.name for path in changes.iterdir()})
         # A fresh runtime invocation sees physical absence, not a dismissal marker.
         with self.assertRaises(self.runtime.ContractError) as error:
             history.delete(load_module(), self.args)

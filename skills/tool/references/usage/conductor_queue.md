@@ -118,8 +118,10 @@ Required: `--agent AGENT`
 Required: `--chat-id CHAT_ID`
 - `--agent AGENT`: That chat's first session, once it exists
 - `--flows-file FLOWS_FILE`: JSON list of the extension's flow records (agentFactory.controlCenter.messageFlows)
+- `--deleted-chat DELETED_CHAT`: A chat the Human deleted from the chat list (repeatable); it is never kept or chosen
 
 ## `conductor-off`: Turn the conductor off; the designation stays, so ON reopens the same chat
 
 ## `conductor-recover`: Keep one conductor among the flow records' conductor chats and demote the others
 Required: `--flows-file FLOWS_FILE`
+- `--deleted-chat DELETED_CHAT`: A chat the Human deleted from the chat list (repeatable); it is never kept or chosen

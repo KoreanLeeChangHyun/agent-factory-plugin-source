@@ -28,6 +28,9 @@ def build_parser():
     refresh.add_argument("--agent", action="append", help="Refresh only this agent's snapshot (repeatable); "
                                                           "the project and catalog snapshots are always checked")
     refresh.add_argument("--force", action="store_true", help="Rewrite even the snapshots that are current")
+    refresh.add_argument("--project-only", action="store_true",
+                         help="Check only the project-wide snapshots (project, catalog, tasks), no agent snapshot; "
+                              "pending change marks are still published")
     page = commands.add_parser("history", help="Write one page of an agent's conversation and print its path")
     add_project_argument(page)
     page.add_argument("--agent", required=True)
@@ -54,7 +57,7 @@ def main(argv=None):
             raise ContractError("project_uninitialized", "project has no registered runtime; use exec.py init")
         root = Path(binding["projectRoot"])
         if args.command == "refresh":
-            emit(publish.refresh(root, agents=args.agent, force=args.force))
+            emit(publish.refresh(root, agents=[] if args.project_only else args.agent, force=args.force))
         elif args.command == "history":
             emit(publish.history_page(root, args.agent, before=args.before, limit=None if args.all else args.limit,
                                       conversation=args.conversation))

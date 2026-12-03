@@ -21,7 +21,7 @@
   Allowed actions (`actions.<name>` verdicts on the snapshots and `exec.py status --agent`) are computed by the functions the commands check: names and reason codes in `contracts/actions.py`, run, decision and Goal verdicts and the run lifecycle in `runs/actions.py`, intent questions in `execution/intents.question_reason`, task stop and worker command in `tasks/loop/commands.py`. A new command that judges the same state calls the same function.
 - Resolve runtime storage through `runtime/storage/paths.py`, outside the checkout; never create a checkout `.agent-factory/` runtime.
 - The MCP service is independent of the extension/plugin service; keep its usage guidance, implementation and assets out of this product.
-  The plugin's own local stdio tool server (`scripts/tool_server.py`, Human decision 2026-10-28) is not that service: it offers the agent-facing commands as native tools, generated from their argparse definitions (`runtime/execution/tool_catalog.json`).
+  The plugin's own local stdio tool server (`scripts/tool_server.py`, Human decision 2026-10-28) is not that service: it offers the agent-facing commands as native tools, generated from their argparse definitions (`runtime/execution/tools/tool_catalog.json`).
 - `skills/convention/assets/AGENTS.md` is the consumer bootstrap template; follow Convention's bootstrap contract.
 
 ## Contribution boundaries

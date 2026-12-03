@@ -1,0 +1,36 @@
+{
+  "briefs": [
+    {
+      "id": "workflow-one",
+      "loopId": "loop-one",
+      "status": "needs-human-decision",
+      "tasks": [
+        {
+          "commands": [
+            {
+              "kind": "request",
+              "status": "queued",
+              "text": "Do one thing"
+            }
+          ],
+          "description": "Do one thing",
+          "id": "T1",
+          "runs": [],
+          "title": "Task one",
+          "verificationAgentId": "verify-one"
+        }
+      ],
+      "title": "Workflow one",
+      "updatedAt": "2026-12-01T09:00:00.000Z",
+      "workAgentId": "work-one"
+    }
+  ],
+  "freshUntil": null,
+  "generatedAt": "2026-12-01T09:00:00.000Z",
+  "kind": "tasks",
+  "origins": {},
+  "pluginVersion": "1.0.32",
+  "projectId": "project-0123456789abcdef0123456789abcdef",
+  "revision": 1,
+  "schemaVersion": 1
+}

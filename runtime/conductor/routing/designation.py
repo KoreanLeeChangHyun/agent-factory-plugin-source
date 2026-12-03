@@ -9,7 +9,8 @@ lock, so concurrent ON requests designate one chat and every window reads the sa
 - ON keeps the recorded conductor while its first session still exists (or has not started yet). Without one it takes
   the earliest conductor chat of the flow records the caller passes (`recorded_conductors`), else the requesting chat.
 - A later conductor chat is demoted: it is listed under `demoted`, keeps its records and its name becomes
-  "지휘자 (정리됨)" (Human 2026-11-25, message 14073c41). Nothing is deleted.
+  "지휘자 (정리됨)" (Human 2026-11-25, message 14073c41). Nothing is deleted. Once a conductor is kept, a flow record's
+  conductor chat whose session was deleted is demoted as well, so its owners are not counted beside the kept one's.
 - OFF keeps the record, so the next ON reopens the same chat.
 """
 from __future__ import annotations
@@ -125,9 +126,10 @@ def _ids(chat_id: str | None, agent_id: str | None) -> None:
         raise ContractError("invalid_agent_id", "The conductor's first session is an agent ID")
 
 
-def _alive(record: dict[str, Any], exists: Callable[[str], bool]) -> bool:
-    """A designated chat stays the conductor while its first session exists or has not started yet."""
-    return bool(record["chatId"]) and (record["agentId"] is None or exists(record["agentId"]))
+def _alive(record: dict[str, Any], exists: Callable[[str], bool], deleted: frozenset[str] = frozenset()) -> bool:
+    """A designated chat stays the conductor while its first session exists or has not started yet, unless the Human
+    deleted the chat (`deleted`, the caller's chat list: a chat deleted before its first message has no session to lose)."""
+    return bool(record["chatId"]) and record["chatId"] not in deleted and (record["agentId"] is None or exists(record["agentId"]))
 
 
 def _retire(record: dict[str, Any]) -> dict[str, Any] | None:
@@ -148,11 +150,11 @@ def _demote(record: dict[str, Any], chat_id: str, agent_id: str | None) -> dict[
 
 
 def _designate(record: dict[str, Any], exists: Callable[[str], bool], flows: list[Mapping[str, Any]],
-               chat_id: str | None, agent_id: str | None) -> tuple[bool, list[dict[str, Any]]]:
+               chat_id: str | None, agent_id: str | None, deleted: frozenset[str]) -> tuple[bool, list[dict[str, Any]]]:
     """Keep or choose the one conductor; returns whether the requesting chat became it and the chats demoted now."""
     demoted = []
-    recorded = recorded_conductors(flows, exists)
-    if not _alive(record, exists):
+    recorded = [item for item in recorded_conductors(flows, exists) if item["chatId"] not in deleted]
+    if not _alive(record, exists, deleted):
         item = _retire(record)
         if item:
             demoted.append(item)
@@ -168,11 +170,19 @@ def _designate(record: dict[str, Any], exists: Callable[[str], bool], flows: lis
         created = False
         if record["agentId"] is None and agent_id and chat_id == record["chatId"]:
             record["agentId"] = agent_id
-    for item in recorded:
+    _demote_others(record, flows, demoted)
+    return created, demoted
+
+
+def _demote_others(record: dict[str, Any], flows: list[Mapping[str, Any]], demoted: list[dict[str, Any]]) -> None:
+    """Demote every other conductor chat of the flow records once one is kept, including one whose session was deleted:
+    its owners must not be counted beside the kept conductor's (the extension's `demoteConductors`, unit E8)."""
+    if not record["chatId"]:
+        return
+    for item in recorded_conductors(flows, lambda _agent: True):
         found = _demote(record, item["chatId"], item["agentId"])
         if found:
             demoted.append(found)
-    return created, demoted
 
 
 def _exists(agents_root: Path) -> Callable[[str], bool]:
@@ -180,13 +190,14 @@ def _exists(agents_root: Path) -> Callable[[str], bool]:
 
 
 def turn_on(runtime_root: Path, agents_root: Path, *, chat_id: str, agent_id: str | None = None,
-            flows: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
-    """Turn the conductor on: reopen the recorded conductor, or designate the requesting chat when there is none."""
+            flows: Iterable[Mapping[str, Any]] = (), deleted: Iterable[str] = ()) -> dict[str, Any]:
+    """Turn the conductor on: reopen the recorded conductor, or designate the requesting chat when there is none.
+    `deleted` are chats the Human deleted from the caller's chat list; none of them is kept or chosen."""
     _ids(chat_id, agent_id)
-    flows = list(flows)
+    flows, deleted = list(flows), frozenset(deleted)
 
     def change(record):
-        created, demoted = _designate(record, _exists(agents_root), flows, chat_id, agent_id)
+        created, demoted = _designate(record, _exists(agents_root), flows, chat_id, agent_id, deleted)
         record["enabled"] = True
         return {"created": created, "demoted": demoted}
     result = _update(runtime_root, change)
@@ -213,28 +224,26 @@ def bind(runtime_root: Path, chat_id: str, agent_id: str) -> dict[str, Any]:
     return read(runtime_root)
 
 
-def recover(runtime_root: Path, agents_root: Path, flows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+def recover(runtime_root: Path, agents_root: Path, flows: Iterable[Mapping[str, Any]], deleted: Iterable[str] = ()) -> dict[str, Any]:
     """Startup repair: keep one conductor (the earliest of the flow records whose session exists, else the recorded
-    one) and demote the others; ON or OFF is unchanged. A project with one recorded conductor is left unchanged."""
-    flows = list(flows)
+    one) and demote the others; ON or OFF is unchanged. A project with one recorded conductor is left unchanged.
+    `deleted` are chats the Human deleted from the caller's chat list; none of them is kept."""
+    flows, deleted = list(flows), frozenset(deleted)
     exists = _exists(agents_root)
 
     def change(record):
         before = (record["chatId"], record["agentId"], len(record["demoted"]))
-        recorded = recorded_conductors(flows, exists)
+        recorded = [item for item in recorded_conductors(flows, exists) if item["chatId"] not in deleted]
         demoted = []
         if recorded and record["chatId"] != recorded[0]["chatId"]:
-            item = _retire(record) if _alive(record, exists) else None
+            item = _retire(record) if _alive(record, exists, deleted) else None
             if item:
                 demoted.append(item)
             record.update(chatId=recorded[0]["chatId"], agentId=recorded[0]["agentId"], designatedAt=now())
             record["demoted"] = [item for item in record["demoted"] if item["chatId"] != record["chatId"]]
-        elif not _alive(record, exists):
+        elif not _alive(record, exists, deleted):
             record.update(chatId=None, agentId=None, designatedAt=None, enabled=False)
-        for item in recorded:
-            found = _demote(record, item["chatId"], item["agentId"])
-            if found:
-                demoted.append(found)
+        _demote_others(record, flows, demoted)
         return {"demoted": demoted, "changed": (record["chatId"], record["agentId"], len(record["demoted"])) != before}
     result = _update(runtime_root, change)
     return {"conductor": read(runtime_root), **result}

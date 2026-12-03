@@ -16,6 +16,7 @@ from pathlib import Path
 DIRECTORY = "screen"
 CHANGES = ".changes"
 PROJECT = "project"
+TASKS = "tasks"  # Unit 30: the task list (`screen.tasks`); run changes of the agents it follows are found by publish.
 
 
 def agent_mark(agent_id: str) -> str:
@@ -27,7 +28,7 @@ def classify(path: Path) -> tuple[Path, list[str]] | None:
 
     - `agents/<agent>/session.json`: that agent
     - `agents/<agent>/runs/<run>/state.json`: that agent
-    - `agents/<agent>/loops/<loop>/state.json`: the project (workflows) and that Work agent
+    - `agents/<agent>/loops/<loop>/state.json`: the project (workflows), the task list and that Work agent
     """
     parts = path.parts
     if len(parts) >= 4 and parts[-1] == "session.json" and parts[-3] == "agents":
@@ -36,7 +37,7 @@ def classify(path: Path) -> tuple[Path, list[str]] | None:
         if parts[-3] == "runs":
             return path.parents[4], [agent_mark(parts[-4])]
         if parts[-3] == "loops":
-            return path.parents[4], [PROJECT, agent_mark(parts[-4])]
+            return path.parents[4], [PROJECT, TASKS, agent_mark(parts[-4])]
     return None
 
 
