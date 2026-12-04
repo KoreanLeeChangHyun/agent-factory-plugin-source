@@ -11,6 +11,17 @@ room without a record entry still reads its earlier file, and every write goes t
 
 The extension keeps its own copy until unit E9 displays this record (project snapshot `owners`). Each owner carries
 `canAddOwner`, `canClose` and `canRename`, computed by the functions the `messages.py owner-*` commands check.
+
+A chat's held target (`target`, 사용자님 2026-12-05, messages 4d4c56fe and a37eb250) is the owner its messages go to
+until the Human changes it: `#N` names owner AN, `#0` returns to automatic assignment (no target). It is kept per chat
+and read by routing (`conductor/routing`); closing that owner returns the chat to automatic assignment.
+
+A session moves between single and owner (사용자님 2026-12-05, messages 54b69f92 and 27b4de82: "담당자는 지휘자에게
+통제 받는 단독자"): the same session, conversation and model, only which chat it belongs to changes. A chat's `detached`
+names its own `-c<N>` sessions that left it as singles; its `joined` names sessions of other chats (or singles) that
+became its owners. A session's chat is the one that joined it, else its own `<primary>` unless that chat detached it, in
+which case it is a single, the first session of its own chat. The records stay where they are; the screens show each
+session's runs in the chat it belongs to now (`primary_in`). `conductor/owners/transition.py` changes it.
 """
 from __future__ import annotations
 
@@ -39,6 +50,9 @@ NUMBERS_FILE = "numbers.json"
 LABEL_LIMIT = 200
 # The project's conductor designation (conductor/routing/designation.py, unit P14), read for its demoted chats.
 DESIGNATION_FILE = "conductor.json"
+# A chat's sessions that moved: `joined` from elsewhere, `detached` own `-c<N>` sessions now singles (agent → when).
+JOINED, DETACHED = "joined", "detached"
+MEMBERSHIP = (JOINED, DETACHED)
 
 
 def primary_of(agent_id: str) -> str:
@@ -140,9 +154,16 @@ def read(runtime_root: Path) -> dict[str, Any]:
         if isinstance(room, str) and room.startswith(OWNERS_PREFIX) and AGENT_ID.fullmatch(room) and isinstance(chat, dict):
             chats[room] = {"numbers": _numbers(chat.get("numbers")), "labels": _strings(chat.get("labels")),
                            "closed": _strings(chat.get("closed"))}
+            if isinstance(chat.get("target"), str) and AGENT_ID.fullmatch(chat["target"]):
+                chats[room]["target"] = chat["target"]
+            for field in MEMBERSHIP:
+                if _strings(chat.get(field)):
+                    chats[room][field] = _strings(chat.get(field))
     for room, numbers in _legacy(runtime_root).items():
         chats.setdefault(room, {"numbers": numbers, "labels": {}, "closed": {}})
+    issued = value.get("issued")
     return {"limit": limit if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else None,
+            "issued": issued if isinstance(issued, int) and not isinstance(issued, bool) and issued > 0 else 0,
             "chats": dict(sorted(chats.items())), "retired": _retired(runtime_root)}
 
 
@@ -155,6 +176,7 @@ def _update(runtime_root: Path, change) -> dict[str, Any]:
         result = change(record)
         atomic_write_json(root / FILE, {"schemaVersion": SCHEMA_VERSION,
                                         **({"limit": record["limit"]} if record["limit"] else {}),
+                                        **({"issued": record["issued"]} if record.get("issued") else {}),
                                         "chats": record["chats"], "updatedAt": now()})
     screen_changes.mark(root, screen_changes.PROJECT)
     return result
@@ -177,6 +199,47 @@ def set_numbers(runtime_root: Path, room: str, assignments: Mapping[str, str]) -
         _chat(record, _room(room))["numbers"] = ordered
     _update(runtime_root, change)
     return ordered
+
+
+# -- which chat a session belongs to (single ↔ owner) ---------------------------------------------------------------
+
+def primary_of_record(record: Mapping[str, Any], agent_id: str) -> str:
+    """The first session of the chat `agent_id` belongs to now: the chat that joined it, else its own chat unless that
+    chat detached it (then it is a single, the first session of its own chat)."""
+    for room, chat in record["chats"].items():
+        if agent_id in (chat.get(JOINED) or {}):
+            return room[len(OWNERS_PREFIX):]
+    natural = primary_of(agent_id)
+    if natural != agent_id and agent_id in (record["chats"].get(owners_room(natural), {}).get(DETACHED) or {}):
+        return agent_id
+    return natural
+
+
+def primary_in(runtime_root: Path, agent_id: str) -> str:
+    """The first session of the chat `agent_id` belongs to now (`primary_of` with the recorded moves)."""
+    return primary_of_record(read(runtime_root), agent_id)
+
+
+def room_in(runtime_root: Path, agent_id: str) -> str:
+    """The owners' room of the chat `agent_id` belongs to now."""
+    return OWNERS_PREFIX + primary_in(runtime_root, agent_id)
+
+
+def belongs(record: Mapping[str, Any], room: str, agent_id: str) -> bool:
+    return OWNERS_PREFIX + primary_of_record(record, agent_id) == room
+
+
+def members(runtime_root: Path, agents_root: Path, room: str) -> list[str]:
+    """Every started session of the room's chat: its first session, its own `-c<N>` sessions it did not detach and the
+    sessions it joined."""
+    record = read(runtime_root)
+    primary = _room(room)[len(OWNERS_PREFIX):]
+    found = {primary, *(record["chats"].get(room, {}).get(JOINED) or {})}
+    if Path(agents_root).is_dir():
+        found |= {path.name for path in Path(agents_root).iterdir()
+                  if AGENT_ID.fullmatch(path.name) and primary_of(path.name) == primary and path.is_dir()}
+    return sorted(agent for agent in found
+                  if agent == primary or (belongs(record, room, agent) and messages.agent_exists(Path(agents_root), agent)))
 
 
 # -- which owners are shown ------------------------------------------------------------------------------------------
@@ -245,9 +308,62 @@ def view(runtime_root: Path, agents_root: Path) -> dict[str, Any] | None:
             if agent in chat["closed"]:
                 entry["closedAt"] = chat["closed"][agent]
             entries.append(entry)
-        chats.append({"room": room, "primary": room[len(OWNERS_PREFIX):], "owners": entries, "actions": {"canAddOwner": add}})
+        moved = {field: sorted(chat[field]) for field in MEMBERSHIP if chat.get(field)}
+        chats.append({"room": room, "primary": room[len(OWNERS_PREFIX):], "owners": entries, "target": target_of(chat),
+                      **moved, "actions": {"canAddOwner": add}})
     return {"limit": {"count": record["limit"], "recorded": record["limit"] is not None}, "open": shown["open"],
             "shown": shown["agentIds"], "hidden": shown["hidden"], "actions": {"canAddOwner": add}, "chats": chats}
+
+
+# -- the held target (`#N`, `#0`) -------------------------------------------------------------------------------------
+
+def number_of(value: int) -> str:
+    """The owner number `#N` and `@N` name: `A0N` (`#2` and `#02` are A02)."""
+    return "A" + str(int(value)).zfill(2)
+
+
+def target_of(chat: Mapping[str, Any]) -> dict[str, str] | None:
+    """A chat's held target as routing and the screen use it: a numbered owner that is not closed, else None (`#0`)."""
+    agent = chat.get("target")
+    number = next((key for key, value in (chat.get("numbers") or {}).items() if value == agent), None)
+    if not agent or not number or agent in (chat.get("closed") or {}):
+        return None
+    return {"agentId": agent, "number": number}
+
+
+def target(runtime_root: Path, room: str) -> dict[str, str] | None:
+    """The held target of the chat whose owners' room is `room`."""
+    return target_of(read(runtime_root)["chats"].get(_room(room), {}))
+
+
+def set_target(runtime_root: Path, room: str, value: int) -> dict[str, Any]:
+    """Hold `#value` as the chat's target: 0 is automatic assignment, N the open, shown owner AN of this chat.
+
+    Refuses `target_unknown` (no owner AN in this chat), `target_closed` or `target_hidden` (it takes no new message);
+    a refused target leaves the held one as it was."""
+    room = _room(room)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ContractError("target_invalid", "A target is #0 or the number of an owner, #N")
+    hidden_now = hidden(runtime_root)
+
+    def change(record):
+        chat = _chat(record, room)
+        previous = target_of(chat)
+        if value == 0:
+            chat.pop("target", None)
+            return previous, None
+        number = number_of(value)
+        agent = chat["numbers"].get(number)
+        if not agent:
+            raise ContractError("target_unknown", f"This chat has no owner {number}")
+        if agent in chat["closed"]:
+            raise ContractError("target_closed", f"Owner {number} is closed")
+        if agent in hidden_now:
+            raise ContractError("target_hidden", f"Owner {number} is hidden by the owner window")
+        chat["target"] = agent
+        return previous, {"agentId": agent, "number": number}
+    previous, held = _update(runtime_root, change)
+    return {"room": room, "target": held, "previous": previous, "changed": previous != held}
 
 
 # -- changes (Human only; `messages.py owner-*`) ----------------------------------------------------------------------
@@ -257,16 +373,20 @@ def _human(identity: dict[str, Any] | None, actor: str | None) -> None:
         raise ContractError("team_actor_required", "Only the Human's chat changes the owner set, with --actor human")
 
 
-def _member(room: str, agent: str) -> str:
-    """An agent of the room's chat: its primary session or one of its `-c<N>` sessions."""
-    if not isinstance(agent, str) or not AGENT_ID.fullmatch(agent) or owners_room(agent) != room:
+def _member(room: str, agent: str, record: Mapping[str, Any] | None = None) -> str:
+    """An agent of the room's chat: its primary session, one of its `-c<N>` sessions it did not detach, or a session it
+    joined. Without the record only the identity is checked; the change checks it again under the lock."""
+    if not isinstance(agent, str) or not AGENT_ID.fullmatch(agent) or (record is not None and not belongs(record, room, agent)):
         raise ContractError("owner_unknown", f"`{agent}` is not an owner session of `{room}`")
     return agent
 
 
 def _next_number(record: dict[str, Any]) -> str:
+    """The number after every number the project has issued. A detached session gives its number back
+    (`conductor.owners.transition`), so `issued` keeps the highest one: an old `@A08` never names another session."""
     highest = max((_order(number) for chat in record["chats"].values() for number in chat["numbers"]), default=0)
-    return "A" + str(int(highest) + 1).zfill(2)
+    record["issued"] = max(int(highest), record.get("issued") or 0) + 1
+    return "A" + str(record["issued"]).zfill(2)
 
 
 def add(runtime_root: Path, room: str, agent: str) -> dict[str, Any]:
@@ -274,9 +394,11 @@ def add(runtime_root: Path, room: str, agent: str) -> dict[str, Any]:
 
     The chat's primary session is its first owner and is numbered the same way when the chat first shows it (unit E9);
     it is the chat itself, not an added owner, so the display limit does not refuse it."""
-    room, agent = _room(room), _member(_room(room), agent)
+    room = _room(room)
+    agent = _member(room, agent, read(runtime_root))
 
     def change(record):
+        _member(room, agent, record)
         chat = _chat(record, room)
         known = next((number for number, value in chat["numbers"].items() if value == agent), None)
         if known:
@@ -291,15 +413,19 @@ def add(runtime_root: Path, room: str, agent: str) -> dict[str, Any]:
 
 def set_closed(runtime_root: Path, room: str, agent: str, closed: bool) -> dict[str, Any]:
     """Close or reopen a numbered owner session; the chat's primary session stays open."""
-    room, agent = _room(room), _member(_room(room), agent)
+    room = _room(room)
+    agent = _member(room, agent, read(runtime_root))
 
     def change(record):
+        _member(room, agent, record)
         chat = _chat(record, room)
         if agent not in chat["numbers"].values():
             raise ContractError("owner_unknown", f"`{agent}` has no number in `{room}`")
         if closed:
             actions.require(actions.verdict(_close_reason(record, room, agent)))
             chat["closed"] = {**chat["closed"], agent: now()}
+            if chat.get("target") == agent:  # A closed owner takes no message: the chat assigns automatically again.
+                chat.pop("target")
         elif agent not in chat["closed"]:
             raise ContractError("owner_not_closed", f"`{agent}` is not closed")
         else:
@@ -310,13 +436,15 @@ def set_closed(runtime_root: Path, room: str, agent: str, closed: bool) -> dict[
 
 def set_label(runtime_root: Path, agents_root: Path, room: str, agent: str, label: str) -> dict[str, Any]:
     """Name the area an owner session is responsible for; an empty label removes it."""
-    room, agent = _room(room), _member(_room(room), agent)
+    room = _room(room)
+    agent = _member(room, agent, read(runtime_root))
     if not isinstance(label, str) or re.search(r"[\r\n\0]", label) or len(label.strip()) > LABEL_LIMIT:
         raise ContractError("owner_label_invalid", f"A label is one line of at most {LABEL_LIMIT} characters")
     actions.require(actions.verdict(_rename_reason(agents_root, agent)))
     text = label.strip()
 
     def change(record):
+        _member(room, agent, record)
         labels = {key: value for key, value in _chat(record, room)["labels"].items() if key != agent}
         if text:
             labels[agent] = text

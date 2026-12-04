@@ -76,6 +76,14 @@ Required: `--count COUNT`
 - `--room ROOM`: project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run reads its own room
 - `--limit LIMIT`: Newest entries to show; 0 shows all
 
+## `dms`: List the one-to-one conversations of a Main session with Main sessions of other chats (singles), the newest first
+- `--agent AGENT`: Outside an agent run: whose conversations; a run lists its own
+
+## `dm`: Read the one-to-one conversation with a Main session of another chat; write to it with send --to
+Required: `--with AGENT_ID`
+- `--agent AGENT`: Outside an agent run: whose side of the conversation; a run reads its own
+- `--limit LIMIT`: Newest entries to show; 0 shows all
+
 ## `claim`: Conductor: claim files or directories your performers are about to change; an overlap with another conductor's claim is reported to both at once
 Required: `--paths PATHS`, `--intent INTENT`
 

@@ -254,19 +254,62 @@ class TeamRoomTests(unittest.TestCase):
         self.assertEqual(self.cli("claim", "--paths", "../outside", "--intent", "x", state=self.main_ui)["error"]["code"], "claim_path_invalid")
         self.assertEqual(self.cli("claim", "--paths", "/etc/passwd", "--intent", "x", state=self.main_ui)["error"]["code"], "claim_path_invalid")
 
-    def test_conductors_talking_directly_are_kept_in_the_project_room(self):
-        self.cli("send", "--to", "main-plugin", "--message", "프로토콜 변경 순서 맞춰요", state=self.main_ui)
+    def test_singles_talk_one_to_one_in_their_pairs_direct_room(self):
+        # Human 2026-12-05 (message 54b69f92): Main sessions of different chats talk only one to one; the conversation is
+        # named by the two sessions alone, so it stays when either later becomes an owner or a single again (27b4de82).
+        room = rooms.direct_room("main-ui", "main-plugin")
+        self.assertEqual((room, rooms.kind(room)), (rooms.direct_room("main-plugin", "main-ui"), "direct"))
+        sent = self.cli("send", "--to", "main-plugin", "--message", "프로토콜 변경 순서 맞춰요 @main-old", state=self.main_ui)
+        self.assertEqual(sent["status"], "outbox")
         self.relay(self.main_ui)
-        [entry] = self.cli("room", "--room", "project")["entries"]
-        self.assertEqual((entry["kind"], entry["to"]), ("room-direct", "main-plugin"))
+        [received] = self.inbox("main-plugin")
+        self.assertEqual(received["text"], "프로토콜 변경 순서 맞춰요 @main-old")
+        self.cli("send", "--to", "main-ui", "--message", "좋아요, 제가 먼저 할게요", "--reply-to", received["id"], state=self.main_plugin)
+        self.relay(self.main_plugin)
+        # Nothing lands in a group room; both sides read the same conversation.
+        self.assertFalse(rooms.directory(self.runtime_root, rooms.PROJECT).is_dir())
+        self.assertFalse(rooms.directory(self.runtime_root, rooms.owners_room("main-ui")).is_dir())
+        mine, theirs = self.cli("dm", "--with", "main-plugin", state=self.main_ui), self.cli("dm", "--with", "main-ui", state=self.main_plugin)
+        self.assertEqual((mine["room"], mine["roomKind"], mine["members"]), (room, "direct", ["main-plugin", "main-ui"]))
+        self.assertEqual(mine["entries"], theirs["entries"])
+        self.assertEqual([(entry["kind"], entry["from"]["agentId"], entry["to"]) for entry in mine["entries"]],
+                         [("room-direct", "main-ui", "main-plugin"), ("room-direct", "main-plugin", "main-ui")])
+        self.assertNotIn("mentions", mine["entries"][0])
+        self.assertEqual(set(mine["profiles"]), {"main-ui", "main-plugin"})
+        # The Human's chat lists a session's conversations and reads one from either side.
+        listed = self.cli("dms", "--agent", "main-plugin")
+        self.assertEqual([(item["room"], item["with"], item["entries"], item["lastFrom"]) for item in listed["conversations"]],
+                         [(room, "main-ui", 2, "main-plugin")])
+        self.assertEqual(listed["profiles"]["main-ui"]["provider"], "codex")
+        self.assertEqual(self.cli("dm", "--agent", "main-plugin", "--with", "main-ui")["entries"], mine["entries"])
+        self.assertEqual(self.cli("room", "--room", room)["entries"], mine["entries"])
+        self.assertEqual(self.cli("dms", "--agent", "main-old")["conversations"], [])
+        empty = self.cli("dm", "--agent", "main-old", "--with", "main-ui")
+        self.assertEqual((empty["entries"], empty["roomKind"]), ([], "direct"))
+        # A direct room takes no posts; a third session neither reads it nor another session's list.
+        self.assertEqual(self.cli("post", "--room", room, "--actor", "human", "--message", "x")["error"]["code"], "room_denied")
+        self.assertEqual(self.cli("room", "--room", room, state=self.main_old)["error"]["code"], "room_denied")
+        self.assertEqual(self.cli("dms", "--agent", "main-ui", state=self.main_plugin)["error"]["code"], "room_denied")
+        self.assertEqual(self.cli("dms")["error"]["code"], "team_agent_required")
+        # The conversation belongs to the pair, not to their roles: an owner's lane of another chat has its own.
+        lane = self.agent("main-plugin-c1", "main", "claude")
+        self.cli("send", "--to", "main-ui", "--message", "A02입니다", state=lane)
+        self.relay(lane)
+        self.assertEqual([item["with"] for item in self.cli("dms", "--agent", "main-ui")["conversations"]], ["main-plugin-c1", "main-plugin"])
+        self.cli("send", "--to", "main-plugin", "--message", "같은 채팅 담당자끼리", state=lane)
+        self.relay(lane)
+        self.assertEqual(len(self.cli("room", "--room", rooms.owners_room("main-plugin"))["entries"]), 1)
 
     def test_the_user_lists_the_project_room_first_and_conductor_rooms(self):
         self.cli("post", "--message", "UI", state=self.work_ui)
         self.relay(self.work_ui)
         self.cli("post", "--room", "project", "--message", "전체 공유", state=self.main_plugin)
         self.relay(self.main_plugin)
+        self.cli("send", "--to", "main-ui", "--message", "DM", state=self.main_plugin)
+        self.relay(self.main_plugin)
         listed = self.cli("rooms")["rooms"]
-        self.assertEqual([(item["room"], item["kind"]) for item in listed], [("project", "project"), ("main-ui", "session")])
+        self.assertEqual([(item["room"], item["kind"]) for item in listed],
+                         [("project", "project"), (rooms.direct_room("main-ui", "main-plugin"), "direct"), ("main-ui", "session")])
         self.assertEqual(listed[0]["lastFrom"], "main-plugin")
         project = self.cli("room", "--room", "project")
         self.assertEqual([item["conductor"] for item in project["status"]], ["main-plugin", "main-ui"])

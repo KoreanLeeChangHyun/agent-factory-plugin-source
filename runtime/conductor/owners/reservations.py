@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from conductor import owners as owner_set
 from conductor import rooms
 from storage import team_messages as messages
 from storage.errors import ContractError
@@ -73,7 +74,7 @@ def _owner_room(agents_root: Path, owner: str) -> str:
     """The owners' room of a Main owner; anyone else cannot reserve."""
     if not owner or rooms.team_of(agents_root, owner) != owner:
         raise ContractError("reservation_denied", "Only an owner (Main) session of a conductor chat reserves its own start")
-    room = rooms.owners_room(owner)
+    room = rooms.room_of(agents_root, owner)
     if owner not in rooms.owners(agents_root, room):
         raise ContractError("reservation_denied", "Only an owner (Main) session of a conductor chat reserves its own start")
     return room
@@ -128,7 +129,7 @@ def add(runtime_root: Path, agents_root: Path, sender: dict[str, Any], due: str,
     """Record a reservation of the sender's own later start."""
     owner = sender.get("agentId") or ""
     if reservation_id:
-        for value in listing(runtime_root, rooms.owners_room(owner), owner, everything=True) if owner else []:
+        for value in listing(runtime_root, rooms.room_of(agents_root, owner), owner, everything=True) if owner else []:
             if value.get("id") == reservation_id:
                 return {"reservation": value, "duplicate": True}
     room = check(runtime_root, agents_root, owner, due, note, importance)
@@ -252,7 +253,7 @@ def reserve_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] |
 
 def listing_of(runtime_root: Path, identity: dict[str, Any] | None, room: str | None, everything: bool) -> dict[str, Any]:
     if identity is not None:
-        room = rooms.owners_room(identity["agentId"])
+        room = owner_set.room_in(runtime_root, identity["agentId"])
     elif not room:
         raise ContractError("room_required", "Outside an agent run, name the owners' room with --room")
     return {"room": room, "reservations": listing(runtime_root, room, everything=everything), "maxPending": MAX_PENDING}

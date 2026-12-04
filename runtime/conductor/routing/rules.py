@@ -10,6 +10,10 @@ whether that is a new session, and whether it continues that session's request. 
 - A goal or document message runs only on the chat's first owner and is given back while that owner is hidden.
 - A session tab pins the message to its session; a message naming exactly one owner number (`4번에`, `@A04`) goes to
   that owner (Human 2026-11-09, message d71424af); the "+" tab asks for a new session. The router is not asked.
+- The chat's held target (`#N`, 사용자님 2026-12-05, messages 4d4c56fe and a37eb250) takes every other message until
+  `#0` or another `#N` changes it: after a mention or number in the message, before the owner conducting an open
+  interview and the router. A hidden or closed held target is passed over. `target_directive` reads the `#N` a message
+  starts with; `conductor_queue.py target` holds it (`conductor.owners.set_target`).
 - Otherwise the router chooses among the shown, open owners with dialogue or a label. A stalled or unavailable router
   falls back to the first owner.
 - A hidden owner ("숨긴 담당자", Human 2026-11-25, message c405bef5) or a closed one never takes a new message, even
@@ -39,6 +43,8 @@ ADDRESS = re.compile(r"(?:^|[^0-9A-Za-z가-힣])(?:[Aa]0*(\d{1,3})(?![0-9A-Za-z]
                      r"(?:(?:세션|지휘자)\s*)?(?:에게|한테|께|으로|에|로)(?:도|는|만)?(?![가-힣])")
 # A mention such as "@A04" or "@4" addresses that session without a particle (Human 2026-11-10, message 416c3716).
 MENTION = re.compile(r"(?:^|\s)@[Aa]?0*(\d{1,3})(?![0-9A-Za-z])")
+# A message that starts with "#N" (then a space or its end) sets the chat's target; "# 제목" and a later "#3" do not.
+TARGET = re.compile(r"^#(\d+)(?=\s|$)")
 
 ROUTER_PROMPT = """Route this message to a conversation of ONE user's chat. Do not answer or execute it.
 Compare meaning, goal, target, requested outcome, constraints and unfinished work, not keyword overlap.
@@ -74,6 +80,17 @@ def addressed_number(text: str) -> str | None:
         return None
     number = numbers.pop()
     return "A" + str(number).zfill(2) if number > 0 else None
+
+
+def target_directive(text: str) -> dict[str, Any] | None:
+    """The `#N` a message starts with: `value` (0 is automatic assignment), `number` (`A0N`, None for #0) and `body`,
+    the rest of the message; None when the message does not start with one."""
+    stripped = (text or "").strip()
+    match = TARGET.match(stripped)
+    if not match:
+        return None
+    value = int(match.group(1))
+    return {"value": value, "number": "A" + str(value).zfill(2) if value else None, "body": stripped[match.end():].strip()}
 
 
 def topic(messages: Iterable[Mapping[str, Any]] | None) -> str | None:
@@ -165,6 +182,8 @@ class Chat:
     can_add: bool = True
     recent: list[dict[str, Any]] = field(default_factory=list)
     outputs: list[dict[str, Any]] = field(default_factory=list)
+    # The owner the chat's held `#N` target names (`conductor.owners.target_of`), or None for automatic assignment.
+    target: str | None = None
 
     def owner(self, agent_id: str | None) -> dict[str, Any] | None:
         return next((item for item in self.owners if item["agentId"] == agent_id), None)
@@ -286,24 +305,36 @@ def decide(chat: Chat, message: Mapping[str, Any], *, infer: Inference | None = 
         return {"agentId": chat.primary, "number": chat.number(chat.primary), "method": "primary", "continuation": True,
                 "flexible": False, "candidates": candidates(chat), "routing": {"agentId": chat.primary}}
     target = message.get("sessionTarget")
-    pinned = target if target and chat.owner(target) is not None and chat.assignable(target) else None
-    number = addressed_number(text) if not pinned and not message.get("newSession") else None
+    pin = target if target and chat.owner(target) is not None and chat.assignable(target) else None
+    number = addressed_number(text) if not pin and not message.get("newSession") else None
     named = chat.by_number(number) if number else None
     closed_target = number if named and chat.closed(named) else None
     hidden_target = number if named and not closed_target and chat.hidden(named) else None
     addressed = named if named and not closed_target and not hidden_target else None
+    # A mention pins its message; the held `#N` target comes next, before the owner conducting an open interview.
+    interview = bool(pin and message.get("interviewTarget"))
+    pinned = pin if pin and not interview else None
+    held = chat.target if (chat.target and not pinned and not addressed and not message.get("newSession")
+                           and chat.owner(chat.target) is not None and chat.assignable(chat.target)) else None
+    interviewed = pin if interview and not held else None
     sessions = [{"agentId": item["agentId"], **({"label": item["label"]} if item.get("label") else {}),
                  "messages": list(item.get("messages") or []), "busy": bool(item.get("busy"))}
                 for item in chat.owners if (item.get("messages") or item.get("label")) and chat.assignable(item["agentId"])]
-    asked = not pinned and not addressed and not message.get("newSession") and infer is not None
+    asked = not (pinned or addressed or held or interviewed) and not message.get("newSession") and infer is not None
     answer = None
     started = clock()
     if pinned:
-        selected = {"agentId": pinned, "continuation": True, "reasonCode": "interview" if message.get("interviewTarget") else "sessionTab"}
+        selected = {"agentId": pinned, "continuation": True, "reasonCode": "sessionTab"}
         requested = "pinned"
     elif addressed:
         selected = {"agentId": addressed, "continuation": True, "reasonCode": "addressed"}
         requested = "addressed"
+    elif held:
+        selected = {"agentId": held, "continuation": True, "reasonCode": "target"}
+        requested = "target"
+    elif interviewed:
+        selected = {"agentId": interviewed, "continuation": True, "reasonCode": "interview"}
+        requested = "pinned"
     elif message.get("newSession"):
         selected = {"agentId": None, "newSession": True, "continuation": False, "reasonCode": "newSessionTab"}
         requested = "newSessionTab"
@@ -363,6 +394,8 @@ def decide(chat: Chat, message: Mapping[str, Any], *, infer: Inference | None = 
             decision[key] = value
             if key != "addressedNumber":
                 routing[key] = value
+    if held:
+        decision["heldTarget"] = chat.number(held)
     decision["routing"] = routing
     return decision
 

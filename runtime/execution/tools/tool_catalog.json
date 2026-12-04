@@ -351,6 +351,105 @@
   {
    "arguments": [
     {
+     "flag": "--agent",
+     "key": "agent",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "dms",
+   "description": "List the one-to-one conversations of a Main session with Main sessions of other chats (singles), the newest first Conductor (Main) only.",
+   "effect": "read",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent": {
+      "description": "Outside an agent run: whose conversations; a run lists its own",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "messages_dms",
+   "roles": [
+    "main"
+   ],
+   "script": "messages.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--with",
+     "key": "other",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--agent",
+     "key": "agent",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--limit",
+     "key": "limit",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "dm",
+   "description": "Read the one-to-one conversation with a Main session of another chat; write to it with send --to Conductor (Main) only.",
+   "effect": "read",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent": {
+      "description": "Outside an agent run: whose side of the conversation; a run reads its own",
+      "type": "string"
+     },
+     "limit": {
+      "description": "Newest entries to show; 0 shows all",
+      "type": "string"
+     },
+     "other": {
+      "description": "The other session's agent id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "other"
+    ],
+    "type": "object"
+   },
+   "name": "messages_dm",
+   "roles": [
+    "main"
+   ],
+   "script": "messages.py"
+  },
+  {
+   "arguments": [
+    {
      "flag": "--paths",
      "key": "paths",
      "kind": "array",

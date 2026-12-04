@@ -32,6 +32,7 @@ COMMANDS = [
     # Team messages and shared memory.
     ("messages", "peers", EVERYONE, READ), ("messages", "room", EVERYONE, READ), ("messages", "inbox", EVERYONE, RECORDS),
     ("messages", "send", EVERYONE, RECORDS), ("messages", "post", EVERYONE, RECORDS),
+    ("messages", "dms", (MAIN,), READ), ("messages", "dm", (MAIN,), READ),
     # The project room's fixed forms belong to the conductors labeled with a domain.
     ("messages", "claim", (MAIN,), RECORDS), ("messages", "release", (MAIN,), RECORDS),
     ("messages", "change", (MAIN,), RECORDS), ("messages", "status", (MAIN,), READ),

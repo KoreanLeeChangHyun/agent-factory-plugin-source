@@ -7,6 +7,10 @@ its latest run state, and how many inputs wait for it from the queue ledger. Its
 caller that holds more of the chat's state (a window's recent dialogue, an owner it is adding) passes it as overrides.
 Queued inputs that wait for an owner now hidden, closed or busy move to a free owner (`reroute`), recorded as
 `redistributed`.
+
+The chat's held target (`target`): a message starting with `#N` holds owner AN as the chat's target and `#0` returns to
+automatic assignment (사용자님 2026-12-05, messages 4d4c56fe and a37eb250). The command reads the text, holds the
+target in the owner set, logs a `target` line and returns the rest of the message, which the caller then sends.
 """
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ from storage.files import AGENT_ID
 REQUEST_EXCERPT = 2000
 
 
-def _waiting(runtime_root: Path) -> dict[str, list[dict[str, Any]]]:
+def queued(runtime_root: Path) -> dict[str, list[dict[str, Any]]]:
     """The inputs still queued in the ledger, by agent."""
     ledger = queue_sends.reader(runtime_root)
     if ledger is None:
@@ -42,6 +46,7 @@ def _waiting(runtime_root: Path) -> dict[str, list[dict[str, Any]]]:
     return found
 
 
+
 def _request(agents_root: Path, agent_id: str, state: Mapping[str, Any] | None) -> str | None:
     if not state or not state.get("runId"):
         return None
@@ -56,22 +61,30 @@ def _order(number: str | None) -> float:
     return int(number[1:]) if isinstance(number, str) and owner_set.NUMBER.fullmatch(number) else float("inf")
 
 
-def chat_view(runtime_root: Path, agents_root: Path, primary: str, overrides: Mapping[str, Any] | None = None) -> rules.Chat:
-    """The routing view of the conductor chat whose first session is `primary`."""
+def _require_primary(primary: str) -> None:
     if not isinstance(primary, str) or not AGENT_ID.fullmatch(primary) or owner_set.primary_of(primary) != primary:
         raise ContractError("invalid_agent_id", "Name the chat's first session, not one of its internal sessions")
+
+
+def chat_view(runtime_root: Path, agents_root: Path, primary: str, overrides: Mapping[str, Any] | None = None) -> rules.Chat:
+    """The routing view of the conductor chat whose first session is `primary`."""
+    _require_primary(primary)
     overrides = dict(overrides or {})
     room = owner_set.owners_room(primary)
     record = owner_set.read(runtime_root)
     chat = record["chats"].get(room, {"numbers": {}, "labels": {}, "closed": {}})
     numbered = {agent: number for number, agent in chat["numbers"].items()}
     hidden = owner_set.hidden(runtime_root)
-    agents = {primary, *numbered, *chat["labels"], *chat["closed"]}
+    agents = {primary, *numbered, *chat["labels"], *chat["closed"], *(chat.get(owner_set.JOINED) or {})}
     if Path(agents_root).is_dir():
         agents |= {path.name for path in Path(agents_root).iterdir()
                    if AGENT_ID.fullmatch(path.name) and owner_set.primary_of(path.name) == primary and path.is_dir()}
-    waiting = _waiting(runtime_root)
-    given = {item["agentId"]: item for item in overrides.get("owners") or [] if isinstance(item, Mapping) and item.get("agentId")}
+    # A session the chat detached is a single now; one it joined is its owner (`conductor.owners.transition`).
+    agents = {agent for agent in agents if agent == primary or owner_set.belongs(record, room, agent)}
+    waiting = queued(runtime_root)
+    # A window's state may still name a session that moved; the owner set decides who belongs to the chat.
+    given = {item["agentId"]: item for item in overrides.get("owners") or [] if isinstance(item, Mapping) and item.get("agentId")
+             and (item["agentId"] == primary or owner_set.belongs(record, room, item["agentId"]))}
     owners = []
     for agent in sorted(agents | set(given), key=lambda name: (_order(numbered.get(name)), name != primary, name)):
         state = messages.latest_state(Path(agents_root) / agent)
@@ -87,8 +100,10 @@ def chat_view(runtime_root: Path, agents_root: Path, primary: str, overrides: Ma
     if can_add is None:
         shown = owner_set.view(runtime_root, agents_root)
         can_add = shown is None or shown["actions"]["canAddOwner"]["allowed"]
+    held = owner_set.target_of(chat)
     return rules.Chat(primary=primary, owners=owners, can_add=bool(can_add),
-                      recent=list(overrides.get("recent") or []), outputs=list(overrides.get("outputs") or []))
+                      recent=list(overrides.get("recent") or []), outputs=list(overrides.get("outputs") or []),
+                      target=held["agentId"] if held else None)
 
 
 def _message_record(message: Mapping[str, Any], decision: Mapping[str, Any]) -> dict[str, Any]:
@@ -146,7 +161,7 @@ def reroute(runtime_root: Path, agents_root: Path, ledger_path: Path, *, primary
     chat = chat_view(runtime_root, agents_root, primary, overrides)
     sessions = {item["agentId"] for item in chat.owners}
     waiting = []
-    for agent, items in _waiting(runtime_root).items():
+    for agent, items in queued(runtime_root).items():
         if agent not in sessions:
             continue
         for item in items:
@@ -167,3 +182,30 @@ def reroute(runtime_root: Path, agents_root: Path, ledger_path: Path, *, primary
     finally:
         ledger.close()
     return {"kind": "routing-moves", "chatId": chat_id or primary, "primary": primary, "moved": moved}
+
+
+def target(runtime_root: Path, *, primary: str, chat_id: str | None = None, text: str | None = None,
+           value: int | None = None, message_id: str | None = None) -> dict[str, Any]:
+    """The chat's held target: read it, or set it from a message's leading `#N` (`text`) or from `#value`.
+
+    A text that does not start with `#N` changes nothing (`directive` false, `body` the whole text). A refused `#N`
+    (`target_unknown`, `target_closed`, `target_hidden`) changes nothing either and is raised."""
+    _require_primary(primary)
+    room = owner_set.owners_room(primary)
+    log_id = chat_id or primary
+    result: dict[str, Any] = {"kind": "routing-target", "chatId": log_id, "primary": primary}
+    directive = rules.target_directive(text) if text is not None else None
+    if value is None and directive is None:
+        return {**result, "directive": False, "target": owner_set.target(runtime_root, room),
+                **({"body": text} if text is not None else {})}
+    wanted = directive["value"] if directive else value
+    try:
+        held = owner_set.set_target(runtime_root, room, wanted)
+    except ContractError as error:
+        routing_log.record(runtime_root, log_id, {"event": "target", "messageId": message_id,
+                                                  "requested": owner_set.number_of(wanted) if wanted else None, "refused": error.code})
+        raise
+    routing_log.record(runtime_root, log_id, {"event": "target", "messageId": message_id,
+                                              "from": (held["previous"] or {}).get("number"), "to": (held["target"] or {}).get("number")})
+    return {**result, "directive": True, "target": held["target"], "previous": held["previous"], "changed": held["changed"],
+            "body": directive["body"] if directive else ""}

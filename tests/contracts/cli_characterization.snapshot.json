@@ -1530,7 +1530,8 @@
         }
        },
        "primary": "<str>",
-       "room": "<str>"
+       "room": "<str>",
+       "target": null
       }
      },
      "hidden": [],
@@ -1673,7 +1674,8 @@
        }
       },
       "primary": "<str>",
-      "room": "<str>"
+      "room": "<str>",
+      "target": null
      }
     },
     "hidden": [],
@@ -1782,7 +1784,8 @@
         }
        },
        "primary": "<str>",
-       "room": "<str>"
+       "room": "<str>",
+       "target": null
       }
      },
      "hidden": [],
@@ -2040,7 +2043,8 @@
         }
        },
        "primary": "<str>",
-       "room": "<str>"
+       "room": "<str>",
+       "target": null
       }
      },
      "hidden": [],

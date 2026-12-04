@@ -13,6 +13,7 @@ from execution.cli import JsonArgumentParser, add_project_argument
 from storage.errors import ContractError
 from storage.files import emit, error_document
 from conductor import queue as conductor_queue, runtime as conductor_runtime
+from conductor.owners import transition as owner_transition
 from conductor.queue import sends as queue_sends
 from conductor.routing import commands as routing_commands, designation, infer as routing_infer
 from runs import actions as run_actions
@@ -35,6 +36,10 @@ LEDGER_COMMANDS = {
 ROUTING_COMMANDS = {
     "route": "Decide which owner of a conductor chat takes a message, log the decision and with --enqueue queue it",
     "reroute": "Move a conductor chat's queued inputs whose owner is now hidden, closed or busy to a free owner",
+    "target": "A conductor chat's held target: read it, or hold #N (owner AN) or #0 (automatic) from a message or a number",
+    # A session moves between single and owner (사용자님 2026-12-05, messages 54b69f92 and 27b4de82).
+    "owner-detach": "Make an owner of a conductor chat a single: it leaves the chat's owners and owners' room, keeps its session",
+    "owner-join": "Make a single an owner of a conductor chat with the next number; it keeps its session and records",
     "designation": "The project's one conductor chat: on or off, its chat and first session, demoted chats",
     "conductor-on": "Turn the conductor on: reopen the recorded conductor chat, or designate this chat when none is",
     "conductor-off": "Turn the conductor off; the designation stays, so ON reopens the same chat",
@@ -119,6 +124,17 @@ def build_parser():
             p.add_argument("--chat-id", help="The chat the routing log names (default: the first session)")
             p.add_argument("--state-json", help='State the caller holds: {"owners"?: [{"agentId", "busy"?, "messages"?, ...}], '
                                                 '"canAdd"?: bool, "recent"?: [], "outputs"?: []}')
+        if name == "target":
+            p.add_argument("--agent", required=True, help="The conductor chat's first session")
+            p.add_argument("--chat-id", help="The chat the routing log names (default: the first session)")
+            given = p.add_mutually_exclusive_group()
+            given.add_argument("--text", help="A message; one starting with #N holds that target and returns the rest as body")
+            given.add_argument("--number", type=int, help="Hold #NUMBER directly (0: automatic assignment)")
+            p.add_argument("--message-id", help="The message the target came with, for the routing log")
+        if name in {"owner-detach", "owner-join"}:
+            p.add_argument("--agent", required=True, help="The conductor chat's first session")
+            p.add_argument("--session", required=True, help="The session that moves (agent ID)")
+            p.add_argument("--actor", choices=["human"], required=True, help="Only the Human moves a session")
         if name == "route":
             p.add_argument("--input-json", required=True, help='{"text", "messageId"?, "dispatchId"?, "sessionTarget"?, '
                                                                '"newSession"?, "intentAnswer"?, "execution"?: {}, ...}')
@@ -205,6 +221,12 @@ def routing_command(args):
     elif args.command == "conductor-recover":
         result = {"kind": "conductor-designation", **designation.recover(runtime_root, agents_root, flows,
                                                                          args.deleted_chat)}
+    elif args.command in ("owner-detach", "owner-join"):
+        move = owner_transition.detach_as if args.command == "owner-detach" else owner_transition.join_as
+        result = move(runtime_root, agents_root, None, args.agent, args.session, args.actor)
+    elif args.command == "target":
+        result = routing_commands.target(runtime_root, primary=args.agent, chat_id=args.chat_id, text=args.text,
+                                         value=args.number, message_id=args.message_id)
     else:
         state = json.loads(args.state_json) if args.state_json else None
         ledger = conductor_queue.database_path(args.project_root, runtime_home=args.runtime_home, project_id=args.project_id)

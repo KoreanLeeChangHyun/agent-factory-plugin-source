@@ -106,6 +106,20 @@ Required: `--agent AGENT`
 - `--chat-id CHAT_ID`: The chat the routing log names (default: the first session)
 - `--state-json STATE_JSON`: State the caller holds: {"owners"?: [{"agentId", "busy"?, "messages"?, ...}], "canAdd"?: bool, "recent"?: [], "outputs"?: []}
 
+## `target`: A conductor chat's held target: read it, or hold #N (owner AN) or #0 (automatic) from a message or a number
+Required: `--agent AGENT`
+One of: `--text` | `--number`
+- `--chat-id CHAT_ID`: The chat the routing log names (default: the first session)
+- `--text TEXT`: A message; one starting with #N holds that target and returns the rest as body
+- `--number NUMBER`: Hold #NUMBER directly (0: automatic assignment)
+- `--message-id MESSAGE_ID`: The message the target came with, for the routing log
+
+## `owner-detach`: Make an owner of a conductor chat a single: it leaves the chat's owners and owners' room, keeps its session
+Required: `--agent AGENT`, `--session SESSION`, `--actor {human}`
+
+## `owner-join`: Make a single an owner of a conductor chat with the next number; it keeps its session and records
+Required: `--agent AGENT`, `--session SESSION`, `--actor {human}`
+
 ## `designation`: The project's one conductor chat: on or off, its chat and first session, demoted chats
 
 ## `conductor-on`: Turn the conductor on: reopen the recorded conductor chat, or designate this chat when none is

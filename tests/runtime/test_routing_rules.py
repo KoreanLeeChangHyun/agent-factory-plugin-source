@@ -303,6 +303,68 @@ class RoutingLogTests(unittest.TestCase):
         self.assertIsNone(rules.topic([]))
 
 
+class HeldTargetTests(unittest.TestCase):
+    """The chat's held `#N` target (사용자님 2026-12-05, messages 4d4c56fe and a37eb250)."""
+
+    def test_only_a_leading_hash_number_is_a_target_directive(self):
+        for text, expected in (("#0", (0, None, "")), ("#2", (2, "A02", "")), ("#2 확인해 줘", (2, "A02", "확인해 줘")),
+                               ("  #02\n다음 줄", (2, "A02", "다음 줄")), ("#12 일", (12, "A12", "일"))):
+            with self.subTest(text=text):
+                found = rules.target_directive(text)
+                self.assertEqual((found["value"], found["number"], found["body"]), expected)
+        for text in ("# 제목", "## 2", "#2번", "#a2", "확인 #3", "#", ""):
+            with self.subTest(text=text):
+                self.assertIsNone(rules.target_directive(text))
+
+    def held(self, target="main-chat-c1", **options):
+        value = chat(**options)
+        value.target = target
+        return value
+
+    def test_a_held_target_takes_a_message_without_asking_the_router(self):
+        router = Router()
+        decision = rules.decide(self.held(), {"text": "다음 작업"}, infer=router)
+        self.assertEqual((decision["agentId"], decision["method"], decision["reasonCode"], decision["heldTarget"]),
+                         ("main-chat-c1", "target", "target", "A02"))
+        self.assertEqual(router.seen, [], "the router is not asked")
+        self.assertFalse(decision["flexible"], "it waits for its owner while that owner is busy")
+
+    def test_automatic_assignment_without_a_held_target_asks_the_router(self):
+        router = Router()
+        decision = rules.decide(self.held(None), {"text": "다음 작업"}, infer=router)
+        self.assertEqual((decision["agentId"], decision["method"]), ("main-chat-c2", "router"))
+        self.assertNotIn("heldTarget", decision)
+
+    def test_a_mention_or_number_in_the_message_comes_before_the_held_target_for_that_message_only(self):
+        held = self.held()
+        mentioned = rules.decide(held, {"text": "@A03 이것만", "sessionTarget": "main-chat-c2"}, infer=Router())
+        self.assertEqual((mentioned["agentId"], mentioned["method"]), ("main-chat-c2", "pinned"))
+        addressed = rules.decide(held, {"text": "3번에 이것만"}, infer=Router())
+        self.assertEqual((addressed["agentId"], addressed["method"]), ("main-chat-c2", "addressed"))
+        self.assertEqual(held.target, "main-chat-c1", "a mention leaves the held target as it was")
+        self.assertEqual(rules.decide(held, {"text": "다음"}, infer=Router())["agentId"], "main-chat-c1")
+
+    def test_the_held_target_comes_before_the_owner_conducting_an_open_interview(self):
+        message = {"text": "답", "sessionTarget": "main-chat-c2", "interviewTarget": True}
+        decision = rules.decide(self.held(), message, infer=Router())
+        self.assertEqual((decision["agentId"], decision["method"]), ("main-chat-c1", "target"))
+        interview = rules.decide(self.held(None), message, infer=Router())
+        self.assertEqual((interview["agentId"], interview["reasonCode"]), ("main-chat-c2", "interview"))
+
+    def test_a_hidden_or_closed_held_target_is_passed_over(self):
+        for options in ({"hidden": ("main-chat-c1",)}, {"closed": ("main-chat-c1",)}):
+            with self.subTest(**options):
+                decision = rules.decide(self.held(**options), {"text": "다음"}, infer=Router())
+                self.assertEqual((decision["agentId"], decision["method"]), ("main-chat-c2", "router"))
+
+    def test_own_work_and_first_owner_messages_keep_their_owner(self):
+        held = self.held()
+        answer = rules.decide(held, {"text": "답", "intentAnswer": {"agentId": "main-chat-c2"}})
+        self.assertEqual((answer["agentId"], answer["method"]), ("main-chat-c2", "ownWork"))
+        goal = rules.decide(held, {"text": "목표", "goalMode": True})
+        self.assertEqual((goal["agentId"], goal["method"]), ("main-chat", "primary"))
+
+
 class RouteCommandTests(unittest.TestCase):
     """`conductor_queue.py route`: the plugin decides from its own records, logs the decision and queues the input."""
 
@@ -364,6 +426,71 @@ class RouteCommandTests(unittest.TestCase):
         self.assertEqual((moved[0]["input"]["agentId"], moved[0]["input"]["execution"]["routing"]["agentId"]), ("main-chat", "main-chat"))
         lines = [json.loads(line) for path in sorted((self.runtime_root / "routing").glob("*.jsonl")) for line in path.read_text().splitlines()]
         self.assertEqual(lines[-1]["event"], "redistributed")
+
+    def routing_lines(self):
+        return [json.loads(line) for path in sorted((self.runtime_root / "routing").glob("*.jsonl")) for line in path.read_text().splitlines()]
+
+    def test_hash_n_holds_the_target_until_hash_zero_and_messages_go_to_it(self):
+        held = self.cli("target", "--agent", "main-chat", "--chat-id", "panel-1", "--text", "#2", "--message-id", "m-t")
+        self.assertEqual((held["directive"], held["target"], held["previous"], held["changed"], held["body"]),
+                         (True, {"agentId": "main-chat-c1", "number": "A02"}, None, True, ""))
+        self.assertEqual(self.cli("target", "--agent", "main-chat")["target"]["number"], "A02", "the target stays")
+        decided = self.cli("route", "--agent", "main-chat", "--input-json", json.dumps({"text": "다음 작업"}),
+                           "--router-answer-json", json.dumps({**SHOWN, "agentId": "main-chat-c2"}))["decision"]
+        self.assertEqual((decided["agentId"], decided["method"], decided["heldTarget"]), ("main-chat-c1", "target", "A02"))
+        mentioned = self.cli("route", "--agent", "main-chat", "--input-json", json.dumps({"text": "@A03 이것만", "sessionTarget": "main-chat-c2"}))
+        self.assertEqual(mentioned["decision"]["agentId"], "main-chat-c2")
+        self.assertEqual(self.cli("target", "--agent", "main-chat")["target"]["number"], "A02", "a mention keeps the target")
+        automatic = self.cli("target", "--agent", "main-chat", "--text", "#0")
+        self.assertEqual((automatic["target"], automatic["previous"]["number"]), (None, "A02"))
+        routed = self.cli("route", "--agent", "main-chat", "--input-json", json.dumps({"text": "다음 작업"}),
+                          "--router-answer-json", json.dumps({**SHOWN, "agentId": "main-chat-c2"}))["decision"]
+        self.assertEqual((routed["agentId"], routed["method"]), ("main-chat-c2", "router"))
+        targets = [line for line in self.routing_lines() if line["event"] == "target"]
+        self.assertEqual([(line.get("from"), line.get("to"), line["chatId"]) for line in targets],
+                         [(None, "A02", "panel-1"), ("A02", None, "main-chat")])
+        self.assertEqual(targets[0]["messageId"], "m-t")
+
+    def test_hash_n_with_a_body_holds_the_target_and_returns_the_body_to_send(self):
+        result = self.cli("target", "--agent", "main-chat", "--text", "#3   이 일 맡아 줘\n둘째 줄")
+        self.assertEqual((result["target"]["agentId"], result["body"]), ("main-chat-c2", "이 일 맡아 줘\n둘째 줄"))
+
+    def test_text_without_a_leading_hash_number_changes_nothing(self):
+        self.cli("target", "--agent", "main-chat", "--number", "2")
+        for text in ("# 제목", "작업 #3 확인"):
+            with self.subTest(text=text):
+                result = self.cli("target", "--agent", "main-chat", "--text", text)
+                self.assertEqual((result["directive"], result["body"], result["target"]["number"]), (False, text, "A02"))
+
+    def test_an_unknown_closed_or_hidden_owner_is_refused_and_the_target_stays(self):
+        self.cli("target", "--agent", "main-chat", "--number", "2")
+        self.assertEqual(self.cli("target", "--agent", "main-chat", "--text", "#9 보내")["error"]["code"], "target_unknown")
+        owners.set_closed(self.runtime_root, "owners-main-chat", "main-chat-c2", True)
+        self.assertEqual(self.cli("target", "--agent", "main-chat", "--text", "#3")["error"]["code"], "target_closed")
+        owners.set_closed(self.runtime_root, "owners-main-chat", "main-chat-c2", False)
+        owners.set_limit(self.runtime_root, 2)
+        self.assertEqual(self.cli("target", "--agent", "main-chat", "--text", "#3")["error"]["code"], "target_hidden")
+        self.assertEqual(self.cli("target", "--agent", "main-chat")["target"]["number"], "A02", "a refusal keeps the target")
+        refused = [line for line in self.routing_lines() if line["event"] == "target" and line.get("refused")]
+        self.assertEqual([(line["requested"], line["refused"]) for line in refused],
+                         [("A09", "target_unknown"), ("A03", "target_closed"), ("A03", "target_hidden")])
+
+    def test_closing_the_held_target_returns_the_chat_to_automatic_assignment(self):
+        self.cli("target", "--agent", "main-chat", "--number", "3")
+        owners.set_closed(self.runtime_root, "owners-main-chat", "main-chat-c2", True)
+        self.assertIsNone(self.cli("target", "--agent", "main-chat")["target"])
+        owners.set_closed(self.runtime_root, "owners-main-chat", "main-chat-c2", False)
+        self.assertIsNone(self.cli("target", "--agent", "main-chat")["target"], "reopening does not hold it again")
+
+    def test_the_target_is_kept_per_chat_in_the_owner_record_and_shown_in_the_snapshot(self):
+        owners.set_numbers(self.runtime_root, "owners-main-other", {"A10": "main-other"})
+        self.cli("target", "--agent", "main-chat", "--number", "2")
+        self.assertIsNone(self.cli("target", "--agent", "main-other")["target"], "another chat keeps its own target")
+        stored = json.loads((self.runtime_root / owners.FILE).read_text())
+        self.assertEqual(stored["chats"]["owners-main-chat"]["target"], "main-chat-c1")
+        view = {chat["primary"]: chat["target"] for chat in owners.view(self.runtime_root, self.agents)["chats"]}
+        self.assertEqual(view, {"main-chat": {"agentId": "main-chat-c1", "number": "A02"}, "main-other": None})
+        self.assertEqual(self.cli("target", "--agent", "main-chat-c1")["error"]["code"], "invalid_agent_id")
 
     def test_a_router_answer_naming_an_unknown_session_is_refused(self):
         result = self.cli("route", "--agent", "main-chat", "--input-json", json.dumps({"text": "다음 일"}),

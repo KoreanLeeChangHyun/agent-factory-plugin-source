@@ -10,9 +10,14 @@ conductor chat, idle ones included: the primary session and its internal session
 authority. Owners call each other by the fixed numbers the chat shows (`@A02`, Human 2026-11-10, message 7ad508f1); the
 numbers, labels, closed owners and the display limit are one record, the owner set (`conductor.owners`, unit P13). Room
 members, mentions and delivery skip the owners that set hides; a hidden owner still reads its room and may post there.
+Two Main sessions of different chats (singles, or a single and an owner) talk only one to one (Human 2026-12-05, message
+54b69f92): their direct messages are kept in their pair's direct room `dm-<hash of the two agent ids>`, named by the
+sessions alone so the record stays when a session later changes between single and owner (message 27b4de82). A
+direct room holds no posts; reading and listing it are `conductor.directs`.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -35,6 +40,8 @@ CLAIM, RELEASE, CHANGE, CONFLICT = "claim", "release", "change", "conflict"
 DELIVERY_LABEL = {CLAIM: "work claim", CHANGE: "change notice", CONFLICT: "claim conflict"}
 # "@A02", "@a2" or "@2" in an owner's text names that owner of the chat.
 NUMBER_MENTION = re.compile(r"(?:^|(?<=\s))@[Aa]?0*(\d{1,3})(?![0-9A-Za-z])")
+# A direct room: the start of the SHA-256 of the pair's two agent ids, sorted, so either side names the same room.
+DIRECT = re.compile(r"dm-[0-9a-f]{24}")
 
 
 def runtime_of(agents_root: Path) -> Path:
@@ -42,15 +49,47 @@ def runtime_of(agents_root: Path) -> Path:
 
 
 def kind(room: str) -> str:
-    return "project" if room == PROJECT else "owners" if room.startswith(OWNERS_PREFIX) else "session"
+    if room == PROJECT:
+        return "project"
+    return "owners" if room.startswith(OWNERS_PREFIX) else "direct" if DIRECT.fullmatch(room or "") else "session"
+
+
+def direct_room(first: str, second: str) -> str:
+    """The direct room of two sessions, the same in either order and whatever role either has later."""
+    return "dm-" + hashlib.sha256("\n".join(sorted((first, second))).encode("utf-8")).hexdigest()[:24]
+
+
+def separate_chats(agents_root: Path, first: str | None, second: str | None) -> bool:
+    """Whether two agents are Main sessions of different chats, who talk one to one in their direct room."""
+    return bool(first and second) and team_of(agents_root, first) == first and team_of(agents_root, second) == second \
+        and chat_of(agents_root, first) != chat_of(agents_root, second)
+
+
+def chat_of(agents_root: Path, agent_id: str) -> str:
+    """The first session of the chat an agent belongs to now: a session moves between single and owner
+    (`conductor.owners.transition`), so its own identity does not tell."""
+    return owner_set.primary_in(runtime_of(agents_root), agent_id)
+
+
+def room_of(agents_root: Path, agent_id: str) -> str:
+    """The owners' room of the chat an agent belongs to now."""
+    return owner_set.room_in(runtime_of(agents_root), agent_id)
+
+
+def participants(runtime_root: Path, room: str) -> list[str]:
+    """The two sessions of a direct room, read from its newest entry: every entry is one's message to the other."""
+    paths = entry_paths(directory(runtime_root, room)) if directory(runtime_root, room).is_dir() else []
+    last = next((value for value in map(_entry, reversed(paths)) if value is not None), None) or {}
+    return sorted(name for name in {(last.get("from") or {}).get("agentId"), last.get("to")} if isinstance(name, str) and name)
 
 
 def owners(agents_root: Path, room: str) -> list[str]:
     """Every recorded Main session of the room's chat, idle and hidden ones included (the set's own checks need them)."""
     primary = room[len(OWNERS_PREFIX):]
+    record = owner_set.read(runtime_of(agents_root))
     found = []
     for name, state in _agents(agents_root):
-        if (name == primary or primary_of(name) == primary) and _role(agents_root, name, state) == "main":
+        if owner_set.primary_of_record(record, name) == primary and _role(agents_root, name, state) == "main":
             found.append(name)
     return sorted(found)
 
@@ -101,7 +140,7 @@ def team_of(agents_root: Path, agent_id: str) -> str | None:
 
 def lead(agents_root: Path, room: str) -> str | None:
     """Who leads a room: the conductor session it is named after; the project room has no lead."""
-    if kind(room) in ("project", "owners"):
+    if kind(room) in ("project", "owners", "direct"):
         return None
     return room if messages.agent_exists(agents_root, room) else None
 
@@ -119,6 +158,11 @@ def members(agents_root: Path, room: str, *, hidden: bool = False) -> list[str]:
         if not found:
             raise ContractError("room_unknown", f"`{room}` has no owner sessions")
         return found if hidden else [name for name in found if name not in owner_set.hidden(runtime_of(agents_root))]
+    if kind(room) == "direct":
+        found = participants(runtime_of(agents_root), room)
+        if not found:
+            raise ContractError("room_unknown", f"`{room}` holds no direct messages")
+        return found
     if not messages.agent_exists(agents_root, room) or team_of(agents_root, room) != room:
         raise ContractError("room_unknown", f"`{room}` leads no team room")
     found = {room} | {name for name, state in _agents(agents_root) if state.get("parentAgentId") == room}
@@ -138,9 +182,11 @@ def run_room(agents_root: Path, sender: dict[str, Any], requested: str | None) -
     if requested == PROJECT:
         is_conductor(agents_root, sender)
         return PROJECT
-    if requested in (OWNERS, owners_room(agent_id)):
+    if requested in (OWNERS, room_of(agents_root, agent_id)):
         is_conductor(agents_root, sender)
-        return owners_room(agent_id)
+        return room_of(agents_root, agent_id)
+    if kind(requested or "") == "direct" and agent_id in members_or_empty(agents_root, requested):
+        return requested
     room = team_of(agents_root, agent_id)
     if not room:
         raise ContractError("room_unknown", "This run belongs to no room")
@@ -171,10 +217,10 @@ def peers(agents_root: Path, agent_id: str) -> dict[str, Any]:
               "members": [_member(agents_root, name, leader, agent_id) for name in listed if (agents_root / name).is_dir()]}
     if room == agent_id:
         result["conductors"] = [item for item in conductors(agents_root) if item["agentId"] != agent_id]
-        chat = owners(agents_root, owners_room(agent_id))
+        chat = owners(agents_root, room_of(agents_root, agent_id))
         if len(chat) > 1:
             hidden = owner_set.hidden(runtime_of(agents_root))
-            result["ownersRoom"] = owners_room(agent_id)
+            result["ownersRoom"] = room_of(agents_root, agent_id)
             result["owners"] = [{**_member(agents_root, name, None, agent_id), **({"hidden": True} if name in hidden else {})}
                                 for name in chat]
     return result
@@ -309,6 +355,8 @@ def deliver(runtime_root: Path, agents_root: Path, room: str, entry: dict[str, A
 def post(runtime_root: Path, agents_root: Path, sender: dict[str, Any], room: str, text: str,
          post_id: str | None = None) -> dict[str, Any]:
     """Record a free post and give every other member a copy; members it mentions get the full text."""
+    if kind(room) == "direct":
+        raise ContractError("room_denied", "A direct room holds one-to-one messages only; use send --to")
     # A hidden owner may still post; every hidden owner is reported skipped, never given a copy.
     everyone = members(agents_root, room, hidden=True)
     if sender.get("agentId") and sender["agentId"] not in everyone:
@@ -323,17 +371,21 @@ def post(runtime_root: Path, agents_root: Path, sender: dict[str, Any], room: st
 
 def share_direct(runtime_root: Path, agents_root: Path, message: dict[str, Any]) -> None:
     """Keep a direct message in a room. Between two owners of one conductor chat it belongs to their owners' room,
-    between other conductors to the project room; otherwise to the recipient's room, whose lead receives a summary copy."""
+    between Main sessions of different chats to their direct room; otherwise to the recipient's room, whose lead receives
+    a summary copy."""
     if message.get("room") or message.get("from") == messages.RUNTIME_SENDER:
         return
     sender = (message.get("from") or {}).get("agentId")
-    if sender and team_of(agents_root, sender) == sender and team_of(agents_root, message["to"]) == message["to"]:
-        room = owners_room(sender) if primary_of(sender) == primary_of(message["to"]) else PROJECT
+    if separate_chats(agents_root, sender, message["to"]):
+        room = direct_room(sender, message["to"])
+    elif sender and team_of(agents_root, sender) == sender and team_of(agents_root, message["to"]) == message["to"]:
+        room = room_of(agents_root, sender)
     else:
         room = team_of(agents_root, message["to"])
     if not room:
         return
-    named = [name for name in mentioned(runtime_root, room, message["text"], members_or_empty(agents_root, room)) if name != message["to"]]
+    named = [] if kind(room) == "direct" else [name for name in mentioned(runtime_root, room, message["text"],
+                                                                        members_or_empty(agents_root, room)) if name != message["to"]]
     append(runtime_root, room, {"schemaVersion": messages.SCHEMA_VERSION, "kind": "room-direct", "id": message["id"],
                                 "room": room, "from": message["from"], "to": message["to"], "text": message["text"],
                                 "replyTo": message.get("replyTo"), "createdAt": message.get("createdAt"),
@@ -406,7 +458,7 @@ def resolve_recipient(runtime_root: Path, agents_root: Path, sender: str | None,
     match = re.fullmatch(r"[Aa]0*(\d{1,3})", to or "")
     if not match or not sender or team_of(agents_root, sender) != sender:
         return to
-    return numbers(runtime_root, owners_room(sender)).get(_number(int(match.group(1)))) or to
+    return numbers(runtime_root, room_of(agents_root, sender)).get(_number(int(match.group(1)))) or to
 
 
 # -- project room: claims, change notices and the status board -----------------------------------
