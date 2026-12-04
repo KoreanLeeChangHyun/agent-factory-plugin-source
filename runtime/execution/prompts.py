@@ -73,6 +73,60 @@ class PromptParts:
         return cls(value["fixed"], value["dynamic"])
 
 
+# helper-ux HP L13 (2026-12-04): a performer's progress, questions and report are shown to the Human, but its prompt is
+# English, so performers answered in English on a Korean screen. Its brief quotes the Human (`Title:` line and Goal); the
+# script of those words names the Human's language. Latin text names no single language: the generic line applies.
+LANGUAGE_SCRIPTS = (("Korean", ((0xAC00, 0xD7A3), (0x1100, 0x11FF), (0x3130, 0x318F))),
+                    ("Japanese", ((0x3040, 0x30FF),)),
+                    ("Chinese", ((0x4E00, 0x9FFF),)))
+
+
+def human_words(text: str) -> str:
+    """The Human's own words in a brief: its `Title:` line and the quoted lines of its Goal; else the whole text."""
+    lines, goal, found = text.splitlines(), False, []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.lower().startswith("title:"):
+            found.append(stripped[6:])
+        elif stripped.startswith("#"):
+            goal = stripped.lstrip("#").strip().lower() == "goal"
+        elif goal and stripped.startswith(">"):
+            found.append(stripped.lstrip("> "))
+    return "\n".join(found) if found else text
+
+
+def human_language(text: str) -> str | None:
+    """The language the Human's words are written in when their script names one (Japanese before Chinese: kana)."""
+    words = human_words(text)
+    letters = sum(1 for char in words if char.isalpha())
+    if not letters:
+        return None
+    counts = {name: sum(1 for char in words if any(low <= ord(char) <= high for low, high in ranges))
+              for name, ranges in LANGUAGE_SCRIPTS}
+    if counts["Japanese"] and counts["Japanese"] + counts["Chinese"] >= letters * 0.2:
+        return "Japanese"
+    for name in ("Korean", "Chinese"):
+        if counts[name] >= letters * 0.2:
+            return name
+    return None
+
+
+def language_obligation(role: str, request: bytes | None, request_path: Path) -> str:
+    """The Human-facing language line of a performer's prompt (Main applies the communication contract itself)."""
+    if role == "main":
+        return ""
+    if request is None:
+        with contextlib.suppress(OSError, ContractError):
+            request = safe_read_bytes(request_path, MAX_REQUEST_BYTES)
+    language = human_language(request.decode("utf-8", "replace")) if request else None
+    named = (f"the Human writes {language}. Write" if language else
+             "write")
+    target = language or "the language of the Human's words quoted in the request (its Title and Goal)"
+    return (f"\nHuman-facing language: {named} your progress messages, questions to the Human and the final result "
+            f"(`resultText`) in {target}, although these instructions are English. Keep code, identifiers, commands, "
+            "paths and quoted source text as they are.\n")
+
+
 def receipt_constants(schema_path: Path) -> str:
     """Name the receipt fields this run fixes, so the Agent copies them instead of deriving them."""
     try:
@@ -301,7 +355,7 @@ When approval is required, follow the role's authorization gate.
 {request_instruction}
 
 {result_instruction} Run ID: `{run_id}`.
-{human_approval_obligation}{route_instruction(task_mode, role)}{binding_obligation}{receipt_obligation}{migration_obligation}{completion_checks(role, task_mode, bool(receipt_obligation), structured_receipt)}"""
+{human_approval_obligation}{language_obligation(role, request, request_path)}{route_instruction(task_mode, role)}{binding_obligation}{receipt_obligation}{migration_obligation}{completion_checks(role, task_mode, bool(receipt_obligation), structured_receipt)}"""
     if role == "main":
         from execution.intents import prompt_context
         dynamic += prompt_context(agent_id, request_path)

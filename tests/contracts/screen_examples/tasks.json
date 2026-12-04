@@ -25,6 +25,9 @@
       "workAgentId": "work-one"
     }
   ],
+  "features": [
+    "runJudgement"
+  ],
   "freshUntil": null,
   "generatedAt": "2026-12-01T09:00:00.000Z",
   "kind": "tasks",

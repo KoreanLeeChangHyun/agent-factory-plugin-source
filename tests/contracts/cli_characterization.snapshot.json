@@ -158,6 +158,46 @@
    "stale": false
   }
  },
+ "HP loop: loop.py restart --work-agent work-none --loop-id loop-missing --actor human --authorization-reference chat:main-one:workflow:loop-missing --decision-evidence Human selected Restart": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "file_not_found",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "operation": {
+    "action": "restart",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "loop.py"
+   },
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "HP loop: loop.py status-many --loop work-none/loop-missing --loop bad": {
+  "exit": 0,
+  "shape": {
+   "kind": "loop-status-batch",
+   "loops": {
+    "<list of>": {
+     "error": {
+      "code": "file_not_found",
+      "message": "<str>"
+     },
+     "loopId": "<str>",
+     "workAgentId": "<str>"
+    }
+   },
+   "operation": {
+    "action": "status-many",
+    "provider": "agent-factory",
+    "schemaVersion": 1,
+    "script": "loop.py"
+   },
+   "schemaVersion": 1
+  }
+ },
  "P1 runs: exec.py cancel --agent main-one --run-id {completed}": {
   "exit": 2,
   "shape": {
@@ -1448,9 +1488,13 @@
      }
     },
     "conductors": [],
+    "features": {
+     "<list of>": "<str>"
+    },
     "freshUntil": "<str>",
     "generatedAt": "<str>",
     "kind": "project",
+    "orphanQuestions": [],
     "owners": {
      "actions": {
       "canAddOwner": {
@@ -1695,9 +1739,13 @@
      }
     },
     "conductors": [],
+    "features": {
+     "<list of>": "<str>"
+    },
     "freshUntil": "<str>",
     "generatedAt": "<str>",
     "kind": "project",
+    "orphanQuestions": [],
     "owners": {
      "actions": {
       "canAddOwner": {
@@ -1949,9 +1997,13 @@
      "title": "<str>"
     },
     "conductors": [],
+    "features": {
+     "<list of>": "<str>"
+    },
     "freshUntil": "<str>",
     "generatedAt": "<str>",
     "kind": "project",
+    "orphanQuestions": [],
     "owners": {
      "actions": {
       "canAddOwner": {
@@ -3030,9 +3082,13 @@
    "schemaVersion": 1,
    "snapshot": {
     "conductors": [],
+    "features": {
+     "<list of>": "<str>"
+    },
     "freshUntil": null,
     "generatedAt": "<str>",
     "kind": "project",
+    "orphanQuestions": [],
     "pluginVersion": "<str>",
     "projectId": "<str>",
     "revision": "<number>",

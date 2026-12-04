@@ -139,6 +139,12 @@ Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`
 - `--reason REASON`: Why the task moves, recorded in the handoff bundle
 - `--trigger {human,quota}`: quota: the provider's usage limit ran out; Main may then hand off to another provider itself
 
+## `restart`
+Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`, `--actor {main,human}`, `--authorization-reference AUTHORIZATION_REFERENCE`, `--decision-evidence DECISION_EVIDENCE`
+
+## `status-many`
+Required: `--loop LOOP`
+
 ## `team-roster`: Workers with availability, current, queued, waiting and failed tasks
 - `--field FIELD`: Select a JSON Pointer before paging; strings are returned verbatim
 - `--offset OFFSET`: Zero-based Unicode character offset (enables paging)

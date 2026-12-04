@@ -12,6 +12,10 @@ project's runtime directory (`~/.agent-factory/projects/<id>/screen/`); the exte
   event with the next `seq`. Its progress is the last `seq`, which the agent snapshot reports as its event cursor.
 - Versions: adding an optional field keeps `schemaVersion`; removing, renaming or changing the meaning of a field
   raises it. A reader accepts the current and the previous version (`compatibility`) and refuses any other.
+- Features (helper-ux HP, 2026-12-04): a snapshot names the optional contract parts its writer always provides
+  (`features`, from `FEATURES`). A reader that needs one treats a snapshot without it as written by an older plugin:
+  `store.stale` rebuilds it, and an extension whose plugin cannot provide it says the versions do not match instead of
+  drawing nothing. `workflowParent`: every project workflow carries `parent` (the Main run, or null when none).
 - Judgement values come from `contracts.status` (`judgement`), the same functions the commands use.
 - Reading without asking (unit E4): an agent's snapshots are behind while its change mark `.changes/agent.<id>` exists
   (every session or run state write leaves one until a publish takes it). Otherwise a current agent snapshot is read
@@ -32,6 +36,9 @@ DIRECTORY = "screen"
 KINDS = ("agent", "events", "history", "project", "catalog", "tasks")
 SCHEMA_VERSIONS = {"agent": 1, "events": 1, "history": 1, "project": 1, "catalog": 1, "tasks": 1}
 HEADER = ("kind", "schemaVersion", "revision", "generatedAt", "freshUntil", "pluginVersion", "projectId")
+# Optional contract parts this plugin always writes, per kind (header field `features`, same schemaVersion). Readers check
+# the ones they need (`missing_features`); one listed here is never removed without raising the kind's schemaVersion.
+FEATURES = {"project": ("orphanQuestions", "taskRestart", "workflowParent"), "tasks": ("runJudgement",)}
 # Seconds a snapshot stays fresh after it is written while its content can change without a command (a running
 # worker, a loop driver). An agent with nothing running and the history page have no such source: freshUntil null.
 FRESH_SECONDS = {"agent": 120, "project": 300, "catalog": 3600, "tasks": 300}
@@ -103,6 +110,14 @@ def compatibility(document: Mapping[str, Any]) -> str:
     return "unsupported"
 
 
+def missing_features(document: Mapping[str, Any], needed: Iterable[str] | None = None) -> list[str]:
+    """The features (`FEATURES`, or `needed`) a snapshot does not name: an older plugin wrote it without them."""
+    named = document.get("features")
+    named = set(named) if isinstance(named, list) else set()
+    wanted = FEATURES.get(str(document.get("kind")), ()) if needed is None else needed
+    return [name for name in wanted if name not in named]
+
+
 def judgement(run: Mapping[str, Any], loops: Iterable[Mapping[str, Any]] = (), *,
               superseded: bool = False) -> dict[str, bool]:
     """The judgement values a screen shows for one run, as the commands judge them (K4).
@@ -145,6 +160,9 @@ def validate(document: Mapping[str, Any]) -> list[str]:
         errors.append("projectId must be a string")
     if document.get("pluginVersion") is not None and not isinstance(document.get("pluginVersion"), str):
         errors.append("pluginVersion must be a string or null")
+    features = document.get("features")
+    if features is not None and not (isinstance(features, list) and all(isinstance(name, str) for name in features)):
+        errors.append("features must be a list of names")
     errors += [f"missing {kind} field: {name}" for name in REQUIRED[kind] if name not in document]
     if kind == "events" and document.get("seq") != 0:
         errors.append("the events header line must have seq 0")

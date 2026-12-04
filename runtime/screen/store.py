@@ -71,7 +71,8 @@ def header(location: Location, kind: str, revision: int, *, fresh: bool, generat
     return {"kind": kind, "schemaVersion": contract.SCHEMA_VERSIONS[kind], "revision": revision,
             "generatedAt": timestamp(generated),
             "freshUntil": timestamp(generated + timedelta(seconds=seconds)) if fresh and seconds else None,
-            "pluginVersion": plugin_version(), "projectId": location.project_id}
+            "pluginVersion": plugin_version(), "projectId": location.project_id,
+            **({"features": list(contract.FEATURES[kind])} if kind in contract.FEATURES else {})}
 
 
 def read(path: Path) -> dict[str, Any] | None:
@@ -121,8 +122,9 @@ def write(location: Location, kind: str, path: Path, build: Callable[[], tuple[d
 
 
 def stale(document: dict[str, Any] | None, now: datetime | None = None) -> bool:
-    """Missing, of another schema version, or past its freshUntil."""
-    if document is None or contract.compatibility(document) != "current":
+    """Missing, of another schema version, without a feature this plugin writes (an older plugin wrote it), or past
+    its freshUntil."""
+    if document is None or contract.compatibility(document) != "current" or contract.missing_features(document):
         return True
     until = parse_timestamp(document.get("freshUntil"))
     return until is not None and (now or datetime.now(timezone.utc)) > until

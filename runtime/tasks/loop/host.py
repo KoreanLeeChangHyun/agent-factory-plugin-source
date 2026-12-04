@@ -64,7 +64,7 @@ STALE_CHECK_SECONDS = 30.0
 INTEGRATION_WAIT_ATTEMPTS = 150
 INTEGRATION_WAIT_ERRORS = {"task_target_busy", "task_workspace_busy", "lock_busy"}
 # Human-invoked commands that return a stopped loop to `active`.
-RESUMING_COMMANDS = {"recover-receipt", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "handoff"}
+RESUMING_COMMANDS = {"recover-receipt", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "handoff", "restart"}
 # Commands after which an active loop must have a driver; one is launched only when none holds the driver lock.
 DRIVER_ENSURING_COMMANDS = RESUMING_COMMANDS | {"reconcile", "skip"}
 # A handoff waits this long for a cancelled Work run to end before the new session may write.
@@ -101,6 +101,7 @@ BOUND = {
     "commands": (
         "retry_preparation", "check_follow_up_profile", "steer_loop", "revise_loop", "resume_decision",
         "answer_decision", "extend_revisions", "status_loop", "skip_loop", "stop_task", "close_loop", "execute",
+        "restart_loop", "status_many",
     ),
     "handoff": (
         "handoff_bundle", "handoff_loop",

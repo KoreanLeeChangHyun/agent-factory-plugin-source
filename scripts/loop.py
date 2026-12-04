@@ -73,14 +73,14 @@ def build_parser() -> JsonArgumentParser:
                        help="Work revisions per task after failed Verification before the loop stops for a Human decision; 0 is unlimited")
     start.add_argument("--receipt-recovery", choices=("auto", "manual"), default="auto",
                        help="auto gives Work one repair turn for an allowlisted receipt failure; manual stops for recover-receipt")
-    for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff"):
+    for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart"):
         command = commands.add_parser(name)
         _host.runs.add_project_argument(command)
         if name in {"heal", "sweep", "reconcile", "recover-receipt", "drive", "extend-revisions"}:
             _host.runs.execution_policy.add_policy_arguments(command)
         command.add_argument("--work-agent", required=True)
         command.add_argument("--loop-id", required=True)
-        if name in {"skip", "close", "stop-task", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff"}:
+        if name in {"skip", "close", "stop-task", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart"}:
             command.add_argument("--actor", choices=_host.runs.ACTORS, required=True)
             command.add_argument("--authorization-reference", required=True)
             command.add_argument("--decision-evidence", required=True)
@@ -121,6 +121,10 @@ def build_parser() -> JsonArgumentParser:
         if name == "extend-revisions":
             command.add_argument("--additional", type=int, default=1,
                                  help="Further Work revisions the Human authorizes after the limit stopped the loop")
+    # `status` of several loops in one process (helper-ux HP L19); each entry is one loop's status document or error.
+    status_many = commands.add_parser("status-many")
+    _host.runs.add_project_argument(status_many)
+    status_many.add_argument("--loop", action="append", required=True, help="WORK_AGENT/LOOP_ID; repeat for each loop")
     # Read-only team views for Control Center and Main; they schedule nothing and accept no work.
     team_roster = commands.add_parser("team-roster", help="Workers with availability, current, queued, waiting and failed tasks")
     team_candidates = commands.add_parser("team-candidates", help="Existing workers that fit a new task and every exclusion reason; Main still decides")

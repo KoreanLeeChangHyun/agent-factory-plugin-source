@@ -115,6 +115,12 @@ COMMANDS = {
     "P2 loop": [
         ("loop.py", "status", "--work-agent", "work-none", "--loop-id", "loop-missing"),
     ],
+    # helper-ux HP: several loops' status in one process (L19) and starting a failed task again (L17).
+    "HP loop": [
+        ("loop.py", "status-many", "--loop", "work-none/loop-missing", "--loop", "bad"),
+        ("loop.py", "restart", "--work-agent", "work-none", "--loop-id", "loop-missing", "--actor", "human",
+         "--authorization-reference", "chat:main-one:workflow:loop-missing", "--decision-evidence", "Human selected Restart"),
+    ],
     # Runs after the P1 commands, whose state writes the exec.py entry point publishes: the first `show` finds the
     # agent snapshot before any refresh.
     "P8 screen": [

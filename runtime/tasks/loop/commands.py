@@ -1,8 +1,14 @@
 """Human and Main actions on an existing loop.
 
 Steer, revise, answer a decision, extend revisions, skip Verification, stop a task, close, retry
-preparation and status. Each checks the exact binding it acts on and records the authorization reference.
+preparation, restart and status. Each checks the exact binding it acts on and records the authorization reference.
 `execute` is the command entry point loop.py calls.
+
+helper-ux HP (2026-12-04): `restart` starts a failed task again through the revise path (L17): the same task, worker
+and settings, a new Work run, the failed run kept. One authorization reference restarts once; a second click with
+another reference finds the task running and is refused (`revision_unavailable`), and a busy worker refuses it too.
+`close` also ends a question whose chat run is gone (L4, `orphan_parent_missing`): a current child whose run record is
+missing cannot still run. Closing keeps every record.
 """
 
 from __future__ import annotations
@@ -142,6 +148,7 @@ def revise_loop(host, args):
             "baseRequestRevision": selected.get("requestRevision"), "baseRequestHash": previous_request_hash,
             "originalRequestHash": selected["requestHash"],
             "deltaHash": hashlib.sha256(args.message.encode("utf-8")).hexdigest(),
+            **({"kind": "restart"} if getattr(args, "restart", False) else {}),
             "status": "queued", "createdAt": host.now()})
         workflow["index"] = workflow["tasks"].index(selected)
         state["execution"]["taskBinding"] = binding
@@ -158,6 +165,36 @@ def revise_loop(host, args):
         host.prepare_dispatch(state, path, role="work", request_file=delta)
     # The durable intent holds the worker before the assignment lock is released.
     return host.reconcile_loop(args)
+
+
+RESTART_MESSAGE = ("Restart this failed task. The previous Work run {run_id} ended with `{status}`{reason}. Read that run's "
+                   "result and records first, keep what is already done and finish the original request with its "
+                   "original scope and authority.")
+
+
+def restart_loop(host, args):
+    """Start the loop's failed task again (`canRestart`): the revise path with a fixed restart message."""
+    if not args.authorization_reference.strip() or not args.decision_evidence.strip():
+        raise host.runs.ContractError("revision_evidence_required", "Provide the restart's authorization reference and evidence")
+    root = host.runs.resolve_project_root(args.project_root)
+    _path, state = host.read_state(root, args.work_agent, args.loop_id)
+    task = restart_task(state)
+    workflow_id = (state.get("workflow") or {}).get("id")
+    if task is not None and workflow_id:
+        identity = hashlib.sha256((args.authorization_reference + "\0" + workflow_id + "\0" + task["id"]).encode()).hexdigest()
+        if any(item.get("id") == identity for item in state.get("userRevisions", [])):
+            return host.public_state(state)  # The same click again: acknowledged, never a second start.
+    reason = restart_reason(state)
+    if reason:
+        from contracts import actions
+        actions.require(actions.block(reason))
+    error = state.get("controlPlaneError") if isinstance(state.get("controlPlaneError"), dict) else {}
+    detail = f" ({error['code']}: {error.get('message') or ''})" if isinstance(error.get("code"), str) else ""
+    revision = argparse.Namespace(**{**vars(args), "workflow_id": workflow_id, "task_id": task["id"],
+                                     "run_id": task["workRunId"], "restart": True,
+                                     "work_profile": (state.get("execution") or {}).get("workProfile") or "work",
+                                     "message": RESTART_MESSAGE.format(run_id=task["workRunId"], status=state.get("status"), reason=detail)})
+    return host.revise_loop(revision)
 
 
 def resume_decision(host, state, path, decision, runtime):
@@ -248,6 +285,23 @@ def status_loop(host, args: argparse.Namespace) -> dict[str, Any]:
     result["controlCenter"] = control_center.snapshot(
         state, lambda agent, run: host.runs.find_run(root, agent, run))
     return result
+
+
+def status_many(host, args: argparse.Namespace) -> dict[str, Any]:
+    """`loop.py status` of several loops in one process (helper-ux HP L19): a chat's first helper list read one process
+    per loop. Each entry is that loop's `status` document, or its error; the order is the request's."""
+    loops = []
+    for item in args.loop:
+        worker, _, loop_id = item.partition("/")
+        entry: dict[str, Any] = {"workAgentId": worker, "loopId": loop_id}
+        try:
+            if not (worker and loop_id) or "/" in loop_id:
+                raise host.runs.ContractError("invalid_arguments", "--loop must be WORK_AGENT/LOOP_ID")
+            entry["status"] = host.status_loop(argparse.Namespace(**{**vars(args), "work_agent": worker, "loop_id": loop_id}))
+        except host.runs.ContractError as error:
+            entry["error"] = {"code": error.code, "message": error.message}
+        loops.append(entry)
+    return {"kind": "loop-status-batch", "schemaVersion": 1, "loops": loops}
 
 
 def skip_loop(host, args: argparse.Namespace) -> dict[str, Any]:
@@ -341,12 +395,18 @@ def close_loop(host, args):
         state = host.runs.safe_read_json(path)
         if state["status"] == "cancelled":
             return host.public_state(state)
-        if state["status"] not in {run_status.RUNTIME_ERROR, run_status.DECISION} or state.get("pendingDispatch"):
+        if close_reason(state):
             raise host.runs.ContractError("loop_close_not_stopped", "Only failed workflows without uncertain dispatches can be closed")
         current = state.get("currentChild")
         if current:
-            child = host.AgentRuntime(root).status(current["agentId"], current["runId"])
-            if child["status"] not in host.CHILD_TERMINAL:
+            try:
+                child = host.AgentRuntime(root).status(current["agentId"], current["runId"])
+            except host.runs.ContractError as error:
+                # An orphaned question (L4): the child's run record is gone, so it cannot still run.
+                if error.code != "file_not_found":
+                    raise
+                child = {"status": "missing"}
+            if child["status"] != "missing" and child["status"] not in host.CHILD_TERMINAL:
                 raise host.runs.ContractError("loop_close_child_active", "The current child must stop before closing the workflow")
         workflow = state.get("workflow")
         if workflow:
@@ -381,6 +441,33 @@ def stop_reason(state: dict[str, Any]) -> str | None:
     if state.get("status") in run_status.CLOSED and not state.get("stopPending"):
         return "loop_closed"
     return None
+
+
+def close_reason(state: dict[str, Any]) -> str | None:
+    """Why `loop.py close` would refuse this loop by its state alone, or None (the command also checks the child)."""
+    if state.get("status") == "cancelled":
+        return "loop_closed"
+    if state.get("status") not in {run_status.RUNTIME_ERROR, run_status.DECISION} or state.get("pendingDispatch"):
+        return "loop_close_not_stopped"
+    return None
+
+
+def restart_task(state: dict[str, Any]) -> dict[str, Any] | None:
+    """The loop's current task when it has a Work run to start again from."""
+    task_id = ((state.get("execution") or {}).get("taskBinding") or {}).get("taskId")
+    task = next((item for item in (state.get("workflow") or {}).get("tasks") or []
+                 if isinstance(item, dict) and item.get("id") == task_id), None)
+    return task if task is not None and isinstance(task.get("workRunId"), str) else None
+
+
+def restart_reason(state: dict[str, Any]) -> str | None:
+    """Why `loop.py restart` cannot start this loop's task again now, or None (`canRestart`)."""
+    if state.get("status") not in run_status.FAULTED:
+        return "restart_not_failed"
+    task = restart_task(state)
+    if task is None:
+        return "worker_command_not_ready"
+    return revision_reason(state, task, task["workRunId"])
 
 
 def revision_reason(state: dict[str, Any], task: dict[str, Any], run_id: Any) -> str | None:
@@ -450,7 +537,7 @@ def task_actions(loop: dict[str, Any], worker_loops: list[dict[str, Any]]) -> di
         task_id = ((loop.get("execution") or {}).get("taskBinding") or {}).get("taskId")
         command = (worker_command(worker_loops, {"workflowId": (loop.get("workflow") or {}).get("id"), "taskId": task_id})
                    if task_id else actions.block("worker_command_not_ready"))
-    return {"canStop": actions.verdict(stop), "workerCommand": command}
+    return {"canStop": actions.verdict(stop), "workerCommand": command, "canRestart": actions.verdict(restart_reason(loop))}
 
 
 # loop.py command → the engine entry point that runs it.
@@ -460,6 +547,7 @@ COMMAND_HANDLERS = {
     "close": "close_loop", "stop-task": "stop_task", "refresh-progress": "refresh_progress",
     "extend-revisions": "extend_revisions", "answer": "answer_decision", "steer": "steer_loop", "revise": "revise_loop",
     "retry-preparation": "retry_preparation", "review": "review_draft", "handoff": "handoff_loop",
+    "restart": "restart_loop", "status-many": "status_many",
 }
 
 

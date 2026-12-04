@@ -184,6 +184,37 @@ class TaskListSnapshotTests(unittest.TestCase):
         self.assertEqual(runs["missing"]["request"], {"availability": "missing"})
         self.assertEqual(runs["check"]["verification"], {"decision": "fail", "verifiedWorkRunId": "outside", "findings": [finding]})
 
+    def test_each_run_carries_the_commands_judgement(self):
+        """Helper screens HT (H1/H8): one judgement per run for the work tree, the flow graph and the helper column."""
+        parent = self.main_run()
+        held = [{"workflowId": WORKFLOW, "taskId": "task", "agentId": "worker", "runId": run_id, "role": "work"}
+                for run_id in ("asking", "working", "done", "broke")]
+        self.loop("worker", "loop", status="needs-human-decision", workAgentId="worker", parentStatePath=str(parent),
+                  currentChild={"agentId": "worker", "runId": "asking", "role": "work"},
+                  workflow={"id": WORKFLOW, "title": "Brief", "tasks": [{"id": "task", "title": "One"}]},
+                  dispatchHistory=held)
+        self.add_run("worker", "asking", role="work", status="needs-human-decision", parentAgentId="main", parentRunId="original",
+                     taskBinding={"workflowId": WORKFLOW, "taskId": "task"})
+        self.add_run("worker", "working", role="work", status="running", parentAgentId="main", parentRunId="original",
+                     taskBinding={"workflowId": WORKFLOW, "taskId": "task"})
+        self.task_run("worker", "done")
+        self.add_run("worker", "broke", role="work", status="failed", parentAgentId="main", parentRunId="original",
+                     taskBinding={"workflowId": WORKFLOW, "taskId": "task"})
+        # The same question left by a loop that has ended: nothing can answer it, so it is over, not open.
+        self.loop("other", "loop", status="completed", workAgentId="other", parentStatePath=str(parent),
+                  workflow={"id": "flow-2", "title": "Ended", "tasks": [{"id": "task", "title": "Two"}]},
+                  dispatchHistory=[{"workflowId": "flow-2", "taskId": "task", "agentId": "other", "runId": "released",
+                                    "role": "work"}])
+        self.add_run("other", "released", role="work", status="needs-human-decision", parentAgentId="main",
+                     parentRunId="original", taskBinding={"workflowId": "flow-2", "taskId": "task"})
+        runs = {run["runId"]: run["judgement"] for brief in self.briefs() for task in brief["tasks"] for run in task["runs"]}
+        self.assertEqual(runs, {
+            "asking": {"active": False, "ended": False, "decisionOpen": True},
+            "working": {"active": True, "ended": False, "decisionOpen": False},
+            "done": {"active": False, "ended": True, "decisionOpen": False},
+            "broke": {"active": False, "ended": True, "decisionOpen": False},
+            "released": {"active": False, "ended": True, "decisionOpen": False}})
+
     def test_a_brief_keeps_its_newest_loop_and_the_runs_of_earlier_loops(self):
         parent = self.main_run()
         for loop_id, run_id, updated, title in (("loop-a", "old-run", "2026-12-01T00:00:00Z", "Old"),
@@ -228,7 +259,8 @@ class TaskListSnapshotTests(unittest.TestCase):
                                                        "executionPolicy": {"approvalPolicy": "never", "schemaVersion": 1}})
         self.assertEqual(workflows["loop"]["createdAt"], "2026-12-01T00:00:00Z")
         self.assertEqual(workflows["loop"]["decisionQuestions"], {"d1": {"questionHash": "q", "taskId": "task", "runId": "w1"}})
-        for key in ("parent", "createdAt", "decisionQuestions"):
+        self.assertIsNone(workflows["foreign"]["parent"], "always present: null when no Main run here (helper-ux HP)")
+        for key in ("createdAt", "decisionQuestions"):
             self.assertNotIn(key, workflows["foreign"])
 
     def test_defect_6_a_loop_whose_parent_run_was_deleted_has_no_parent_and_the_rest_still_list(self):
@@ -240,7 +272,7 @@ class TaskListSnapshotTests(unittest.TestCase):
         workflows = {item["loopId"]: item for item in project.build(self.location)[0]["workflows"]}
         self.assertEqual(set(workflows), {"kept", "orphan"}, "the loop of the deleted run is still listed")
         self.assertEqual(workflows["kept"]["parent"]["runId"], "original")
-        self.assertNotIn("parent", workflows["orphan"], "no parent to observe it under; the extension skips it")
+        self.assertIsNone(workflows["orphan"]["parent"], "no parent to observe it under; the extension skips it")
 
     # ------------------------------------------------------------------------------------------------ publishing
 

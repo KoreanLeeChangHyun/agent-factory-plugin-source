@@ -12,6 +12,10 @@ that started them. The plugin now publishes the same projection so the extension
   everything the extension's summary line and highlight read (`resultSummaryLine`, `resultHighlight`). `leadComplete`
   is false only when that beginning is longer than `LEAD_LIMIT` characters and was cut. An error carries its `error`
   code, which the extension localizes.
+- Each run's `judgement` (helper screens HT, H1/H8) is `{active, ended, decisionOpen}` as the commands judge the run
+  (`contracts.screen.judgement` over every loop of the project): a run left at `needs-human-decision` that no live loop
+  holds any longer is ended, not an open question. The work tree, the flow graph and the chat helper column read their
+  state from it instead of each spelling the run statuses.
 - Each run's `origin` names the Main run whose request started it; `origins["<agent>/<run>"].request` is that run's
   request text once (the extension presents it: `historyPresentation`, background continuations hidden).
 - The agents whose run state changes change this list (Work agents with loops and every agent with a listed run) are
@@ -29,6 +33,7 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
+from contracts import screen as contract
 from contracts import status as run_status
 from screen import store
 from storage.errors import ContractError
@@ -449,7 +454,7 @@ class _Reader:
 
 
 def _task_runs(reader: _Reader, state: dict[str, Any], entry: dict[str, Any], task: dict[str, Any],
-               followed: set[str]) -> list[dict[str, Any]]:
+               followed: set[str], loops: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     workflow_tasks = (_record(state.get("workflow")) or {}).get("tasks") or []
     original = next((value for value in workflow_tasks if isinstance(value, dict) and value.get("id") == task["id"]), None) or {}
     sources: dict[str, dict[str, None]] = {}
@@ -497,6 +502,7 @@ def _task_runs(reader: _Reader, state: dict[str, Any], entry: dict[str, Any], ta
         followed.add(agent_id)
         verified = run.get("verifiedWorkRunId") if role == "verification" and isinstance(run.get("verifiedWorkRunId"), str) else None
         projected = task_run(run, reader.run(agent_id, run_id, "receipt.json"), verified)
+        projected["judgement"] = contract.judgement(run, [state] if loops is None else loops)
         source = _text(run.get("verifiedWorkRunId")) if role == "verification" else run_id
         messages = list(sources.get(source, {})) if source else []
         if messages:
@@ -555,14 +561,17 @@ def build(location: store.Location, followed: set[str] | None = None) -> tuple[d
     latest: dict[str, dict[str, Any]] = {}
     followed = set() if followed is None else followed
     active = False
-    for agent_id, loop_id, state in loop_states(location):
+    states = list(loop_states(location))
+    # A run's judgement weighs every loop: another live loop may still hold a run this loop no longer does.
+    loops = [state for _agent, _loop, state in states]
+    for agent_id, loop_id, state in states:
         followed.add(agent_id)
         entry = task_entry(state, agent_id, loop_id)
         if entry is None:
             continue
         active = active or state.get("status") == "active"
         for task in entry["tasks"]:
-            runs = _task_runs(reader, state, entry, task, followed)
+            runs = _task_runs(reader, state, entry, task, followed, loops)
             workspace = _record((_record(state.get("taskWorkspaces")) or {}).get(task["id"]))
             repositories = workspace.get("repositories") if workspace else None
             if isinstance(repositories, list):

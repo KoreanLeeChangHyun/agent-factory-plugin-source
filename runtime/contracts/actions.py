@@ -17,8 +17,10 @@ from storage.errors import ContractError
 
 NAMES = ("canAnswer", "canApprove", "canCancel", "canStop", "canDelete", "canWithdraw", "canEdit", "canFork",
          "canReset", "canCompact", "canGoal", "canRename", "canAddOwner", "canHandoff",
-         # Unit P13: closing an owner session of a conductor chat.
-         "canClose")
+         # Unit P13: closing an owner session of a conductor chat; helper-ux HP: closing an orphaned task question.
+         "canClose",
+         # helper-ux HP (L17): starting a failed task again (`loop.py restart`).
+         "canRestart")
 # The command a Human instruction to a worker applies (`loop.py steer|revise|start`), carried by a task's actions.
 WORKER_COMMANDS = ("steer", "revise", "start")
 
@@ -48,6 +50,10 @@ REASONS = {
     "loop_stop_scope": "only a single-task workflow can be stopped",
     "loop_stop_dispatch_uncertain": "an uncertain dispatch must be resolved first",
     "revision_unavailable": "the task has no ended Work run to revise",
+    # helper-ux HP: restarting a failed task (L17) and closing an orphaned question (L4)
+    "restart_not_failed": "only a failed task can be started again",
+    "loop_close_not_stopped": "only a failed or waiting task without an uncertain dispatch can be closed",
+    "orphan_parent_missing": "the chat run that started the task is gone, so no chat can answer it; close the task to end the wait",
     "worker_command_ambiguous": "the worker has more than one active task",
     "worker_command_not_ready": "the running task has no Work run to receive an addition yet",
     "worker_command_unsupported": "the worker has no recorded task to take its settings from",

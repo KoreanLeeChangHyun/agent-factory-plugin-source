@@ -23,6 +23,13 @@ only when the loop's `parentStatePath` is that run's state file in this project;
 decision's `questionHash`, `taskId` and `runId`. Unit 30 lane 2 adds what a Human instruction to the loop's worker read
 from the loop record (`applyWorkerCommand`, `stopWorkerTask`, `handoffWorker`): `taskIds`, the workflow's task IDs, and
 `execution`, the loop's captured Work model, effort, approval policy, profile and execution policy.
+
+helper-ux HP (2026-12-04): `parent` is always present, null when the loop has no Main run here (feature
+`workflowParent`), so a reader tells "no parent" from "written by an older plugin". Each task's actions add `canRestart`
+(`loop.py restart`, feature `taskRestart`). The optional `orphanQuestions` (feature `orphanQuestions`) lists the loops
+that wait for a Human answer no chat can give, because the Main run that started them is gone: each with its loop,
+worker, workflow and title, since when it waits, the reason and its actions (`canAnswer` blocked, `canClose` by
+`loop.py close`, which keeps every record).
 """
 from __future__ import annotations
 
@@ -49,9 +56,18 @@ def loop_parent(agents_root: Path, loop: dict[str, Any], cache: dict[str, dict[s
     if len(parts) < 4 or parts[-3] != "runs" or parts[-1] != "state.json":
         return None
     agent_id, run_id = parts[-4], parts[-2]
-    if not MANAGED_ID.match(agent_id) or not MANAGED_ID.match(run_id) \
-            or path != str(agents_root / agent_id / "runs" / run_id / "state.json"):
+    if not MANAGED_ID.match(agent_id) or not MANAGED_ID.match(run_id):
         return None
+    own = agents_root / agent_id / "runs" / run_id / "state.json"
+    # The same file, also when this process reaches the runtime through another spelling of its home (a link or a
+    # remapped home; helper-ux HP L2: a writer that compared the text dropped every parent). The recorded text stays the
+    # binding `loop.py` checks.
+    if path != str(own):
+        try:
+            if not os.path.samefile(path, own):
+                return None
+        except OSError:
+            return None
     if path not in cache:
         cache[path] = read_record(Path(path))
     parent = cache[path]
@@ -111,12 +127,31 @@ def _decision_fields(path: Path, loop: dict[str, Any], parents: dict[str, dict[s
     execution = loop_execution(loop)
     if execution is not None:
         found["execution"] = execution
-    parent = loop_parent(path.parents[3], loop, parents)
-    if parent:
-        found["parent"] = parent
+    found["parent"] = loop_parent(path.parents[3], loop, parents)
     questions = decision_questions(loop)
     if questions:
         found["decisionQuestions"] = questions
+    return found
+
+
+def orphan_questions(loops: list[tuple[Path, dict[str, Any]]], workflows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Loops waiting for a Human answer whose Main run is gone, so no chat shows or answers them (L4)."""
+    from contracts import actions
+    by_loop = {(entry["workAgentId"], entry["loopId"]): entry for entry in workflows}
+    found = []
+    for path, loop in loops:
+        entry = by_loop.get((path.parents[2].name, loop["loopId"]))
+        if entry is None or not entry["judgement"]["decisionOpen"] or entry.get("parent") is not None:
+            continue
+        recorded = loop.get("parentStatePath")
+        parts = recorded.split(os.sep) if isinstance(recorded, str) else []
+        workflow = loop.get("workflow") if isinstance(loop.get("workflow"), dict) else {}
+        found.append({"loopId": entry["loopId"], "workAgentId": entry["workAgentId"], "workflowId": entry["workflowId"],
+                      "title": workflow.get("title") if isinstance(workflow.get("title"), str) else None,
+                      "mainAgentId": parts[-4] if len(parts) >= 4 and MANAGED_ID.match(parts[-4]) else None,
+                      "since": entry.get("updatedAt"), "reason": "orphan_parent_missing",
+                      "actions": {"canAnswer": actions.block("orphan_parent_missing"),
+                                  "canClose": actions.verdict(loop_commands.close_reason(loop))}})
     return found
 
 
@@ -141,7 +176,7 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
             continue
         workflows.append(entry)
     conductors = rooms.conductors(location.agents_root)
-    body = {"conductors": conductors, "workflows": workflows}
+    body = {"conductors": conductors, "workflows": workflows, "orphanQuestions": orphan_questions(loops, workflows)}
     requests = queue_sends.requests(location.runtime_root, location.agents_root)
     if requests is not None:
         body["requests"] = requests

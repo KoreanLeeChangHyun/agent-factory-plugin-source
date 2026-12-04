@@ -6,9 +6,34 @@
       "lastActivity": "2026-12-01T09:00:00.000Z"
     }
   ],
+  "features": [
+    "orphanQuestions",
+    "taskRestart",
+    "workflowParent"
+  ],
   "freshUntil": "2026-12-01T09:00:00.000Z",
   "generatedAt": "2026-12-01T09:00:00.000Z",
   "kind": "project",
+  "orphanQuestions": [
+    {
+      "actions": {
+        "canAnswer": {
+          "allowed": false,
+          "reason": "orphan_parent_missing"
+        },
+        "canClose": {
+          "allowed": true
+        }
+      },
+      "loopId": "loop-one",
+      "mainAgentId": null,
+      "reason": "orphan_parent_missing",
+      "since": "2026-12-01T09:00:00.000Z",
+      "title": "Workflow one",
+      "workAgentId": "work-one",
+      "workflowId": "workflow-one"
+    }
+  ],
   "pluginVersion": "1.0.32",
   "projectId": "project-0123456789abcdef0123456789abcdef",
   "revision": 1,
@@ -16,6 +41,10 @@
   "workflows": [
     {
       "actions": {
+        "canRestart": {
+          "allowed": false,
+          "reason": "restart_not_failed"
+        },
         "canStop": {
           "allowed": true
         },
@@ -37,6 +66,7 @@
         "ended": false
       },
       "loopId": "loop-one",
+      "parent": null,
       "stateRevision": 3,
       "status": "needs-human-decision",
       "taskCount": 1,
