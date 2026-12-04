@@ -52,7 +52,7 @@ class ConductorSplitTests(unittest.TestCase):
                          "digest", "ident", "iso", "require", "database_path"]),
                 (performers, ["Performers", "SCHEMA", "POLICY", "NUMERIC", "FIXED", "MEMORY_KINDS", "terms",
                               "_digest", "_ident", "_text", "_source", "_within"]),
-                (runtime, ["Runtime", "serve", "FakeConductor", "ManagedConductor", "parse_commands",
+                (runtime, ["Runtime", "FakeConductor", "ManagedConductor", "parse_commands",
                            "CONDUCTOR_INSTRUCTIONS", "HANGUL", "FakeExecutor", "ManagedExecutor"])):
             for name in names:
                 self.assertTrue(hasattr(module, name), "%s.%s" % (module.__name__, name))

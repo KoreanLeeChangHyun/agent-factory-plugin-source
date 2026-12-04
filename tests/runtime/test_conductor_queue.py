@@ -1,11 +1,7 @@
 """Multi-conductor queue: durable ingress, fair routing, fencing, delivery faults and UI projection."""
 import runtime_test_home  # noqa: F401  Isolate runtime subprocesses from the real home.
 import json
-import os
-import subprocess
-import sys
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -16,7 +12,6 @@ from conductor import queue as cq
 from conductor import domains
 from conductor.runtime import FakeConductor, FakeExecutor, Runtime
 
-ROOT = Path(__file__).resolve().parents[2]
 POLICY = {"approvalPolicy": "bypass", "reference": "test authority", "executor": "fake", "conductor": "fake"}
 
 
@@ -445,19 +440,6 @@ class RecoveryAndProjection(QueueTest):
         full = self.store.ui_replay("chat", 0, coalesce=False)
         self.assertEqual(len({e["id"] for e in full["entries"]}), len(full["entries"]))
 
-    def test_project_board_spans_chats_and_shares_the_chat_versions(self):
-        req, d, _ = self.request_with_delegation()
-        self.store.ensure_chat("other", POLICY)
-        self.store.ingest("other", "conversation", {"clientMessageId": "o", "text": "other chat", "relation": "new"})
-        self.pump()
-        board = self.store.ui_board()
-        chats = {row["payload"].get("chatId") for row in board["state"] if row["kind"] == "request"}
-        self.assertEqual(chats, {"chat", "other"})
-        self.assertFalse(any(row["kind"] == "input" for row in board["state"]))
-        worker = next(row for row in board["state"] if row["key"] == "worker:" + d["id"])
-        same = next(row for row in self.store.ui_snapshot("chat")["state"] if row["key"] == "worker:" + d["id"])
-        self.assertEqual((worker["version"], worker["payload"]), (same["version"], same["payload"]))
-
     def test_end_to_end_with_fake_drivers_runs_two_requests_concurrently(self):
         conductor = FakeConductor(delay=0.4, chunk_delay=0.01)
         active, overlap = set(), []
@@ -617,60 +599,6 @@ class ManagedConductorDriver(QueueTest):
         runtime.drain(20)
         self.assertEqual(self.one("SELECT status FROM mailbox")["status"], "quarantined")
         self.assertEqual(self.one("SELECT COUNT(*) n FROM delegations")["n"], 0)
-
-
-class CommandLine(unittest.TestCase):
-    def test_serve_leader_follower_stream_and_takeover(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        paths.resolve(tmp.name, create=True)
-        environment = {k: v for k, v in os.environ.items() if k != "AGENT_FACTORY_CODEX_POOL"}
-        command = [sys.executable, str(ROOT / "scripts" / "conductor_queue.py"), "serve", "--project-root", tmp.name,
-                   "--conductor-delay", "0.05"]
-
-        def spawn():
-            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment)
-            self.addCleanup(lambda: process.poll() is None and process.kill())
-            lines = []
-            threading.Thread(target=lambda: [lines.append(json.loads(line)) for line in process.stdout], daemon=True).start()
-            return process, lines
-
-        def wait(lines, predicate, limit=30):
-            end = time.time() + limit
-            while time.time() < end:
-                found = [line for line in list(lines) if predicate(line)]
-                if found:
-                    return found[0]
-                time.sleep(0.02)
-            self.fail("timed out waiting; saw %s" % [line.get("type") for line in lines][-20:])
-
-        def send(process, value):
-            process.stdin.write(json.dumps(value) + "\n")
-            process.stdin.flush()
-        leader, leader_lines = spawn()
-        wait(leader_lines, lambda l: l.get("role") == "leader")
-        follower, follower_lines = spawn()
-        wait(follower_lines, lambda l: l.get("role") == "follower")
-        send(follower, {"op": "ensure-chat", "id": 1, "chatId": "c", "policy": POLICY})
-        wait(follower_lines, lambda l: l.get("id") == 1 and l.get("ok"))
-        send(follower, {"op": "ingest", "id": 2, "chatId": "c", "class": "conversation",
-                        "payload": {"clientMessageId": "m", "text": "quick question?", "relation": "new"}, "sentAt": time.time()})
-        wait(follower_lines, lambda l: l.get("id") == 2 and l.get("ok"))
-        final = lambda l: l.get("type") == "feed" and any(e["payload"].get("final") for e in l["entries"])
-        wait(follower_lines, final)  # The follower streams what the leader processed.
-        leader.kill()
-        leader.wait()
-        wait(follower_lines, lambda l: l.get("role") == "leader")  # Takeover with recovery.
-        send(follower, {"op": "ingest", "id": 3, "chatId": "c", "class": "conversation",
-                        "payload": {"clientMessageId": "m2", "text": "another question?", "relation": "new"}})
-        finals = lambda: sum(1 for l in list(follower_lines) if l.get("type") == "feed"
-                             for e in l["entries"] if e["payload"].get("final"))
-        wait(follower_lines, lambda l: finals() >= 2)
-        send(follower, {"op": "snapshot", "id": 4, "chatId": "c"})
-        snapshot = wait(follower_lines, lambda l: l.get("id") == 4)["result"]
-        self.assertEqual(sum(1 for e in snapshot["chat"] if e["payload"].get("final")), 2)
-        follower.stdin.close()
-        self.assertEqual(follower.wait(10), 0)
 
 
 if __name__ == "__main__":

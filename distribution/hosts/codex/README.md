@@ -109,7 +109,7 @@ asked for, and keeps the project's documents, contracts and lessons.
 
 ## Skills
 
-The plugin exposes four public Skills:
+The plugin exposes five public Skills:
 
 - [Agent](skills/agent/SKILL.md): Dispatches Work and Verification agents and manages
   their sessions, execution progress, and results.
@@ -117,6 +117,8 @@ The plugin exposes four public Skills:
   user decisions, development, testing, research, and interviews.
 - [Document](skills/document/SKILL.md): Guides project document writing, organization,
   storage, and search, and synchronizes project specifications to Codex Skills.
+- [Structure](skills/structure/SKILL.md): Splits project directories by domain so parallel
+  agents can own separate paths, and guides where new code goes.
 - [Tool](skills/tool/SKILL.md): Lists the plugin scripts and points to the Skill that owns each one.
 
 ### Agent execution

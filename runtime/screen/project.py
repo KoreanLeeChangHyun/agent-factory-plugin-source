@@ -20,7 +20,9 @@ workflow and to run a Human decision on it (`agent-client.ts` `refreshWorkflows`
 each only when it has a value: `createdAt`; `parent`, the Main run that started the loop (`agentId`, `runId`,
 `statePath`, the binding `loop.py` takes as `AGENT_FACTORY_PARENT_STATE`, `conversationId`, `executionPolicy`), present
 only when the loop's `parentStatePath` is that run's state file in this project; and `decisionQuestions`, each question
-decision's `questionHash`, `taskId` and `runId`.
+decision's `questionHash`, `taskId` and `runId`. Unit 30 lane 2 adds what a Human instruction to the loop's worker read
+from the loop record (`applyWorkerCommand`, `stopWorkerTask`, `handoffWorker`): `taskIds`, the workflow's task IDs, and
+`execution`, the loop's captured Work model, effort, approval policy, profile and execution policy.
 """
 from __future__ import annotations
 
@@ -80,10 +82,35 @@ def workflow(path: Path, loop: dict[str, Any], parents: dict[str, dict[str, Any]
             "error": loop.get("error"), **_decision_fields(path, loop, {} if parents is None else parents)}
 
 
+def loop_execution(loop: dict[str, Any]) -> dict[str, Any] | None:
+    """The loop's captured settings a Human instruction to its worker reuses (`loop.py start` and its policy)."""
+    execution = loop.get("execution") if isinstance(loop.get("execution"), dict) else None
+    if execution is None:
+        return None
+    found: dict[str, Any] = {}
+    models = (execution.get("agentModels") or {}).get("work") if isinstance(execution.get("agentModels"), dict) else None
+    if isinstance(models, dict):
+        found["agentModels"] = {"work": {key: models[key] for key in ("model", "reasoningEffort") if isinstance(models.get(key), str)}}
+    permissions = (execution.get("agentPermissions") or {}).get("work") if isinstance(execution.get("agentPermissions"), dict) else None
+    if isinstance(permissions, dict) and isinstance(permissions.get("humanApprovalPolicy"), str):
+        found["agentPermissions"] = {"work": {"humanApprovalPolicy": permissions["humanApprovalPolicy"]}}
+    if isinstance(execution.get("workProfile"), str):
+        found["workProfile"] = execution["workProfile"]
+    if isinstance(execution.get("executionPolicy"), dict):
+        found["executionPolicy"] = execution["executionPolicy"]
+    return found
+
+
 def _decision_fields(path: Path, loop: dict[str, Any], parents: dict[str, dict[str, Any] | None]) -> dict[str, Any]:
     found: dict[str, Any] = {}
     if isinstance(loop.get("createdAt"), str):
         found["createdAt"] = loop["createdAt"]
+    tasks = [task.get("id") for task in ((loop.get("workflow") or {}).get("tasks") or []) if isinstance(task, dict)]
+    if tasks:
+        found["taskIds"] = [task for task in tasks if isinstance(task, str)]
+    execution = loop_execution(loop)
+    if execution is not None:
+        found["execution"] = execution
     parent = loop_parent(path.parents[3], loop, parents)
     if parent:
         found["parent"] = parent

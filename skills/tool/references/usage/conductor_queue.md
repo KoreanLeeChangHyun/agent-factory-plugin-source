@@ -61,12 +61,6 @@ Required: `--subscription {conductor,executor,ui,memory}`, `--event-seq EVENT_SE
 
 ## `recover`: Requeue abandoned turns and list uncertain attempts (no worker is started)
 
-## `serve`: Leader/follower runtime with a JSON-lines stdin command channel and stdout feed
-- `--chat-id CHAT_ID`
-- `--conductor-delay CONDUCTOR_DELAY`: Fake conductor model latency in seconds
-- `--checkpoint-tokens CHECKPOINT_TOKENS`
-- `--tokens-per-turn TOKENS_PER_TURN`
-
 ## `demo`: Run a development scenario with the fake conductor and workers; prints the result
 - `--chat-id CHAT_ID`
 - `--conductor-delay CONDUCTOR_DELAY`: Fake conductor model latency in seconds

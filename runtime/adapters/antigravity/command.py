@@ -17,6 +17,7 @@ from storage.errors import ContractError
 from hooks import orchestrator_guard, team_inbox
 from storage.files import atomic_write_json, safe_read_json
 from contracts.receipts import result_only_schema
+from contracts.skills import PUBLIC_SKILLS
 
 TRANSPORT = Path(__file__).with_name("transport.py")
 PLAN_MODES = ("plan", "plan-work", "plan-work-verification")
@@ -43,7 +44,7 @@ AGENT_PROMPT = ("You are an Agent Factory agent launched in headless print mode.
                 "result fields instead of setting them to null.")
 
 
-# Agent Factory's own Skills (agent, convention, document, tool), listed for agy's progressive
+# Agent Factory's own Skills (contracts.skills.PUBLIC_SKILLS), listed for agy's progressive
 # disclosure like Codex and Claude plugin Skills: names and descriptions up front, bodies read on demand.
 SKILLS_ROOT = Path(__file__).resolve().parents[3] / "skills"
 # agy reads agents from one global directory, while Codex, Claude and a source checkout each run their
@@ -238,7 +239,7 @@ def cli_command(session, state, parts, phase=None):
     root = Path(__file__).resolve().parents[3]  # plugin root
     bindings = f"\n\nAgent Factory plugin root (`<plugin-root>`): {root}\n" + \
         "Agent Factory installed skill sources (read only when needed):\n" + "\n".join(
-        f"- agent-factory:{name}: {root / 'skills' / name / 'SKILL.md'}" for name in ("agent", "convention", "document", "tool"))
+        f"- agent-factory:{name}: {root / 'skills' / name / 'SKILL.md'}" for name in PUBLIC_SKILLS)
     bindings += progress_instruction(root, session.get("projectRoot"))
     schema, _ = result_schema(state)
     if phase == "plan":

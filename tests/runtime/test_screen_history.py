@@ -120,6 +120,43 @@ class HistorySnapshotTests(unittest.TestCase):
         state = json.loads((self.agents / "main-one" / "runs" / first / "state.json").read_text())
         self.assertEqual(groups[0]["startedAt"], state["acceptedAt"])
 
+    def test_conversation_requests_list_each_finished_runs_request(self):
+        # single-uiux H: the chat's conversation list is titled and searched by these requests (`screen.py conversations`).
+        self.session("main-one")
+        none = self.add_run("main-one", None)
+        self.session("main-one", conversationId="conv-a")
+        first = self.add_run("main-one", "conv-a", options={"goalMode": True})
+        second = self.add_run("main-one", "conv-a")
+        self.add_run("main-one", "conv-a", status=None)
+        (self.agents / "main-one" / "runs" / second / "request.md").unlink()
+        self.session("main-one", conversationId="conv-b")
+        self.add_run("main-one", "conv-b")
+        screen_before = sorted(str(path) for path in self.location.screen_root.rglob("*"))
+        listed = history.conversation_requests(self.location, "main-one")
+        self.assertEqual((listed["kind"], listed["agentId"]), ("screen-conversations", "main-one"))
+        # The same groups as the agent snapshot, each with its finished runs' requests oldest first; the current
+        # conversation and running runs are left out, and a missing request is null.
+        groups = [{key: value for key, value in group.items() if key != "requests"} for group in listed["conversations"]]
+        self.assertEqual(groups, screen_agent.conversations(list(screen_agent.run_states(self.agents / "main-one")), "conv-b"))
+        self.assertEqual([[(item["runId"], item["request"], item["goalMode"]) for item in group["requests"]]
+                          for group in listed["conversations"]],
+                         [[(first, "request conv-a", True), (second, None, False)], [(none, "request None", False)]])
+        self.assertTrue(all(set(item) == {"runId", "taskMode", "goalMode", "request"}
+                            for group in listed["conversations"] for item in group["requests"]))
+        self.assertEqual(sorted(str(path) for path in self.location.screen_root.rglob("*")), screen_before,
+                         "listing writes no snapshot")
+        # The basis is the agent snapshot's historyBasis for the same records.
+        self.assertEqual(listed["basis"], screen_agent.build(self.location, "main-one")[0]["historyBasis"])
+        # The command prints the same document.
+        output = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "screen.py"), "conversations", "--agent", "main-one",
+                                 "--project-root", str(self.project)], capture_output=True, text=True, check=True,
+                                env={**os.environ})
+        self.assertEqual(json.loads(output.stdout), listed)
+        refused = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "screen.py"), "conversations", "--agent", "../x",
+                                  "--project-root", str(self.project)], capture_output=True, text=True, env={**os.environ})
+        self.assertEqual(refused.returncode, 2)
+        self.assertEqual(json.loads(refused.stdout)["error"]["code"], "invalid_agent_id")
+
     def test_entries_carry_goal_mode_questions_and_images(self):
         self.session("main-one", conversationId="conv-one")
         lines = ["\n", json.dumps({"type": "interview.question", "question": QUESTION}) + "\n", "not json\n",

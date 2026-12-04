@@ -64,16 +64,21 @@ def run_states(directory: Path) -> Iterator[dict[str, Any]]:
 MANAGED_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
-def conversations(states: list[dict[str, Any]], current: str | None) -> list[dict[str, Any]]:
-    """Earlier conversations with finished runs: first run time and run count, newest first."""
-    groups: dict[str | None, dict[str, Any]] = {}
+def earlier_runs(states: list[dict[str, Any]], current: str | None) -> Iterator[tuple[str | None, dict[str, Any]]]:
+    """The finished runs of earlier conversations with their conversation ID, in the order given."""
     for state in states:
         value = state.get("conversationId")
         conversation_id = value if isinstance(value, str) else None
         if conversation_id == current or (conversation_id is not None and not MANAGED_ID.match(conversation_id)):
             continue
-        if not state.get("status") in run_status.RUN_TERMINAL:
-            continue
+        if state.get("status") in run_status.RUN_TERMINAL:
+            yield conversation_id, state
+
+
+def conversations(states: list[dict[str, Any]], current: str | None) -> list[dict[str, Any]]:
+    """Earlier conversations with finished runs: first run time and run count, newest first."""
+    groups: dict[str | None, dict[str, Any]] = {}
+    for conversation_id, state in earlier_runs(states, current):
         accepted = state.get("acceptedAt")
         started = accepted if isinstance(accepted, str) else str(state.get("runId"))
         previous = groups.get(conversation_id)

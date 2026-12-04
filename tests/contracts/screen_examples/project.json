@@ -40,6 +40,9 @@
       "stateRevision": 3,
       "status": "needs-human-decision",
       "taskCount": 1,
+      "taskIds": [
+        "T1"
+      ],
       "updatedAt": "2026-12-01T09:00:00.000Z",
       "verificationAgentId": "verify-one",
       "workAgentId": "work-one",

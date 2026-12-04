@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "skills"
-PUBLIC_SKILLS = {"agent", "convention", "document", "tool"}
+PUBLIC_SKILLS = {"agent", "convention", "document", "structure", "tool"}
 
 
 class ConventionSkillMetadataTests(unittest.TestCase):

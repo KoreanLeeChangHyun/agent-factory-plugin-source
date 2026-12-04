@@ -1,19 +1,11 @@
 """Conductor–performer routing acceptance scenarios (design-agent-routing-flow, behavior §10) over the queue ledger."""
 import runtime_test_home  # noqa: F401
 import json
-import os
-import subprocess
-import sys
-import tempfile
-import threading
-import time
 import unittest
-from pathlib import Path
 
-from storage import paths
 
 from conductor.runtime import FakeConductor, FakeExecutor, Runtime
-from test_conductor_queue import QueueTest, POLICY
+from test_conductor_queue import QueueTest
 
 
 def intent(key, depends=()):
@@ -223,64 +215,6 @@ class RoutingFlow(QueueTest):
         d = self.one('SELECT * FROM delegations')
         self.assertEqual((req['status'], req['output'], d['status']), ('completed', 'completed', 'completed'))
         self.assertEqual(self.store.public_delegation(self.store.connection(), d)['correlation']['rootTaskId'], req['id'])
-
-
-class ServeCommandLine(unittest.TestCase):
-    """The real conductor_queue.py serve process (fake drivers): ingress → conductor → performer → result → output."""
-
-    def test_revision_through_the_serve_channel_keeps_the_late_result_out_of_the_answer(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        paths.resolve(tmp.name, create=True)
-        command = [sys.executable, str(Path(__file__).resolve().parents[2] / 'scripts' / 'conductor_queue.py'), 'serve',
-                   '--project-root', tmp.name, '--conductor-delay', '0.05']
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                                   env={k: v for k, v in os.environ.items() if k != 'AGENT_FACTORY_CODEX_POOL'})
-        self.addCleanup(lambda: process.poll() is None and process.kill())
-        lines = []
-        threading.Thread(target=lambda: [lines.append(json.loads(line)) for line in process.stdout], daemon=True).start()
-
-        def send(value):
-            process.stdin.write(json.dumps(value, ensure_ascii=False) + '\n')
-            process.stdin.flush()
-
-        def entries():
-            return [e for line in list(lines) if line.get('type') == 'feed' for e in line['entries']]
-
-        def wait(predicate, limit=60):
-            end = time.time() + limit
-            while time.time() < end:
-                found = [value for value in entries() + list(lines) if predicate(value)]
-                if found:
-                    return found[0]
-                time.sleep(0.02)
-            self.fail('timed out; saw %s' % [e['payload'].get('role') or e['key'] for e in entries()][-30:])
-        wait(lambda l: l.get('role') == 'leader')
-        send({'op': 'ensure-chat', 'id': 1, 'chatId': 'c', 'policy': POLICY})
-        wait(lambda l: l.get('type') == 'reply' and l.get('id') == 1 and l.get('ok'))
-        send({'op': 'ingest', 'id': 2, 'chatId': 'c', 'class': 'conversation',
-              'payload': {'clientMessageId': 'm1', 'text': '보고서 작업 1개 2초', 'relation': 'new'}})
-        wait(lambda e: e.get('kind') == 'state' and e['key'].startswith('worker:') and e['payload']['status'] == 'running')
-        send({'op': 'snapshot', 'id': 3, 'chatId': 'c'})
-        snapshot = wait(lambda l: l.get('type') == 'reply' and l.get('id') == 3)['result']
-        request = [r['payload'] for r in snapshot['state'] if r['key'].startswith('request:')][0]
-        send({'op': 'ingest', 'id': 4, 'chatId': 'c', 'class': 'control', 'payload': {
-            'commandId': 'revise-1', 'action': 'revise', 'requestId': request['id'], 'expectedVersion': request['version'],
-            'text': '방향을 B로 변경'}})
-        wait(lambda e: e.get('kind') == 'chat' and e['payload'].get('status') == 'revised')
-        late = wait(lambda e: e.get('kind') == 'chat' and e['payload'].get('role') == 'status' and e['payload'].get('delegationId')
-                    and (e['payload'].get('admission') or {}).get('current') is False)
-        self.assertEqual(late['payload']['admission']['reason'], 'stale-revision')
-        final = wait(lambda e: e.get('kind') == 'chat' and e['payload'].get('role') == 'assistant' and e['payload'].get('final'))
-        self.assertIn('반영하지 않음(stale-revision)', final['payload']['text'])
-        send({'op': 'snapshot', 'id': 5, 'chatId': 'c'})
-        snapshot = wait(lambda l: l.get('type') == 'reply' and l.get('id') == 5)['result']
-        request = [r['payload'] for r in snapshot['state'] if r['key'] == 'request:' + request['id']][0]
-        self.assertEqual((request['status'], request['revision'], request['output']), ('completed', 2, 'completed'))
-        worker = [r['payload'] for r in snapshot['state'] if r['key'].startswith('worker:')][0]
-        self.assertEqual((worker['correlation']['rootTaskId'], worker['correlation']['revision']), (request['id'], 1))
-        process.stdin.close()
-        self.assertEqual(process.wait(10), 0)
 
 
 if __name__ == '__main__':

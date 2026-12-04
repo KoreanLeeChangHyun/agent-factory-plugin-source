@@ -67,14 +67,13 @@ def build_parser():
                        ("quarantined", "Poison deliveries and inputs kept for operator recovery"),
                        ("requeue", "Make one quarantined delivery ready again after a fix"),
                        ("recover", "Requeue abandoned turns and list uncertain attempts (no worker is started)"),
-                       ("serve", "Leader/follower runtime with a JSON-lines stdin command channel and stdout feed"),
                        ("demo", "Run a development scenario with the fake conductor and workers; prints the result"),
                        *LEDGER_COMMANDS.items(), *ROUTING_COMMANDS.items()):
         p = commands.add_parser(name, help=text)
         add_project_argument(p)
         if name in {"init", "ingest", "snapshot", "replay", "demo"}:
             p.add_argument("--chat-id", required=name != "demo", default="dev-chat" if name == "demo" else None)
-        if name in {"metrics", "serve"}:
+        if name == "metrics":
             p.add_argument("--chat-id")
         if name in {"pool-config", "enroll-worker", "configure-role", "processing-policy", "hire-role", "register-required"}:
             p.add_argument("--input-json", required=True, help="Structured captured configuration")
@@ -93,11 +92,10 @@ def build_parser():
         if name == "requeue":
             p.add_argument("--subscription", required=True, choices=conductor_queue.SUBSCRIPTIONS)
             p.add_argument("--event-seq", type=int, required=True)
-        if name in {"serve", "demo"}:
+        if name == "demo":
             p.add_argument("--conductor-delay", type=float, default=0.6, help="Fake conductor model latency in seconds")
             p.add_argument("--checkpoint-tokens", type=int, default=4000)
             p.add_argument("--tokens-per-turn", type=int, default=9000)
-        if name == "demo":
             p.add_argument("--burst", type=int, default=200, help="Progress events per worker step in the flood scenario")
         if name in LEDGER_COMMANDS and name != "requests":
             p.add_argument("--agent", required=True, help="Agent whose run carries the input")
@@ -339,9 +337,6 @@ def main(argv=None):
             result = store.requeue_quarantined(args.subscription, args.event_seq)
         elif args.command == "recover":
             result = store.recover()
-        elif args.command == "serve":
-            return conductor_runtime.serve(store, runtime_for(store, args), store.path.with_suffix(".lock"),
-                                           chat_id=args.chat_id)
         else:
             result = demo(store, args)
         emit(result)

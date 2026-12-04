@@ -259,6 +259,66 @@ class StartFailureTests(Fixture):
         self.assertEqual((item["status"], item["dispatchId"], "error" in item), ("queued", None, False))
         self.assertEqual(self.texts(self.take()), ["later"])
 
+    def test_defect_5_a_batch_offered_again_waits_longer_each_time_and_fails_after_the_limit(self):
+        # 2026-12-02 13:07–13:11Z: a report whose send never reached a run nor recorded its refusal was sent 344 times.
+        self.send("report", key="dispatch-report-a-1", deliveryId="dispatch-report-a-1")
+        first = self.take()
+        self.assertEqual(self.texts(first), ["report"])
+        self.send("human")
+        again = self.take()
+        self.assertEqual((again["dispatchId"], again["recovered"]), (first["dispatchId"], True), "the first repeat is at once")
+        offers, waits = 2, []
+        while True:
+            held = self.take()
+            self.assertEqual((held["hold"], held["items"]), ("retry_wait", []), "no offer before its retry wait")
+            waits.append(held["retryAt"] - self.clock.now)
+            self.clock.now = held["retryAt"]
+            again = self.take()
+            if again["dispatchId"] != first["dispatchId"]:
+                break
+            offers += 1
+            self.assertTrue(again["recovered"])
+        self.assertEqual(offers, sends.RETRY_LIMIT, "offered at most RETRY_LIMIT times")
+        self.assertEqual(waits, [2.0, 4.0, 8.0, 16.0], "each wait doubles")
+        self.assertEqual(self.texts(again), ["human"], "the inputs behind it go on")
+        report = next(item for item in self.ledger.view("main-one", self.agent())["items"] if item["text"] == "report")
+        self.assertEqual((report["status"], report["error"]["code"]), ("failed", sends.RETRY_EXHAUSTED))
+        self.assertEqual(report["actions"]["canWithdraw"], ALLOW, "kept and listed, the Human may dismiss it")
+        self.assertEqual([sends.retry_delay(n) for n in (1, 2, 7, 9)], [0.0, 2.0, sends.RETRY_MAX_SECONDS, sends.RETRY_MAX_SECONDS])
+
+    def test_defect_5_the_retry_wait_is_a_request_reason_and_a_not_now_refusal_starts_the_count_again(self):
+        self.send("report")
+        batch = self.take()
+        self.take()
+        self.assertEqual(self.take()["hold"], "retry_wait")
+        [request] = sends.requests(self.runtime_root, self.agents, now=self.clock.now)
+        self.assertEqual((request["stage"], request["reason"]), ("not-started", "dispatching"))
+        self.submit(batch, ContractError("session_busy", "An accepted or active run already owns this exact session"))
+        retaken = self.take()
+        self.assertEqual((self.texts(retaken), retaken["recovered"]), (["report"], False), "taken at once, a fresh offer")
+        self.assertTrue(self.take()["recovered"], "the count starts again: its first repeat is at once")
+        self.assertEqual(self.take()["hold"], "retry_wait")
+
+    def test_defect_5_an_older_ledger_file_gains_the_retry_columns(self):
+        self.ledger.close()
+        path = self.ledger.path
+        path.unlink(missing_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        import sqlite3
+        old = sqlite3.connect(str(path))
+        old.executescript(sends.SCHEMA.replace(",\n  offers INTEGER NOT NULL DEFAULT 0, retry_at REAL", ""))
+        old.execute("INSERT INTO sends(id, agent_id, text, payload, status, batch_id, accepted_at, updated_at, revision) "
+                    "VALUES('dispatch-old', 'main-one', 'old', '{}', 'dispatching', 'dispatch-queue-old', 1, 1, 1)")
+        old.commit()
+        old.close()
+        reader = sends.reader(self.runtime_root)
+        self.assertEqual(reader.view("main-one", self.agent())["next"], ["dispatch-old"], "a reader of the old file works")
+        reader.close()
+        recovered = self.take()
+        self.assertEqual((recovered["dispatchId"], recovered["recovered"]), ("dispatch-queue-old", True))
+        self.take()
+        self.assertEqual(self.take()["hold"], "retry_wait")
+
     def test_other_dispatch_ids_never_touch_the_ledger_and_the_host_serves_it(self):
         runtime = SimpleNamespace(resolve_project_root=lambda value: self.root, queue_sends=None)
         args = SimpleNamespace(project_root=self.root, agent="main-one", dispatch_id="dispatch-other")

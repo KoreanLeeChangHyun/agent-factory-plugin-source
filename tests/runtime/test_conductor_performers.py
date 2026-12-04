@@ -123,11 +123,6 @@ class Employment(PerformerTest):
         self.assertEqual({s['task']['delegationId'] for s in row['sessions']}, {first['id'], second['id']})
         self.assertIn(row['currentTask']['delegationId'], {first['id'], second['id']})
         self.assertEqual(row['currentTask']['waitReason'], 'worker-start')
-        board = self.store.ui_board()
-        board_row = next(d for d in board['performers']['domains'] if d['domainId'] == self.domain)
-        self.assertEqual(board_row['performer']['id'], row['performer']['id'])
-        self.assertEqual(board['logicalConductor']['id'], 'logical-conductor')
-        self.assertEqual(len(board['logicalConductor']['sessions']), 2 * board['logicalConductor']['instanceCount'])
 
     def test_replacement_keeps_history_and_lets_the_running_attempt_finish_under_its_employment(self):
         hired = self.outcome(self.command(action='hire-performer', domainId=self.domain))

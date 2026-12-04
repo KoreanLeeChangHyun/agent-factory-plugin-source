@@ -1,20 +1,15 @@
 """Single-process runtime over the conductor queue ledger: relay, router, consumers and turns.
 
-One leader (an exclusive lock on the project's queue) routes and consumes; any other
-process is a follower that still accepts input and streams the UI feed. Drivers are
-pluggable: the fake conductor/executor exist for development and fault tests, the
+Drivers are pluggable: the fake conductor/executor exist for development and fault tests, the
 managed executor hands delegations to the existing exec.py Work lifecycle.
 """
 from __future__ import annotations
 
-import contextlib
 import json
-import sys
 import threading
 import time
-from storage import files
 from storage.errors import ContractError
-from conductor.queue import StaleOwner, iso
+from conductor.queue import StaleOwner
 
 # Driver names stay importable here; the drivers live in the modules below (refactoring unit P4).
 from conductor.runtime.conductors import HANGUL, FakeConductor, CONDUCTOR_INSTRUCTIONS, parse_commands, ManagedConductor
@@ -22,7 +17,7 @@ from conductor.runtime.executors import FakeExecutor, ManagedExecutor
 
 __all__ = [
     'HANGUL', 'FakeConductor', 'CONDUCTOR_INSTRUCTIONS', 'parse_commands', 'ManagedConductor', 'FakeExecutor',
-    'ManagedExecutor', 'Runtime', 'serve',
+    'ManagedExecutor', 'Runtime',
 ]
 
 
@@ -170,113 +165,3 @@ class Runtime:
                     return True
             time.sleep(0.005 if handled else self.idle)
         return False
-
-
-def serve(store, runtime, lock_path, *, source=sys.stdin, sink=sys.stdout, stop=None, chat_id=None):
-    """Leader/follower loop with a JSON-lines command channel and live UI feed.
-
-    Commands (stdin): ensure-chat, ingest, snapshot, board, replay, metrics, quarantined, requeue.
-    Output (stdout): {"type":"reply"} per command, {"type":"feed"} for new UI rows,
-    {"type":"role"} when leadership changes. Feed rows carry their projection cursor.
-    """
-    stop = stop or threading.Event()
-    write_lock = threading.Lock()
-
-    def write(value):
-        with write_lock:
-            sink.write(json.dumps(value, ensure_ascii=False) + "\n")
-            sink.flush()
-
-    def handle(line):
-        try:
-            message = json.loads(line)
-        except ValueError:
-            write({"type": "reply", "ok": False, "error": {"code": "command_invalid", "message": "JSON line required"}})
-            return
-        reply = {"type": "reply", "id": message.get("id")}
-        try:
-            op = message.get("op")
-            if op == "ensure-chat":
-                result = store.ensure_chat(message["chatId"], message["policy"])
-            elif op == 'role-pools':
-                result = store.roles.projection(store.connection())
-            elif op == 'responsibility':
-                result = store.responsibility.view(store.connection(), message['requestId'])
-            elif op == 'resume-required':
-                with store.tx() as c:
-                    result = {'reconciled': store.responsibility.reconcile(c)}
-            elif op == 'register-required':
-                with store.tx() as c:
-                    result = store.responsibility.register(c, message['requestId'], message['tasks'], message['source'])
-            elif op == 'catalog':
-                result = store.pool.catalog()
-            elif op == 'configure-pools':
-                result = store.pool.configure(message['configuration'], message['reference'])
-            elif op == 'enroll-worker':
-                result = store.pool.enroll_worker(message['chatId'], message['agentId'], message['area'], message['reference'])
-            elif op == "ingest":
-                result = store.ingest(message["chatId"], message["class"], message["payload"], sent_at=message.get("sentAt"))
-            elif op == "snapshot":
-                result = store.ui_snapshot(message["chatId"])
-            elif op == "board":
-                result = store.ui_board()
-            elif op == "replay":
-                result = store.ui_replay(message["chatId"], int(message.get("after", 0)))
-            elif op == "metrics":
-                result = store.metrics(message.get("chatId"))
-            elif op == "quarantined":
-                result = store.quarantined()
-            elif op == "requeue":
-                result = store.requeue_quarantined(message["subscription"], int(message["eventSeq"]))
-            elif op == "stop":
-                stop.set()
-                result = {"stopping": True}
-            else:
-                raise ContractError("command_unknown", "Unknown op")
-            write({**reply, "ok": True, "result": result})
-        except ContractError as error:
-            write({**reply, "ok": False, "error": {"code": error.code, "message": error.message}})
-        except (KeyError, TypeError, ValueError) as error:
-            write({**reply, "ok": False, "error": {"code": "command_invalid", "message": str(error)}})
-        finally:
-            store.close()
-
-    def commands():
-        for line in source:
-            if line.strip():
-                threading.Thread(target=handle, args=(line,), daemon=True).start()
-        stop.set()  # The host closed the channel: this process ends with it.
-
-    threading.Thread(target=commands, daemon=True).start()
-    c = store.connection()
-    cursor = c.execute("SELECT COALESCE(MAX(id), 0) FROM ui_feed").fetchone()[0]
-    role, last_try, wait = "starting", 0.0, runtime.idle
-    with contextlib.ExitStack() as stack:
-        write({"type": "role", "role": role, "cursor": cursor, "at": iso(time.time())})
-        while not stop.is_set():
-            if role != "leader" and time.time() - last_try >= 1.0:
-                # A follower retries leadership, so a crashed leader's work resumes in another process.
-                last_try = time.time()
-                try:
-                    stack.enter_context(files.file_lock(lock_path, blocking=False))
-                    role = "leader"
-                    write({"type": "role", "role": role, "recovered": runtime.recover(), "at": iso(time.time())})
-                except ContractError as error:
-                    if error.code != "lock_busy":
-                        raise
-                    if role != "follower":
-                        role = "follower"
-                        write({"type": "role", "role": role, "at": iso(time.time())})
-            handled = runtime.tick() if role == "leader" else 0
-            rows = store.feed_since(cursor)
-            if rows:
-                cursor = max(r["id"] for r in rows)
-                rows = [r for r in rows if not chat_id or r["chatId"] == chat_id]
-                if rows:
-                    write({"type": "feed", "cursor": cursor, "entries": rows, "emittedAt": time.time()})
-            if handled or rows:
-                wait = runtime.idle
-            else:
-                wait = min(runtime.max_idle, wait * 2)
-                time.sleep(wait)
-    return 0

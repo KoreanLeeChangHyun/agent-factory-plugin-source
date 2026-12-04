@@ -13,6 +13,9 @@ Unit E4 (the extension's timeline reads conversation history only from here) add
   `images` (its generated images, `screen.images`).
 - The body: `conversations` (the agent's earlier conversations with finished runs) and `fork` (the source run a
   forked conversation starts from, with the conversation and `before` of the source page that ends there).
+
+`conversation_requests` (single-uiux H, `screen.py conversations`) is not a snapshot: it prints the earlier
+conversations with each finished run's request, which the chat's conversation list is titled and searched by.
 """
 from __future__ import annotations
 
@@ -232,6 +235,29 @@ def republish_viewed(location: store.Location, agent_id: str, basis: str) -> lis
     for directory in earlier:
         shutil.rmtree(directory, ignore_errors=True)
     return written
+
+
+def conversation_requests(location: store.Location, agent_id: str) -> dict[str, Any]:
+    """The agent's earlier conversations (`agent.conversations`), each with its finished runs' requests, oldest first.
+
+    `screen.py conversations` prints it for the chat's conversation list (single-uiux H): the extension separates each
+    request's Human text from its recorded guidance, as it does for a page, to title and search the list. Only the
+    request text is read (no results, events or images); a linked or unreadable request is null. `basis` is the
+    agent snapshot's `historyBasis` for the same records, so a reader may keep the list while the snapshot shows it.
+    """
+    directory, session, states = _inputs(location, agent_id)
+    current = _current(session)
+    requests: dict[str | None, list[dict[str, Any]]] = {}
+    for conversation_id, state in agent.earlier_runs(states, current):
+        options = state.get("executionOptions")
+        requests.setdefault(conversation_id, []).append({
+            "runId": state.get("runId"), "taskMode": state.get("taskMode"),
+            "goalMode": isinstance(options, dict) and options.get("goalMode") is True,
+            "request": _text(directory / "runs" / str(state.get("runId")) / "request.md")})
+    return {"schemaVersion": 1, "kind": "screen-conversations", "agentId": agent_id,
+            "basis": agent.history_basis(session, states),
+            "conversations": [{**group, "requests": requests.get(group["conversationId"], [])}
+                              for group in agent.conversations(states, current)]}
 
 
 def page_path(location: store.Location, document: dict[str, Any], conversation: str | None, before: str | None,

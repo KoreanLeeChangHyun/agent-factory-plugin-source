@@ -418,26 +418,6 @@ class Consumers:
                 "state": [{"key": r["key"], "kind": r["kind"], "version": r["version"], "payload": json.loads(r["payload"])}
                           for r in rows], "chat": chat, "queue": queue, "observedAt": iso(self.clock())}
 
-    def ui_board(self):
-        """Project-wide projection for the control center: every chat's conductors, requests and workers."""
-        c = self.connection()
-        c.execute("BEGIN")
-        try:
-            cursor = c.execute("SELECT COALESCE(MAX(id), 0) FROM ui_feed").fetchone()[0]
-            rows = [dict(r) for r in c.execute("SELECT key, kind, payload, version FROM ui_state WHERE kind != 'input'")]
-            queue = self.queue_depths(c)
-            logical = self.performers.conductor_view(c)
-            role_pools = self.roles.projection(c)
-            performers = self.performers.projection(c)
-            employment = self.pool.configuration(c)
-            members = [{'id': m['id'], 'role': m['role'], 'area': json.loads(m['area']), 'state': m['state'], 'lastUsedAt': m['last_used']}
-                       for m in c.execute('SELECT * FROM pool_members ORDER BY role,id')]
-        finally:
-            c.execute("COMMIT")
-        return {"rolePools": role_pools, "performers": performers, "logicalConductor": logical, "employment": employment, "poolMembers": members, "schemaVersion": SCHEMA_VERSION, "kind": "conductor-queue-board", "cursor": cursor,
-                "state": [{"key": r["key"], "kind": r["kind"], "version": r["version"], "payload": json.loads(r["payload"])}
-                          for r in rows], "chat": [], "queue": queue, "observedAt": iso(self.clock())}
-
     def ui_replay(self, chat_id, after, *, coalesce=True):
         """Rows after a cursor; repeated state of one key collapses to its latest version."""
         c = self.connection()
@@ -452,10 +432,6 @@ class Consumers:
         cursor = max([after] + [r["id"] for r in rows])
         return {"schemaVersion": SCHEMA_VERSION, "kind": "conductor-queue-replay", "chatId": chat_id, "after": after,
                 "cursor": cursor, "entries": rows}
-
-    def feed_since(self, after):
-        c = self.connection()
-        return [self.feed_row(dict(r)) for r in c.execute("SELECT * FROM ui_feed WHERE id>? ORDER BY id", (after,))]
 
     @staticmethod
     def feed_row(r):

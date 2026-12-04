@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from contracts.modes import route_instruction
+from contracts.skills import PUBLIC_SKILLS
 from storage.errors import ContractError
 from storage.files import role_path, safe_read_bytes, safe_read_json
 from system.transport import EXEC_SCRIPT, HUMAN_APPROVAL_POLICIES, MAX_INLINE_REQUEST_BYTES, MAX_REQUEST_BYTES, PLUGIN_ROOT
@@ -311,7 +312,7 @@ When approval is required, follow the role's authorization gate.
             raise ContractError("development_plugin_invalid", "Development run must use the local plugin runtime")
         bindings = "\n".join(
             f"- agent-factory:{name}: {root / 'skills' / name / 'SKILL.md'}"
-            for name in ("agent", "convention", "document", "tool")
+            for name in PUBLIC_SKILLS
         )
         fixed += (
             "\n\n<agent-factory-development-sources>\n"

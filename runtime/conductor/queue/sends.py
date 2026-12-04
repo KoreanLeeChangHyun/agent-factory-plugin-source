@@ -11,7 +11,11 @@ An input's life:
   dispatch on its way, a Goal control being applied, or an open decision of the conversation.
 - `dispatching`: `take` froze it into one batch with the inputs that may share a run (`boundary`), under one
   `dispatch-queue-…` id. The caller sends the batch with `exec.py send --dispatch-id <that id>`; a repeated `take`
-  offers the same batch again, and the send's own `dispatchId` deduplication makes that retry safe.
+  offers the same batch again, and the send's own `dispatchId` deduplication makes that retry safe. The first repeat
+  is offered at once (a reopened window); each later one waits longer than the last (`retry_wait`), and after
+  `RETRY_LIMIT` offers the batch fails as `retry_exhausted`, so a send
+  that keeps failing without a recorded refusal cannot be repeated without end and the inputs behind it go on
+  (defect #5: 2026-12-02 a refused report was sent 344 times in four minutes).
 - `started`: a run state carries the batch's dispatch id. This is read from the run records, never trusted from the
   caller.
 - `failed`: the send was refused before any run took it (`start_failed`, recorded by `exec.py send` itself or by a
@@ -50,7 +54,13 @@ LISTED = ("queued", "dispatching", "failed")
 # A send refused for one of these reasons did not fail: the batch waits for the next take.
 RETAINED = frozenset({"session_busy"})
 # Why waiting inputs are not taken now.
-HOLDS = ("run_active", "dispatch_pending", "goal_control_pending", "decision_pending")
+HOLDS = ("run_active", "dispatch_pending", "goal_control_pending", "decision_pending", "retry_wait")
+# A dispatching batch is offered at most this many times; offer 2 is immediate, the wait before offer n+1 (n ≥ 2) is
+# BASE·2^(n-2), at most MAX.
+RETRY_LIMIT = 5
+RETRY_BASE_SECONDS = 2.0
+RETRY_MAX_SECONDS = 60.0
+RETRY_EXHAUSTED = "retry_exhausted"
 # A routed input that has not started within this time, or active work without progress for this long, is stalled
 # (the extension's request ledger, NOT_STARTED_STALL_MS and ACTIVE_STALL_MS).
 NOT_STARTED_STALL_SECONDS = 2 * 60
@@ -62,10 +72,18 @@ SAME_FLAGS = ("fast", "inspectionOnly", "workIsolation", "goalMode")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sends(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, agent_id TEXT NOT NULL,
   message_id TEXT, text TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, batch_id TEXT, run_id TEXT,
-  code TEXT, detail TEXT, accepted_at REAL NOT NULL, updated_at REAL NOT NULL, revision INTEGER NOT NULL);
+  code TEXT, detail TEXT, accepted_at REAL NOT NULL, updated_at REAL NOT NULL, revision INTEGER NOT NULL,
+  offers INTEGER NOT NULL DEFAULT 0, retry_at REAL);
 CREATE INDEX IF NOT EXISTS sends_agent ON sends(agent_id, status, seq);
 CREATE INDEX IF NOT EXISTS sends_batch ON sends(batch_id);
 """
+# Columns later than the first ledger file; added in place when a writer opens an older file.
+ADDED_COLUMNS = (("offers", "INTEGER NOT NULL DEFAULT 0"), ("retry_at", "REAL"))
+
+
+def retry_delay(offers: int) -> float:
+    """Seconds a batch offered `offers` times waits before it is offered again (none after its first offer)."""
+    return 0.0 if offers < 2 else min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS * 2 ** (offers - 2))
 
 
 def database_path(project_root, *, runtime_home=None, project_id=None) -> Path:
@@ -137,15 +155,19 @@ def decision_state(agent: run_actions.Agent) -> Mapping[str, Any] | None:
 
 
 def hold(agent: run_actions.Agent, rows: list[dict[str, Any]], batch_rows: Callable[[str], list[Mapping[str, Any]]],
-         *, answer: bool = False) -> tuple[str | None, list[dict[str, Any]]]:
+         *, answer: bool = False, now: float | None = None) -> tuple[str | None, list[dict[str, Any]]]:
     """Why the agent's queued inputs wait, and the batch that may leave now (empty while held).
 
     `rows` are the agent's `queued` and `dispatching` rows, oldest first; `batch_rows` reads every row of one batch. A
-    batch already dispatching is offered again until a run takes it or its send fails.
+    batch already dispatching is offered again until a run takes it or its send fails, once its retry wait has passed.
     """
     dispatching = [row for row in rows if row["status"] == "dispatching"]
     if dispatching:
-        return None, [row for row in dispatching if row["batch_id"] == dispatching[0]["batch_id"]]
+        batch = [row for row in dispatching if row["batch_id"] == dispatching[0]["batch_id"]]
+        retry_at = batch[0].get("retry_at")
+        if retry_at is not None and (time.time() if now is None else now) < retry_at:
+            return "retry_wait", []
+        return None, batch
     queued = [row for row in rows if row["status"] == "queued"]
     if not queued:
         return None, []
@@ -232,6 +254,10 @@ class Ledger:
                 connection.execute("PRAGMA journal_mode=WAL")
                 connection.execute("PRAGMA busy_timeout=60000")
                 connection.executescript(SCHEMA)
+                present = {row[1] for row in connection.execute("PRAGMA table_info(sends)")}
+                for name, kind in ADDED_COLUMNS:
+                    if name not in present:
+                        connection.execute(f"ALTER TABLE sends ADD COLUMN {name} {kind}")
             connection.row_factory = sqlite3.Row
             self._connection = connection
         return self._connection
@@ -347,19 +373,34 @@ class Ledger:
     def take(self, agent_id: str, agent: run_actions.Agent, *, answer: bool = False) -> dict[str, Any]:
         """Freeze the batch that may leave now under one dispatch id, or say why the inputs wait."""
         require_agent(agent_id)
+        exhausted = False
         with self.tx() as c:
             self.reconcile(c, agent_id, agent.states)
-            rows = self.rows(c, agent_id, ("queued", "dispatching"))
-            reason, batch = hold(agent, rows, self.batch_rows(c), answer=answer)
-            recovered = bool(batch) and batch[0]["status"] == "dispatching"
+            now = self.clock()
+            while True:
+                rows = self.rows(c, agent_id, ("queued", "dispatching"))
+                reason, batch = hold(agent, rows, self.batch_rows(c), answer=answer, now=now)
+                recovered = bool(batch) and batch[0]["status"] == "dispatching"
+                offers = int(batch[0].get("offers") or 0) + 1 if recovered else 1
+                if not recovered or offers <= RETRY_LIMIT:
+                    break
+                # Offered RETRY_LIMIT times and never taken by a run nor refused on record: it fails, the rest goes on.
+                self.touch(c, [row["id"] for row in batch], status="failed", code=RETRY_EXHAUSTED,
+                           detail=f"the send did not reach a run after {RETRY_LIMIT} tries")
+                exhausted = True
             dispatch_id = batch[0]["batch_id"] if recovered else (f"{DISPATCH_PREFIX}{uuid.uuid4().hex}" if batch else None)
             if batch and not recovered:
-                self.touch(c, [row["id"] for row in batch], status="dispatching", batch_id=dispatch_id)
+                self.touch(c, [row["id"] for row in batch], status="dispatching", batch_id=dispatch_id,
+                           offers=offers, retry_at=None)
+            elif batch:
+                self.touch(c, [row["id"] for row in batch], offers=offers, retry_at=now + retry_delay(offers))
             taken = [entry(row) for row in c.execute(
                 "SELECT * FROM sends WHERE batch_id=? ORDER BY seq", (dispatch_id,))] if dispatch_id else []
-        if taken and not recovered:
+        if (taken and not recovered) or exhausted:
             self.changed(agent_id)
-        return {"agentId": agent_id, "dispatchId": dispatch_id, "items": taken, "recovered": recovered, "hold": reason}
+        retry_at = next((row["retry_at"] for row in rows if row["status"] == "dispatching" and row.get("retry_at")), None)
+        return {"agentId": agent_id, "dispatchId": dispatch_id, "items": taken, "recovered": recovered, "hold": reason,
+                **({"retryAt": retry_at} if reason == "retry_wait" and retry_at else {})}
 
     def start_failed(self, agent_id: str, dispatch_id: str, code: str, message: str) -> dict[str, Any]:
         """Record that a batch's send was refused before any run took it (K2)."""
@@ -372,7 +413,7 @@ class Ledger:
                 "SELECT * FROM sends WHERE agent_id=? AND batch_id=? AND status='dispatching' ORDER BY seq",
                 (agent_id, dispatch_id))]
             if retained:
-                self.touch(c, [row["id"] for row in rows], status="queued", batch_id=None)
+                self.touch(c, [row["id"] for row in rows], status="queued", batch_id=None, offers=0, retry_at=None)
             else:
                 self.touch(c, [row["id"] for row in rows], status="failed", code=code, detail=str(message or "")[:2000])
             items = [entry(row) for row in c.execute(
@@ -394,7 +435,7 @@ class Ledger:
         c = self.connection()
         rows = reconciled(self.rows(c, agent_id, LISTED), agent.states)
         waiting = [row for row in rows if row["status"] in ("queued", "dispatching")]
-        reason, batch = hold(agent, waiting, self.batch_rows(c))
+        reason, batch = hold(agent, waiting, self.batch_rows(c), now=self.clock())
         items = []
         for row in rows:
             value = entry(row)
@@ -463,7 +504,8 @@ def stage(row: Mapping[str, Any], state: Mapping[str, Any] | None, held: str | N
     elif status == "queued":
         live, updated = held is None, row["updated_at"]
         reason = {None: "queued", "run_active": "run-active", "dispatch_pending": "dispatch-pending",
-                  "goal_control_pending": "goal-control-pending", "decision_pending": "decision-pending"}[held]
+                  "goal_control_pending": "goal-control-pending", "decision_pending": "decision-pending",
+                  "retry_wait": "retry-wait"}[held]
         value = {"stage": "not-started", "next": "user" if held == "decision_pending" else "agent", "reason": reason}
     else:
         if state is None:
@@ -503,7 +545,8 @@ def requests(runtime_root: Path, agents_root: Path, *, now: float | None = None)
         agent = run_actions.load(agents_root, agent_id)
         states = {str(state.get("dispatchId")): state for state in agent.states if state.get("dispatchId")}
         agent_rows = reconciled(agent_rows, agent.states)
-        held, _batch = hold(agent, [row for row in agent_rows if row["status"] in ("queued", "dispatching")], batch_rows)
+        held, _batch = hold(agent, [row for row in agent_rows if row["status"] in ("queued", "dispatching")], batch_rows,
+                            now=now)
         for row in agent_rows:
             value = stage(row, states.get(str(row["batch_id"])) if row["batch_id"] else None, held, agent, now)
             if value is not None:

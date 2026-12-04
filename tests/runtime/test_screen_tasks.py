@@ -231,6 +231,17 @@ class TaskListSnapshotTests(unittest.TestCase):
         for key in ("parent", "createdAt", "decisionQuestions"):
             self.assertNotIn(key, workflows["foreign"])
 
+    def test_defect_6_a_loop_whose_parent_run_was_deleted_has_no_parent_and_the_rest_still_list(self):
+        # 2026-12-02: one deleted Main run of an October session (run-…-779b7f51) made the helper list fail with ENOENT.
+        parent = self.main_run()
+        self.loop("worker", "kept", status="completed", parentStatePath=str(parent), workflow={"id": "kept", "tasks": []})
+        deleted = self.agents / "main" / "runs" / "deleted-run" / "state.json"
+        self.loop("worker", "orphan", status="completed", parentStatePath=str(deleted), workflow={"id": "orphan", "tasks": []})
+        workflows = {item["loopId"]: item for item in project.build(self.location)[0]["workflows"]}
+        self.assertEqual(set(workflows), {"kept", "orphan"}, "the loop of the deleted run is still listed")
+        self.assertEqual(workflows["kept"]["parent"]["runId"], "original")
+        self.assertNotIn("parent", workflows["orphan"], "no parent to observe it under; the extension skips it")
+
     # ------------------------------------------------------------------------------------------------ publishing
 
     def test_loop_and_followed_run_changes_rewrite_the_list(self):

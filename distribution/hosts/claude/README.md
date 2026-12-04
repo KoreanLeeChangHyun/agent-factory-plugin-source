@@ -3,9 +3,10 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Agent Factory is a Claude Code plugin for Human-directed software delivery. It provides
-four Skills: `agent` for managed Work and Verification execution, `convention` for
-shared project rules, `document` for authoring and synchronizing project documents, and
-`tool`, a catalog of the plugin scripts and the Skill that owns each one.
+five Skills: `agent` for managed Work and Verification execution, `convention` for
+shared project rules, `document` for authoring and synchronizing project documents, `structure`
+for domain-split directories that parallel agents can own, and `tool`, a catalog of
+the plugin scripts and the Skill that owns each one.
 
 Version: `{{hostVersion}}`
 
