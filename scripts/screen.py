@@ -2,7 +2,8 @@
 """Screen snapshots for the extension (refactoring unit P8): refresh them, write a history page, or show one.
 
 `conversations` (single-uiux H) prints an agent's earlier conversations with their requests, for the chat's
-conversation list; it writes no snapshot.
+conversation list; it writes no snapshot. `sessions` prints every Main session as the Agent sidebar and its restore
+list show it (runtime/screen/sessions.py).
 
 The plugin writes the snapshots under the project's runtime directory (`screen/`) whenever a command, a run worker
 or a loop driver changes state; the extension only reads them. `refresh` rewrites the ones that are missing or
@@ -17,7 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from contracts import screen as contract  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
-from screen import history, publish, run_logs, runs, store  # noqa: E402
+from screen import history, publish, run_logs, runs, sessions, store  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
 from storage.files import emit, error_document  # noqa: E402
@@ -47,6 +48,9 @@ def build_parser():
                                                        "run's request (no snapshot is written)")
     add_project_argument(listed)
     listed.add_argument("--agent", required=True)
+    listed_sessions = commands.add_parser("sessions", help="Print every Main session's run count, state, last activity, "
+                                                           "first requests and working helpers for the Agent sidebar")
+    add_project_argument(listed_sessions)
     asked = commands.add_parser("runs", help="Print runs, latest runs and sessions as the extension reads them "
                                                "(runtime/screen/runs.py)")
     add_project_argument(asked)
@@ -127,6 +131,8 @@ def main(argv=None):
         elif args.command == "history":
             emit(publish.history_page(root, args.agent, before=args.before, limit=None if args.all else args.limit,
                                       conversation=args.conversation))
+        elif args.command == "sessions":
+            emit(sessions.sessions(root))
         elif args.command == "conversations":
             emit(history.conversation_requests(store.locate(root), args.agent))
         else:

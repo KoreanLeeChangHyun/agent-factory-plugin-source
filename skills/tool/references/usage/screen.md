@@ -20,6 +20,8 @@ Required: `--agent AGENT`
 ## `conversations`: Print an agent's earlier conversations with each finished run's request (no snapshot is written)
 Required: `--agent AGENT`
 
+## `sessions`: Print every Main session's run count, state, last activity, first requests and working helpers for the Agent sidebar
+
 ## `runs`: Print runs, latest runs and sessions as the extension reads them (runtime/screen/runs.py)
 - `--run AGENT/RUN`: A run (repeatable)
 - `--latest AGENT`: An agent's newest run (repeatable)
