@@ -138,6 +138,12 @@
 
 - For multiple-choice interviews, offer three mutually exclusive options grounded in
   the available evidence. Each option must lead to a distinct outcome.
+- List the recommended option first, as value `1`, and set `recommendedValue` to it. The
+  box numbers options in order and a typed number must name the same option, so the
+  order is fixed when the question is written (Human request 2026-12-08, message
+  `3e4c7593`). Omit `recommendedValue` when nothing is recommended.
+- A skipped question is answered with the recommendation, or with the agent's own choice
+  when there is none; continue on that default and state it.
   The recommendation is advice, never a decision or approval.
 - Keep `Previous decision` as a bullet list containing only the immediately preceding answered
   interview decision.

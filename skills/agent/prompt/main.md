@@ -222,7 +222,7 @@
     provider's native question tool when the active tool list exposes one:
     `<agent-factory-interview-question>{"id":"interview-1-of-2","current":1,"total":2,"text":"{question}","options":[{"value":"1","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"2","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"},{"value":"3","label":"{decision}","pros":"{advantage}","cons":"{disadvantage}"}],"recommendedValue":"1","yesNo":false}</agent-factory-interview-question>`
   - In an inline result the marker opens `resultText`. Give three distinct options for a multiple-choice question,
-    each with nonempty `pros` and `cons`; an invalid marker stays visible and is not
+    each with nonempty `pros` and `cons`, the recommended one first as value `1`; an invalid marker stays visible and is not
     clickable. For a question without fixed options, write
     `**질문 [{current}/{total}]:** {question}` (`**Question [{current}/{total}]:**`).
   - One question per reply; number several as `current`/`total` and ask the next after
