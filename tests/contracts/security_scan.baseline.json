@@ -1,0 +1,20 @@
+{
+ "note": "Security findings per location and rule (2026-12-08). Counts may only fall: python3 tests/contracts/test_security_scan.py --update. See docs/skills/rule-plugin-development.",
+ "semgrep": {
+  "runtime/adapters/antigravity/transport.py": {"python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args":1},
+  "runtime/adapters/claude/transport.py": {"python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args":1},
+  "runtime/adapters/codex/transport/images.py": {"python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args":1},
+  "runtime/execution/testing/harness.py": {"python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected":1},
+  "runtime/execution/testing/supervisor.py": {"python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected":2},
+  "runtime/system/archify.py": {"python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected":1},
+  "runtime/system/portable.py": {"python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args":1},
+  "runtime/system/tools.py": {"python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected":3},
+  "runtime/tasks/loop/handoff.py": {"python.flask.security.audit.directly-returned-format-string.directly-returned-format-string":1},
+  "scripts/evidence.py": {"python.lang.security.audit.subprocess-shell-true.subprocess-shell-true":1}
+ },
+ "secrets": {
+  "tests/runtime/test_run_trace.py": {"generic.secrets.gitleaks.private-key.private-key":1}
+ },
+ "pip-audit": {
+ }
+}

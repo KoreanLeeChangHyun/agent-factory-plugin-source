@@ -1,0 +1,27 @@
+# Rules held by a baseline ratchet (tests/contracts/test_static_analysis.py), on top of ruff.toml.
+# ruff.toml stays the zero-finding gate; these rules have recorded findings that may only fall.
+#   uv run --no-project --with "ruff>=0.16,<0.17" ruff check --no-cache --config ruff-ratchet.toml   lists them all
+# Never run `--fix` with this file either (see ruff.toml).
+extend = "ruff.toml"
+
+[lint]
+extend-select = [
+    "S",       # bandit security rules
+    "BLE",     # blind `except Exception` that swallows the error
+    "PLE",     # pylint errors
+    "PLW",     # pylint warnings (subprocess without check, loop variable overwritten, global)
+    "ASYNC",   # blocking calls in async code
+    "T10",     # debugger left in
+    "PGH",     # blanket `noqa` / `type: ignore`
+    "C901",    # function complexity above lint.mccabe.max-complexity
+    "RUF006",  # dangling asyncio task
+    "RUF012",  # mutable class attribute default
+]
+
+[lint.mccabe]
+# Same threshold as the extension's eslint `complexity` rule.
+max-complexity = 25
+
+[lint.extend-per-file-ignores]
+# Tests assert, write temporary paths and start processes by design.
+"tests/**/*.py" = ["S", "PLW1510"]

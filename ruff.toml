@@ -3,6 +3,8 @@
 # In an environment installed from requirements.txt: python -m ruff check --no-cache
 # Never run `ruff check --fix` or `ruff format` here: fixes would delete intentional
 # re-exports and side-effect imports. Review every edit by hand.
+# Security and complexity rules with recorded findings live in ruff-ratchet.toml, held by
+# tests/contracts/test_static_analysis.py; this file stays the zero-finding gate.
 
 # Lowest supported interpreter (the manual verification workflow tests 3.10 and 3.12).
 target-version = "py310"
