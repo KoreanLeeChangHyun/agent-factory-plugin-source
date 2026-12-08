@@ -5,7 +5,9 @@ The host script binds `runtime` (itself) as the first argument, so its compatibi
 `now` and the process identity probes apply.
 
 The worker also follows its run's event log (unit E3): new provider events reach the run's `events` screen snapshot
-within `EVENTS_INTERVAL`, because the live display reads only that snapshot.
+at once, because the live display reads only that snapshot. Where the OS can watch the run directory
+(`system.watch`) a write to `events.jsonl` wakes the follower; elsewhere it stats the log every `EVENTS_INTERVAL`.
+A tick publishes the screen snapshots only when a state write left a change mark since the last publish.
 """
 from __future__ import annotations
 
@@ -15,8 +17,14 @@ import threading
 from pathlib import Path
 from typing import Any
 
-# How often the worker looks for new provider events to append to the `events` snapshot (a stat when none arrived).
+from storage import screen_changes
+from system import watch as file_watch
+
+# How often the worker looks for new provider events to append to the `events` snapshot (a stat when none arrived)
+# when the OS gives no file watch.
 EVENTS_INTERVAL = 0.025
+# With a watch, a write wakes the follower at once; this only bounds how long a lost notification goes unseen.
+EVENTS_WATCH_FALLBACK = 1.0
 
 
 class Heartbeat:
@@ -36,6 +44,7 @@ class Heartbeat:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.events_thread = threading.Thread(target=self._follow_events, daemon=True)
         self.events_sync: Any = None
+        self.events_watch: file_watch.Watch | None = None
 
     def start(self) -> None:
         self._write()
@@ -61,6 +70,8 @@ class Heartbeat:
 
     def close(self) -> None:
         self.stop_event.set()
+        if self.events_watch is not None:
+            self.events_watch.wake()
         self.thread.join(timeout=max(1.0, self.interval * 2))
         self.events_thread.join(timeout=1.0)
         self._sync_events()  # The run's last events, written just before it ended.
@@ -70,19 +81,33 @@ class Heartbeat:
         while not self.stop_event.wait(self.interval):
             with contextlib.suppress(Exception):
                 self._write()
-            self._publish()
+            self._tick_publish()
 
     def _follow_events(self) -> None:
         events = self.state_path.parent / "events.jsonl"
+        watch = file_watch.open_watch()
+        if watch is not None and not watch.add(events.parent, ("events.jsonl",)):
+            watch.close()
+            watch = None
+        self.events_watch = watch
         seen = -1
-        while not self.stop_event.wait(EVENTS_INTERVAL):
-            try:
-                size = events.stat().st_size
-            except OSError:
-                continue
-            if size != seen:
-                seen = size
-                self._sync_events()
+        try:
+            while not self.stop_event.is_set():
+                try:
+                    size = events.stat().st_size
+                except OSError:
+                    size = None
+                if size is not None and size != seen:
+                    seen = size
+                    self._sync_events()
+                if watch is None:
+                    self.stop_event.wait(EVENTS_INTERVAL)
+                else:
+                    watch.wait(EVENTS_WATCH_FALLBACK)
+        finally:
+            if watch is not None:
+                self.events_watch = None
+                watch.close()
 
     def _sync_events(self) -> None:
         with contextlib.suppress(Exception):
@@ -96,6 +121,25 @@ class Heartbeat:
         the state write of its transition (unit E3), and at each tick for the writes between them."""
         with contextlib.suppress(Exception):
             self.runtime.screen_publish.publish_quietly(path=self.state_path)
+
+    def _tick_publish(self) -> None:
+        """A tick's publish when a change mark is waiting; with no mark the publish would find nothing to write."""
+        if self._marked():
+            self._publish()
+
+    def _marked(self) -> bool:
+        # <runtime root>/agents/<agent>/runs/<run>/state.json; the marks folder is the one `screen_changes.mark` writes.
+        try:
+            folder = self.state_path.parents[4] / screen_changes.DIRECTORY / screen_changes.CHANGES
+        except IndexError:
+            return True  # Not a runtime run path: publish as before.
+        try:
+            with os.scandir(folder) as entries:
+                return any(True for _ in entries)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            return True  # Unknown: publish as before.
 
     def _write(self) -> None:
         with self.lock:

@@ -8,12 +8,16 @@ Reads are sequential observations, never a scheduler: nothing here picks a worke
 for Main. Candidates are listed with exact exclusion reasons, and loop start
 re-checks the named workers under one project lock so two starts cannot hand the
 same session to two tasks. Records are never rewritten here; the only state this
-module adds is the start-time assignment evidence loop.py stores in a new loop.
+module adds is the start-time assignment evidence loop.py stores in a new loop,
+and `INDEX_FILE`, a cache of the fields read here from each unchanged record.
 """
 from __future__ import annotations
 
 import contextlib
 import copy
+import json
+import os
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,28 +46,160 @@ def _read(runtime, path, problems, **identity):
         return None
 
 
+# Fields this module reads from each record; a record is observed as these fields only, whether it was read now
+# or taken from the index, so every view is built from the same data.
+RUN_FIELDS = ("runId", "agentId", "role", "status", "acceptedAt", "startedAt", "updatedAt", "taskBinding",
+              "parentAgentId", "parentRunId", "workProfile", "attempt", "sessionId", "dispatchId", "provider",
+              "verifiedWorkRunId", "requestPath", "requestHash", "receiptRequestHash", "resultPath", "receiptPath",
+              "statePath", "error", "decisionKind", "decisionScope", "cancelRequested")
+RUN_NESTED = {"dispatchTuple": ("taskBinding", "operation"), "executionOptions": ("model",)}
+LOOP_FIELDS = ("workflow", "latestWorkRunId", "latestVerificationRunId", "status", "loopId", "phase", "parentStatePath",
+               "workAgentId", "verificationAgentId", "teamAssignment", "humanSkip")
+LOOP_NESTED = {"execution": ("taskMode", "taskBinding"), "currentChild": ("runId",), "receiptRecovery": ("recoveryWorkRunId",)}
+LOOP_ITEMS = {"dispatchHistory": ("runId", "trigger", "taskId", "requestRevision", "userRevisionNumber", "context"),
+              "steering": ("continuationRunId",), "handoffs": ("toRunId",)}
+SESSION_FIELDS = ("agentId", "role", "provider", "model", "reasoningEffort", "fast", "humanApprovalPolicy", "sandbox",
+                  "worktree", "taskWorkspace")
+# The index of unchanged records, beside the project's records (a cache: removing it only costs one full read).
+INDEX_FILE = ".team-index.json"
+INDEX_VERSION = 1
+
+
+def _pick(value, fields):
+    return {key: value[key] for key in fields if key in value} if isinstance(value, dict) else value
+
+
+def _project(kind, value):
+    """The fields of one record this module reads; absent fields stay absent."""
+    if kind == "session":
+        picked = _pick(value, SESSION_FIELDS)
+        # A session's presence is read as truth (`if session`): a nonempty record never becomes an empty one.
+        return picked or ({"present": True} if value else {})
+    if kind == "run":
+        picked = _pick(value, RUN_FIELDS)
+        picked.update({key: _pick(value[key], fields) for key, fields in RUN_NESTED.items() if key in value})
+        return picked
+    picked = _pick(value, LOOP_FIELDS)
+    picked.update({key: _pick(value[key], fields) for key, fields in LOOP_NESTED.items() if key in value})
+    picked.update({key: [_pick(item, fields) for item in value[key]] if isinstance(value[key], list) else value[key]
+                   for key, fields in LOOP_ITEMS.items() if key in value})
+    if "decisions" in value:
+        decisions = value["decisions"]
+        picked["decisions"] = ({key: _pick(item, ("continuationRunId",)) for key, item in decisions.items()}
+                               if isinstance(decisions, dict) else decisions)
+    return picked
+
+
+def _signature(info):
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+class _Index:
+    """The projected fields of each record as last read, keyed by its file identity.
+
+    A record is taken from the index only while its file has the same device, inode, size, modification and
+    change time as when it was read (records are replaced whole by atomic writes, so any write changes them);
+    anything else is read again through `safe_read_json` with its problems. A pending migration bypasses the
+    index, and a changed migration marker discards it. The index is rewritten only when a record changed.
+    """
+
+    def __init__(self, runtime, root):
+        self.records, self.seen, self.changed, self.path = {}, {}, False, None
+        with contextlib.suppress(ContractError, OSError, ValueError, KeyError, TypeError):
+            runtime_root = Path(runtime.runtime_paths.resolve(root)["runtimeRoot"])
+            if (runtime_root / "migration-pending.json").exists():
+                return
+            self.migration = _file_signature(runtime_root / "migration.json")
+            self.path = runtime_root / INDEX_FILE
+            stored = json.loads(self.path.read_bytes())
+            if (isinstance(stored, dict) and stored.get("schemaVersion") == INDEX_VERSION
+                    and stored.get("migration") == self.migration and isinstance(stored.get("records"), dict)):
+                self.records = stored["records"]
+
+    def read(self, runtime, path, info, problems, **identity):
+        kind = identity["kind"]
+        key = str(path)
+        signature = _signature(info)
+        cached = self.records.get(key)
+        if (self.path is not None and isinstance(cached, list) and len(cached) == 3 and cached[0] == signature
+                and cached[1] == kind):
+            self.seen[key] = cached
+            return cached[2]  # Parsed for this observation only; views copy what they return.
+        value = _read(runtime, path, problems, **identity)
+        if value is None:
+            return None
+        value = _project(kind, value)
+        if self.path is not None and stat.S_ISREG(info.st_mode) and _file_signature(path) == signature:
+            self.seen[key] = [signature, kind, value]
+            self.changed = True
+        return value
+
+    def save(self):
+        if self.path is None or (not self.changed and self.seen.keys() == self.records.keys()):
+            return
+        temporary = self.path.with_name(f".{INDEX_FILE}.{os.getpid()}.tmp")
+        with contextlib.suppress(OSError, ValueError, TypeError):
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump({"schemaVersion": INDEX_VERSION, "migration": self.migration, "records": self.seen},
+                          stream, ensure_ascii=False, separators=(",", ":"))
+            os.replace(temporary, self.path)
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+
+
+def _file_signature(path):
+    try:
+        return _signature(os.lstat(path))
+    except OSError:
+        return None
+
+
+def _present(path):
+    """The record's stat when it exists (a symlink counts as existing only when its target does, as before)."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+    if stat.S_ISLNK(info.st_mode) and not path.exists():
+        return None
+    return info
+
+
 def observe(runtime, root):
     """One pass over sessions, runs and loops; unreadable records become problems, not silent gaps."""
     workers, loops, problems = {}, [], []
+    index = _Index(runtime, root)
     for directory in runtime.iter_agent_directories(root):
         agent = directory.name
         entry = {"agentId": agent, "session": None, "runs": [], "problems": []}
-        if (directory / "session.json").exists():
-            entry["session"] = _read(runtime, directory / "session.json", entry["problems"], agentId=agent, kind="session")
+        info = _present(directory / "session.json")
+        if info is not None:
+            entry["session"] = index.read(runtime, directory / "session.json", info, entry["problems"],
+                                          agentId=agent, kind="session")
         runs = directory / "runs"
         if runs.is_dir() and not runs.is_symlink():
-            for item in sorted(runs.iterdir(), key=lambda path: path.name):
-                if not item.is_dir() or item.is_symlink() or not (item / "state.json").exists():
+            with os.scandir(runs) as items:
+                names = sorted(item.name for item in items if item.is_dir() and not item.is_symlink())
+            for name in names:
+                path = runs / name / "state.json"
+                info = _present(path)
+                if info is None:
                     continue  # A run directory without state never accepted a run.
-                state = _read(runtime, item / "state.json", entry["problems"], agentId=agent, kind="run", runId=item.name)
+                state = index.read(runtime, path, info, entry["problems"], agentId=agent, kind="run", runId=name)
                 if state is not None:
                     entry["runs"].append(state)
         for path in sorted((directory / "loops").glob("*/state.json")) if (directory / "loops").is_dir() else ():
-            state = _read(runtime, path, entry["problems"], agentId=agent, kind="loop", loopId=path.parent.name)
+            info = _present(path)
+            if info is None:
+                continue
+            state = index.read(runtime, path, info, entry["problems"], agentId=agent, kind="loop",
+                               loopId=path.parent.name)
             if state is not None:
                 loops.append({"ownerAgentId": agent, "path": path, "state": state})
         problems.extend(entry["problems"])
         workers[agent] = entry
+    index.save()
     return {"observedAt": _now(), "workers": workers, "loops": loops, "problems": problems}
 
 

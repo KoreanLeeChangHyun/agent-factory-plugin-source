@@ -1,24 +1,32 @@
 """Atomic, revision-checked writes of one screen snapshot file.
 
 A snapshot is replaced through a temporary file and a rename (`storage.files.atomic_write_json`), so a reader sees
-the old or the new document, never a part. Each file has a lock; a writer builds and writes under it, so the last
-writer has read the newest state, and `revision` grows by one per write. A writer that read the file at an older
-revision (`expected_revision`) is refused with `screen_revision_stale` and the file is left as it is.
+the old or the new document, never a part. The write is not synced to the disk first (performance D1): a snapshot is
+derived, and one a crash left unreadable is rebuilt (`read` gives None, `stale` is then true). Each file has a lock; a
+writer builds and writes under it, so the last writer has read the newest state, and `revision` grows by one per write.
+A writer that read the file at an older revision (`expected_revision`) is refused with `screen_revision_stale` and the
+file is left as it is. A project-wide snapshot a rebuild finds unchanged is not written again (`unchanged`).
+
+The record indexes at the end (`RecordIndex`) keep facts read from run and session records for the list commands.
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
+import os
+import stat
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from contracts import screen as contract
 from runs import trace
 from storage import paths as runtime_paths
 from storage.errors import ContractError
-from storage.files import atomic_write_json, ensure_directory, file_lock, find_project_anchor, reject_symlink
+from storage.files import atomic_write, atomic_write_json, ensure_directory, file_lock, find_project_anchor, reject_symlink
 
 
 @dataclass(frozen=True)
@@ -103,22 +111,68 @@ def locked(location: Location, path: Path) -> Iterator[None]:
         yield
 
 
+def same_json(left: Any, right: Any) -> bool:
+    """Equal as JSON text: `==` alone takes `1` for `true` and `1` for `1.0`."""
+    return left == right and json.dumps(left, ensure_ascii=False, sort_keys=True, separators=(",", ":")) \
+        == json.dumps(right, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def unchanged(location: Location, kind: str, shown: dict[str, Any] | None, body: dict[str, Any], fresh: bool,
+              now: datetime | None = None) -> bool:
+    """Whether the published snapshot already says what a rewrite would (performance D1, 2026-12-08): same body, same
+    header apart from `revision` and `generatedAt`, current for this plugin, and, when its content can change by itself,
+    at least half its fresh window left. The project-wide snapshots are rebuilt after every followed state write
+    (several per second while runs work), so only a changed list is written and the extension reads it again."""
+    if kind not in KEEP_UNCHANGED or shown is None or stale(shown, now):
+        return False
+    expected = header(location, kind, revision_of(shown), fresh=False)
+    if any(shown.get(name) != expected.get(name)
+           for name in ("kind", "schemaVersion", "pluginVersion", "projectId", "features")):
+        return False
+    seconds = contract.FRESH_SECONDS.get(kind)
+    until = parse_timestamp(shown.get("freshUntil"))
+    if fresh and seconds:
+        if until is None or until - (now or datetime.now(timezone.utc)) < timedelta(seconds=seconds / 2):
+            return False
+    elif shown.get("freshUntil") is not None:
+        return False
+    published = {name: value for name, value in shown.items() if name not in contract.HEADER and name != "features"}
+    return same_json(published, body)
+
+
+# The project-wide snapshots kept as they are when a rebuild finds the same content (`unchanged`). An agent snapshot is
+# always rewritten: its revision tells the extension that what `screen.py runs` printed about the agent is still current.
+# The task list keeps its own rule (`screen.tasks.publish`: its runs' changing fields go to `tasks-live.json`).
+KEEP_UNCHANGED = frozenset({"project", "tasks", "catalog"})
+
+
 def write(location: Location, kind: str, path: Path, build: Callable[[], tuple[dict[str, Any], bool]], *,
           expected_revision: int | None = None) -> dict[str, Any]:
-    """Build and write one snapshot under its lock; `build` returns the body and whether it can change by itself."""
+    """Build and write one snapshot under its lock; `build` returns the body and whether it can change by itself.
+
+    A project-wide snapshot whose content a rebuild leaves as it is (`unchanged`) is not written again: the published
+    document is returned with `unchanged` set on the returned copy only."""
     with locked(location, path):
-        current = revision_of(read(path))
+        shown = read(path) if kind in KEEP_UNCHANGED else None
+        current = revision_of(shown if kind in KEEP_UNCHANGED else read(path))
         if expected_revision is not None and expected_revision != current:
             raise ContractError("screen_revision_stale",
                                 f"snapshot is at revision {current}, not the expected {expected_revision}")
         body, fresh = build()
-        document = {**body, **header(location, kind, current + 1, fresh=fresh)}
-        errors = contract.validate(document)
-        if errors:
-            raise ContractError("screen_contract_invalid", "; ".join(errors))
-        ensure_directory(path.parent, find_project_anchor(path.parent))
-        atomic_write_json(path, document)
-        return document
+        if unchanged(location, kind, shown, body, fresh):
+            return {**shown, "unchanged": True}
+        return put(location, kind, path, body, fresh, current + 1)
+
+
+def put(location: Location, kind: str, path: Path, body: dict[str, Any], fresh: bool, revision: int) -> dict[str, Any]:
+    """Check and write one snapshot document at `revision`; the caller holds the file's lock (`locked`)."""
+    document = {**body, **header(location, kind, revision, fresh=fresh)}
+    errors = contract.validate(document)
+    if errors:
+        raise ContractError("screen_contract_invalid", "; ".join(errors))
+    ensure_directory(path.parent, find_project_anchor(path.parent))
+    atomic_write_json(path, document, durable=False)  # Derived: rebuilt when unreadable (`read`).
+    return document
 
 
 def stale(document: dict[str, Any] | None, now: datetime | None = None) -> bool:
@@ -128,3 +182,122 @@ def stale(document: dict[str, Any] | None, now: datetime | None = None) -> bool:
         return True
     until = parse_timestamp(document.get("freshUntil"))
     return until is not None and (now or datetime.now(timezone.utc)) > until
+
+
+# ------------------------------------------------------------------------------------------------- record indexes
+# Change-keyed indexes of facts read from run and session records (performance D1, 2026-12-08).
+#
+# `screen.py sessions` and `screen.py find-runs` read the same records on every call: every agent's `session.json` (to find
+# the Main sessions), the first run states of each Main conversation, and every run's request and state while a message
+# reference is searched. The extension calls them every few seconds, so the facts they derive are kept beside the screen
+# snapshots (`screen/.sessions-index.json`, `screen/.request-index.json`, like `.run-logs-cache.json`) with the identity of
+# each file they were read from, and only records that changed are read again.
+#
+# An index is a hint, never state:
+# - An entry is used only when every file it was derived from has the same `file_stamp` (type, inode, size, modification and
+#   change times) as when it was read, and was last changed well before that read (`RACY_NS`): a change within the same
+#   file-time tick as the read cannot leave an unchanged stamp behind.
+# - The whole index is dropped when what the readers depend on besides the files changes (`index_context`: the project binding
+#   and the migration and relocation records `storage.paths.project_json` applies to every read).
+# - A missing, unreadable or foreign index is rebuilt; one that cannot be written is derived again on the next call.
+
+INDEX_SCHEMA_VERSION = 1
+# A file changed less than this before its facts were read is read again next time (file times are coarser than the
+# clock that dates the read).
+RACY_NS = 2_000_000_000
+
+
+def file_stamp(path: Path) -> list[int] | None:
+    """The file's identity as `lstat` gives it; None when it does not exist. Other errors propagate."""
+    try:
+        info = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return [stat.S_IFMT(info.st_mode), info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def settled(found: list[int] | None, at: int) -> bool:
+    """Whether a file with this stamp was last changed well before `at` (or did not exist)."""
+    return found is None or max(found[4], found[5]) < at - RACY_NS
+
+
+def listing(names: Iterable[str]) -> str:
+    """A digest of a directory listing, so an index entry knows the run folders it was derived from."""
+    return hashlib.sha256("\n".join(names).encode("utf-8", errors="surrogatepass")).hexdigest()
+
+
+def run_folders(runs: Path) -> list[str]:
+    """The run folder names of one agent, sorted (no link, no file): `Path.iterdir` with `is_dir() and not
+    is_symlink()`, without two `stat` calls per run."""
+    with os.scandir(runs) as entries:
+        return sorted(entry.name for entry in entries if entry.is_dir(follow_symlinks=False))
+
+
+def index_context(location: Location) -> str:
+    """What every indexed fact depends on besides its own files."""
+    runtime = location.runtime_root
+    stamps = {name: file_stamp(runtime / name) for name in ("migration.json", "migration-pending.json", "relocation.json")}
+    binding = runtime_paths.resolve(location.project_root)
+    return json.dumps({"binding": binding, "records": stamps, "agentsRoot": str(location.agents_root)},
+                      sort_keys=True, default=str)
+
+
+def index_chain_safe(location: Location) -> bool:
+    """No link from the filesystem root to the agents folder: the stamps below it name the files the readers open."""
+    try:
+        runtime_paths.inspect(location.agents_root)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+class RecordIndex:
+    """One named index for one call: `load` the known entries, `keep` the ones this call derived or confirmed, `save`."""
+
+    def __init__(self, location: Location, name: str):
+        self.location, self.path = location, location.screen_root / name
+        self.at = time.time_ns()
+        try:
+            self.context = index_context(location)
+        except (OSError, ValueError, ContractError):
+            self.context = None
+        self.known: dict[str, Any] = {}
+        if self.context is not None:
+            try:
+                reject_symlink(self.path)
+                value = json.loads(self.path.read_bytes().decode("utf-8"))
+            except (ContractError, OSError, ValueError):
+                value = None
+            if isinstance(value, dict) and value.get("schemaVersion") == INDEX_SCHEMA_VERSION \
+                    and value.get("context") == self.context and isinstance(value.get("entries"), dict):
+                self.known = value["entries"]
+        self.kept: dict[str, Any] = {}
+
+    @property
+    def usable(self) -> bool:
+        return self.context is not None
+
+    def entry(self, key: str) -> dict[str, Any] | None:
+        found = self.known.get(key)
+        return found if isinstance(found, dict) else None
+
+    def keep(self, key: str, entry: dict[str, Any], stamps: Iterable[list[int] | None]) -> None:
+        """Keep an entry for the next call when every file it came from had settled before it was read."""
+        at = entry.get("at")
+        if isinstance(at, int) and all(settled(found, at) for found in stamps):
+            self.kept[key] = entry
+
+    def save(self, *, prune: bool = True) -> None:
+        """Write the index when it changed; without `prune` the entries this call did not look at stay."""
+        if self.context is None:
+            return
+        entries = self.kept if prune else {**self.known, **self.kept}
+        if entries == self.known:
+            return
+        try:
+            with locked(self.location, self.path):
+                atomic_write(self.path, json.dumps({"schemaVersion": INDEX_SCHEMA_VERSION, "context": self.context,
+                                                    "entries": entries}, ensure_ascii=False,
+                                                   separators=(",", ":")).encode("utf-8"), durable=False)
+        except (ContractError, OSError, ValueError):
+            pass  # The read itself succeeded; the next call derives the facts again.

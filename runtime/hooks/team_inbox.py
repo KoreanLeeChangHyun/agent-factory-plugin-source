@@ -67,16 +67,56 @@ def pending_seen(run_directory):
     return seen
 
 
-def queued(inbox, seen):
+def queued(inbox, seen, run_directory=None):
+    """Queued messages not yet seen, each read whole. With `run_directory` (callers hold its lock) a message file
+    that was not queued when last read and has not changed since is not read again (`INDEX`)."""
     values = []
     if not inbox.is_dir():
         return values
+    known = read_index(run_directory) if run_directory is not None else {}
+    scanned = {}
     for path in sorted(inbox.glob("msg-*.json")):
+        try:
+            info = path.stat()
+        except OSError:
+            continue
+        signature = [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+        cached = known.get(path.name)
+        if isinstance(cached, dict) and cached.get("signature") == signature and cached.get("status") != "queued":
+            scanned[path.name] = cached
+            continue  # Unchanged and not queued: it is not delivered here, as when it was read.
         with contextlib.suppress(OSError, ValueError):
             value = json.loads(path.read_text(encoding="utf-8"))
-            if value.get("status") == "queued" and value.get("id") not in seen:
+            status = value.get("status")
+            scanned[path.name] = {"signature": signature, "status": status if isinstance(status, str) else None}
+            if status == "queued" and value.get("id") not in seen:
                 values.append(value)
+    if run_directory is not None and scanned != known:
+        write_index(run_directory, scanned)
     return values
+
+
+# Per run: the inbox files this run's deliveries last read, with their identity and status. A cache only.
+INDEX = ".team-inbox-index.json"
+
+
+def read_index(run_directory):
+    with contextlib.suppress(OSError, ValueError):
+        value = json.loads((run_directory / INDEX).read_text(encoding="utf-8"))
+        if isinstance(value, dict) and value.get("schemaVersion") == 1 and isinstance(value.get("files"), dict):
+            return value["files"]
+    return {}
+
+
+def write_index(run_directory, files):
+    temporary = run_directory / f".{INDEX}.{os.getpid()}.tmp"
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump({"schemaVersion": 1, "files": files}, stream, separators=(",", ":"))
+        os.replace(temporary, run_directory / INDEX)
+    with contextlib.suppress(OSError):
+        temporary.unlink()
 
 
 def delimited(text):
@@ -136,7 +176,7 @@ def collect(state_path, limit=LIMIT):
     """Queued messages for this run that it has not seen, rendered; nothing is marked yet."""
     run_directory, _agent, inbox = locate(state_path)
     with locked(run_directory):
-        return render(queued(inbox, pending_seen(run_directory)), limit)
+        return render(queued(inbox, pending_seen(run_directory), run_directory), limit)
 
 
 def mark(state_path, ids, via):
@@ -160,7 +200,7 @@ def take(state_path, via, limit=LIMIT):
     """Collect and mark in one locked step, so parallel hooks never deliver a message twice."""
     run_directory, _agent, inbox = locate(state_path)
     with locked(run_directory):
-        text, ids = render(queued(inbox, pending_seen(run_directory)), limit)
+        text, ids = render(queued(inbox, pending_seen(run_directory), run_directory), limit)
         mark(state_path, ids, via)
     return text, ids
 

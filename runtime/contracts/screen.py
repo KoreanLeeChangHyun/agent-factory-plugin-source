@@ -16,6 +16,11 @@ project's runtime directory (`~/.agent-factory/projects/<id>/screen/`); the exte
   (`features`, from `FEATURES`). A reader that needs one treats a snapshot without it as written by an older plugin:
   `store.stale` rebuilds it, and an extension whose plugin cannot provide it says the versions do not match instead of
   drawing nothing. `workflowParent`: every project workflow carries `parent` (the Main run, or null when none).
+- Performance D1 (2026-12-08): the `tasks` list is rewritten only when more than its runs' changing fields
+  (`screen.tasks.VOLATILE`, a heartbeat's `updatedAt`) changed. Their newer values and the list's freshness are in
+  `tasks-live.json` beside it (kind `tasks-live`, `base`: the `tasks.json` revision they apply to, `fields`, `runs`:
+  `{"<agent>/<run>": {field: value}}` for the runs that changed since). A reader merges them (`screen.tasks.merged`,
+  the extension's `mergeTasks`); a live file of another base is not merged. It is a companion file, not a kind.
 - Judgement values come from `contracts.status` (`judgement`), the same functions the commands use.
 - Reading without asking (unit E4): an agent's snapshots are behind while its change mark `.changes/agent.<id>` exists
   (every session or run state write leaves one until a publish takes it). Otherwise a current agent snapshot is read

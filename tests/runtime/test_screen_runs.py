@@ -10,6 +10,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import runtime_test_home  # noqa: F401  Isolate all runtime writes from the real home.
 from screen import project, runs, store
@@ -185,6 +186,46 @@ class RunProjectionTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             runs.find_runs(self.project, agents=["other"], messages=["m3"])
         self.assertEqual(runs.find_runs(self.project, agents=["other"], report_parents=["run-x"])["reports"], {})
+
+    def test_find_runs_from_the_request_index_gives_what_reading_every_request_gives(self):
+        """Performance D1: `find_runs` (request facts kept in `.request-index.json`) and the full read of the requests
+        (`_find_runs_read`, the earlier implementation) find the same runs, also after records change."""
+        report = "[Engine workflow result — not a new Human request]\n" + json.dumps({"parentRunId": "run-20261201T000000Z-a"})
+
+        def both(agents, messages=(), parents=()):
+            indexed = runs.find_runs(self.project, agents=agents, messages=messages, report_parents=parents)
+            again = runs.find_runs(self.project, agents=agents, messages=messages, report_parents=parents)
+            full = runs._find_runs_read(self.location, list(agents), list(messages), set(parents))
+            self.assertEqual(indexed, again)
+            self.assertEqual(indexed, full)
+            return indexed
+
+        with mock.patch.object(store, "RACY_NS", 0):
+            self.session("main", role="main")
+            self.session("main-c1", role="main")
+            self.add_run("main", "run-20261201T000000Z-a", request="Hello\n[Message reference: m1; receivedAt: x]\n"
+                                                              "[Message reference: m4; receivedAt: y]")
+            self.add_run("main-c1", "run-20261201T010000Z-b", request=report)
+            self.add_run("main-c1", "run-20261201T020000Z-c", request="[Message reference: m2; receivedAt: x]")
+            agents = ["main", "main-c1"]
+            self.assertEqual(sorted(both(agents, ["m1", "m2", "m4", "missing"])["messages"]), ["m1", "m2", "m4"])
+            self.assertEqual(both(agents, [], ["run-20261201T000000Z-a"])["reports"]["run-20261201T000000Z-a"]["runId"],
+                             "run-20261201T010000Z-b")
+            self.assertTrue((self.location.screen_root / runs.REQUEST_INDEX).is_file())
+            # A changed request, a new run and a reference form the index does not keep.
+            self.add_run("main-c1", "run-20261201T020000Z-c", request="[Message reference: m3; receivedAt: x]")
+            self.add_run("main", "run-20261201T030000Z-d", request="[Message reference: m2; receivedAt: z]")
+            self.assertEqual(both(agents, ["m2", "m3"])["messages"],
+                             {"m2": {"agentId": "main", "runId": "run-20261201T030000Z-d"},
+                              "m3": {"agentId": "main-c1", "runId": "run-20261201T020000Z-c"}})
+            self.add_run("main", "run-20261201T040000Z-e", request="[Message reference: odd ref; receivedAt: z]")
+            self.assertEqual(both(agents, ["odd ref"])["messages"]["odd ref"]["runId"], "run-20261201T040000Z-e")
+            # An unreadable record still stops a message search, as the full read does.
+            (self.agents / "main" / "runs" / "run-20261201T000000Z-a" / "request.md").unlink()
+            with self.assertRaises(ContractError):
+                runs.find_runs(self.project, agents=["main"], messages=["m9"])
+            with self.assertRaises(ContractError):
+                runs._find_runs_read(self.location, ["main"], ["m9"], set())
 
     def test_loop_state_paths_and_the_project_workflow_settings(self):
         path = self.loop("worker", "loop-1", workflow={"id": "flow", "tasks": [{"id": "a"}, {"id": "b"}]},

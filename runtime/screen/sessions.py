@@ -14,10 +14,14 @@ starts one process per refresh instead of one per session. Each entry carries:
 - `joinedChat`: when the session joined a conductor chat as its owner (the owner set's `joined`), that chat's primary
   session.
 
-Snapshots that are missing or stale are rewritten first, as `screen.py refresh` would; nothing else is written.
+Snapshots that are missing or stale are rewritten first, as `screen.py refresh` would. Besides them only the index of
+the facts read from the session and run records is written (`screen/.sessions-index.json`, `screen.store.RecordIndex`,
+performance D1): each session's role, model and conversation, and the runs each Main's first requests come from, kept
+with the identity of every file they were read from, so a call reads only the records that changed.
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +31,9 @@ from storage.files import AGENT_ID, safe_read_json
 
 # The first runs whose requests are given: enough to pass a background notification that opened a conversation.
 FIRST_REQUESTS = 3
+INDEX = ".sessions-index.json"
+# The session fields this list reads.
+SESSION_KEYS = ("role", "model", "conversationId", "conversationStartedAt")
 
 
 def _snapshot(location: store.Location, agent_id: str) -> dict[str, Any]:
@@ -57,46 +64,91 @@ def _boundary(started: Any) -> str:
     return "run-" + parsed.strftime("%Y%m%dT%H%M%S") if parsed else ""
 
 
-def _first_requests(directory: Path, session: dict[str, Any]) -> list[dict[str, Any]]:
+def _first_runs(directory: Path, session: dict[str, Any], ids: list[str], read) -> list[dict[str, Any]]:
     """The first runs of the current conversation (of the newest one when the current has no run), oldest first.
 
     Run ids sort by time and a conversation's runs follow its start, so only runs from that start are read, and only
-    until enough are found; a session with many runs is not read in full."""
-    runs = directory / "runs"
-    if not runs.is_dir() or runs.is_symlink():
-        return []
-    ids = sorted(item.name for item in runs.iterdir() if item.is_dir() and not item.is_symlink())
+    until enough are found; a session with many runs is not read in full. `read(run_id)` reads one run's state."""
     current = _conversation(session)
     boundary = _boundary(session.get("conversationStartedAt")) if current else ""
     chosen = []
     for run_id in ids:
         if run_id < boundary:
             continue
-        state = _state(directory, run_id)
+        state = read(run_id)
         if state and _conversation(state) == current:
             chosen.append(state)
             if len(chosen) == FIRST_REQUESTS:
                 break
     if not chosen:
         # The current conversation has no run yet: the newest conversation's first runs, read back from the newest.
-        newest = next((state for state in map(lambda run_id: _state(directory, run_id), reversed(ids)) if state), None)
+        newest = next((state for state in map(read, reversed(ids)) if state), None)
         if newest is None:
             return []
         for run_id in reversed(ids):
-            state = _state(directory, run_id)
+            state = read(run_id)
             if state is None:
                 continue
             if _conversation(state) != _conversation(newest):
                 break
             chosen.insert(0, state)
         chosen = chosen[:FIRST_REQUESTS]
-    entries = []
-    for state in chosen:
-        options = state.get("executionOptions")
-        entries.append({"runId": state.get("runId"), "taskMode": state.get("taskMode"),
-                        "goalMode": isinstance(options, dict) and options.get("goalMode") is True,
-                        "request": history._text(directory / "runs" / str(state.get("runId")) / "request.md")})
-    return entries
+    return chosen
+
+
+def _entries(directory: Path, chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The request entries of the chosen runs; the request texts are read on every call."""
+    return [{"runId": item.get("runId"), "taskMode": item.get("taskMode"), "goalMode": item.get("goalMode") is True,
+             "request": history._text(directory / "runs" / str(item.get("runId")) / "request.md")} for item in chosen]
+
+
+def _chosen(state: dict[str, Any]) -> dict[str, Any]:
+    """What an entry takes from a chosen run's state."""
+    options = state.get("executionOptions")
+    return {"runId": state.get("runId"), "taskMode": state.get("taskMode"),
+            "goalMode": isinstance(options, dict) and options.get("goalMode") is True}
+
+
+def _first_requests(directory: Path, session: dict[str, Any],
+                    index: store.RecordIndex | None = None) -> list[dict[str, Any]]:
+    """The first runs' request entries of the session's conversation (`_first_runs`); with an index, the runs are
+    taken from it while the run folders, the session's conversation and every state read for them are unchanged."""
+    runs = directory / "runs"
+    if not runs.is_dir() or runs.is_symlink():
+        return []
+    ids = store.run_folders(runs)
+    if index is None:
+        return _entries(directory, [_chosen(state) for state in _first_runs(directory, session, ids,
+                                                                              lambda run_id: _state(directory, run_id))])
+    key = f"r:{directory.name}"
+    basis = [_conversation(session), session.get("conversationStartedAt") if _conversation(session) else None,
+             store.listing(ids)]
+    known = index.entry(key)
+    if known is not None and known.get("basis") == basis and isinstance(known.get("reads"), dict) \
+            and isinstance(known.get("chosen"), list):
+        try:
+            current = all(store.file_stamp(runs / run_id / "state.json") == found
+                          for run_id, found in known["reads"].items())
+        except OSError:
+            current = False
+        if current:
+            index.kept[key] = known
+            return _entries(directory, known["chosen"])
+    at, reads, unstamped = time.time_ns(), {}, []
+
+    def read(run_id: str) -> dict[str, Any] | None:
+        if run_id not in reads:
+            try:
+                reads[run_id] = store.file_stamp(runs / run_id / "state.json")
+            except OSError:
+                reads[run_id] = None
+                unstamped.append(run_id)  # Read as before, but nothing is kept without the file's identity.
+        return _state(directory, run_id)
+
+    chosen = [_chosen(state) for state in _first_runs(directory, session, ids, read)]
+    if not unstamped:
+        index.keep(key, {"at": at, "basis": basis, "reads": reads, "chosen": chosen}, reads.values())
+    return _entries(directory, chosen)
 
 
 def _last_activity(snapshot: dict[str, Any]) -> str | None:
@@ -127,9 +179,32 @@ def _joined(document: dict[str, Any]) -> dict[str, str]:
             for agent_id in (chat.get("joined") if isinstance(chat.get("joined"), list) else []) if isinstance(agent_id, str)}
 
 
+def _session(index: store.RecordIndex | None, directory: Path) -> dict[str, Any]:
+    """The session fields this list reads (`SESSION_KEYS`), from the index while `session.json` is unchanged."""
+    if index is None:
+        return history._session(directory)
+    key, path = f"s:{directory.name}", directory / "session.json"
+    try:
+        found = store.file_stamp(path)
+    except OSError:
+        return history._session(directory)
+    known = index.entry(key)
+    if known is not None and known.get("stamp") == found and isinstance(known.get("fields"), dict):
+        index.kept[key] = known
+        return known["fields"]
+    at = time.time_ns()
+    session = history._session(directory)
+    fields = {name: session[name] for name in SESSION_KEYS if name in session}
+    index.keep(key, {"at": at, "stamp": found, "fields": fields}, [found])
+    return fields
+
+
 def sessions(project_root) -> dict[str, Any]:
     publish.publish_changes(project_root)
     location = store.locate(project_root)
+    index = store.RecordIndex(location, INDEX) if store.index_chain_safe(location) else None
+    if index is not None and not index.usable:
+        index = None
     shown = _project(location)
     helpers, joined = _helpers(shown), _joined(shown)
     working: dict[str, bool] = {}
@@ -145,7 +220,7 @@ def sessions(project_root) -> dict[str, Any]:
     for directory in sorted(location.agents_root.iterdir(), key=lambda path: path.name):
         if not AGENT_ID.fullmatch(directory.name) or not directory.is_dir() or directory.is_symlink():
             continue
-        session = history._session(directory)
+        session = _session(index, directory)
         if session.get("role") != "main":
             continue
         snapshot = _snapshot(location, directory.name)
@@ -159,8 +234,10 @@ def sessions(project_root) -> dict[str, Any]:
             "active": bool(snapshot.get("activeRunCount")),
             "waiting": bool(snapshot.get("openDecision") or snapshot.get("questions") or judgement.get("decisionOpen")),
             "lastActivity": _last_activity(snapshot),
-            "requests": _first_requests(directory, session),
+            "requests": _first_requests(directory, session, index),
             "workingHelpers": sum(1 for helper in owned if helper_working(helper)),
             **({"joinedChat": joined[directory.name]} if directory.name in joined else {}),
         })
+    if index is not None:
+        index.save()
     return {"schemaVersion": 1, "kind": "screen-sessions", "sessions": entries}

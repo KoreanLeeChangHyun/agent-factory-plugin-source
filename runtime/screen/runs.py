@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import time
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -278,9 +280,84 @@ def runs(project_root, *, runs_asked: Iterable[str] = (), latest: Iterable[str] 
 def _run_names(location: store.Location, agent_id: str) -> list[str]:
     runs = location.agents_root / agent_id / "runs"
     try:
-        return sorted(item.name for item in runs.iterdir() if item.is_dir() and not item.is_symlink() and MANAGED_ID.match(item.name))
+        return [name for name in store.run_folders(runs) if MANAGED_ID.match(name)]
     except FileNotFoundError:
         return []
+
+
+# The message references an index keeps per request: the only form a queue reference takes (`message:<id>`).
+_REFERENCE = re.compile(r"\[Message reference: ([A-Za-z0-9][A-Za-z0-9_-]*); receivedAt:")
+_REFERENCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
+REQUEST_INDEX = ".request-index.json"
+
+
+def _request_facts(directory: Path, agent_id: str, run_id: str) -> dict[str, Any]:
+    """What a search needs from one run: whether its record is readable and names it (`ok`), the message references its
+    request carries (`refs`) and the run an engine report in it continues (`parent`)."""
+    request = _text_file(directory / "request.md", REQUEST_LIMIT)
+    state = read_record(directory / "state.json")
+    text = request.get("text") or ""
+    parent = None
+    marker, _, rest = text.partition("\n")
+    if marker == REPORT_MARKER:
+        try:
+            value = json.loads(rest.split("\n", 1)[0]).get("parentRunId")
+        except (ValueError, AttributeError):
+            value = None
+        parent = value if isinstance(value, str) else None
+    return {"ok": state is not None and state.get("agentId") == agent_id and state.get("runId") == run_id
+            and request.get("text") is not None,
+            "refs": sorted(set(_REFERENCE.findall(text))), "parent": parent}
+
+
+class _Requests:
+    """The request facts of the searched runs, from the index while a run's request and state are unchanged."""
+
+    def __init__(self, location: store.Location, agents: list[str]):
+        self.location, self.agents, self.visited = location, set(agents), set()
+        self.index = store.RecordIndex(location, REQUEST_INDEX) if store.index_chain_safe(location) else None
+        if self.index is not None and not self.index.usable:
+            self.index = None
+        self.linked: dict[str, bool] = {}
+
+    def _linked(self, agent_id: str) -> bool:
+        """A linked agent or runs folder: its files are read as they are (`_text_file` refuses the link)."""
+        if agent_id not in self.linked:
+            folder = self.location.agents_root / agent_id
+            self.linked[agent_id] = os.path.islink(folder) or os.path.islink(folder / "runs")
+        return self.linked[agent_id]
+
+    def facts(self, agent_id: str, run_id: str) -> dict[str, Any]:
+        directory = self.location.agents_root / agent_id / "runs" / run_id
+        key = f"{agent_id}/{run_id}"
+        self.visited.add(key)
+        if self.index is None or self._linked(agent_id):
+            return _request_facts(directory, agent_id, run_id)
+        try:
+            stamps = [store.file_stamp(directory / "request.md"), store.file_stamp(directory / "state.json")]
+        except OSError:
+            return _request_facts(directory, agent_id, run_id)
+        known = self.index.entry(key)
+        if known is not None and known.get("stamps") == stamps and isinstance(known.get("facts"), dict):
+            self.index.kept[key] = known
+            return known["facts"]
+        at = time.time_ns()
+        facts = _request_facts(directory, agent_id, run_id)
+        self.index.keep(key, {"at": at, "stamps": stamps, "facts": facts}, stamps)
+        return facts
+
+    def save(self, listed: dict[str, list[str]]) -> None:
+        """Keep the entries of the agents not searched and of the searched agents' runs that still exist."""
+        if self.index is None:
+            return
+        kept = self.index.kept
+        for key, entry in self.index.known.items():
+            agent_id, _, run_id = key.partition("/")
+            if key in kept:
+                continue
+            if agent_id not in self.agents or (run_id in listed.get(agent_id, ()) and key not in self.visited):
+                kept[key] = entry
+        self.index.save()
 
 
 def find_runs(project_root, *, agents: Iterable[str] = (), messages: Iterable[str] = (),
@@ -288,15 +365,48 @@ def find_runs(project_root, *, agents: Iterable[str] = (), messages: Iterable[st
     """The runs of these Main sessions, searched in the order given (the client's session list), whose requests carry
     the message references (the first run wins) or are the engine reports continuing the given runs (the latest wins).
     A run searched for a message reference must have a readable state naming it and a request: an unreadable record is
-    no proof that the message was never accepted (`messageAcceptances`)."""
+    no proof that the message was never accepted (`messageAcceptances`).
+
+    Each run's facts come from the request index (`screen/.request-index.json`, performance D1) while its request and
+    state files are unchanged; a message reference of another form than the queue's IDs reads the requests again."""
     location = store.locate(project_root)
     agents, messages, wanted = list(agents), list(messages), set(report_parents)
     for agent_id in agents:
         if not AGENT_ID.fullmatch(agent_id):
             raise ContractError("invalid_arguments", f"agent id is invalid: {agent_id}")
+    if not all(_REFERENCE_ID.match(message_id) for message_id in messages):
+        return _find_runs_read(location, agents, messages, wanted)
+    requests = _Requests(location, agents)
     found_messages: dict[str, dict[str, str]] = {}
     found_reports: dict[str, dict[str, str]] = {}
+    listed: dict[str, list[str]] = {}
     # A report starts after the run it continues, and run IDs begin with their UTC start time: older runs are skipped.
+    earliest = min(wanted) if wanted and all(_timed(run_id) for run_id in wanted) else None
+    for agent_id in agents:
+        listed[agent_id] = names = _run_names(location, agent_id)
+        for run_id in names:
+            searching_messages = [item for item in messages if item not in found_messages]
+            searching_reports = wanted and (earliest is None or run_id > earliest)
+            if not searching_messages and not searching_reports:
+                continue
+            facts = requests.facts(agent_id, run_id)
+            if searching_messages and not facts["ok"]:
+                requests.save(listed)
+                raise ContractError("run_record_invalid", f"run record is unreadable or names another run: {agent_id}/{run_id}")
+            refs = set(facts["refs"])
+            for message_id in searching_messages:
+                if message_id in refs:
+                    found_messages[message_id] = {"agentId": agent_id, "runId": run_id}
+            if searching_reports and facts["parent"] in wanted:
+                found_reports[facts["parent"]] = {"agentId": agent_id, "runId": run_id}
+    requests.save(listed)
+    return {"schemaVersion": 1, "kind": "screen-found-runs", "messages": found_messages, "reports": found_reports}
+
+
+def _find_runs_read(location: store.Location, agents: list[str], messages: list[str], wanted: set[str]) -> dict[str, Any]:
+    """`find_runs` reading every searched request (a message reference the index does not keep)."""
+    found_messages: dict[str, dict[str, str]] = {}
+    found_reports: dict[str, dict[str, str]] = {}
     earliest = min(wanted) if wanted and all(_timed(run_id) for run_id in wanted) else None
     for agent_id in agents:
         for run_id in _run_names(location, agent_id):

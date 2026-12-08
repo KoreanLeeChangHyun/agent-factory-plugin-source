@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from contracts import screen as contract  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
-from screen import history, publish, run_logs, runs, sessions, store  # noqa: E402
+from screen import history, publish, store  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
 from storage.files import emit, error_document  # noqa: E402
@@ -94,6 +94,7 @@ def build_parser():
 
 def _run_logs(args, location):
     """The run-log screens' reads (`log-catalog`, `log-records`, `log-requests`)."""
+    from screen import run_logs  # Imported by the commands that use it (performance D1: CLI start).
     try:
         if args.command == "log-catalog":
             return run_logs.logs_catalog(location, analysis=args.analysis)
@@ -121,10 +122,12 @@ def main(argv=None):
         if args.command == "refresh":
             emit(publish.refresh(root, agents=[] if args.project_only else args.agent, force=args.force))
         elif args.command == "runs":
+            from screen import runs
             emit(runs.runs(root, runs_asked=args.run, latest=args.latest, sessions=args.session, loop_states=args.loop_state,
                            with_card=args.card, request=args.request, result=args.result, with_files=args.files,
                            loop=args.loop))
         elif args.command == "find-runs":
+            from screen import runs
             emit(runs.find_runs(root, agents=args.agent, messages=args.message, report_parents=args.report_parent))
         elif args.command in {"log-catalog", "log-records", "log-requests"}:
             emit(_run_logs(args, store.locate(root)))
@@ -132,6 +135,7 @@ def main(argv=None):
             emit(publish.history_page(root, args.agent, before=args.before, limit=None if args.all else args.limit,
                                       conversation=args.conversation))
         elif args.command == "sessions":
+            from screen import sessions
             emit(sessions.sessions(root))
         elif args.command == "conversations":
             emit(history.conversation_requests(store.locate(root), args.agent))

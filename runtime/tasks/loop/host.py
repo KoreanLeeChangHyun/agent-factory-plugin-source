@@ -60,6 +60,10 @@ TRANSIENT_RETRY_LIMIT = 10
 CHILD_STDERR_LOG_CHARS = 2000
 # How often the driver asks exec to reconcile a child whose worker may have died.
 STALE_CHECK_SECONDS = 30.0
+# The driver's reconcile cycle. While a loop only waits for a running child, a write to the loop's or the child's
+# state file wakes the driver at once (`system.watch`); both files are still compared every cycle, so a missed
+# notification is seen within one cycle. Without a watch the driver reconciles every cycle as before.
+RECONCILE_SECONDS = 2.0
 # One bounded wait budget per task, retained across driver restarts/reconcile.
 INTEGRATION_WAIT_ATTEMPTS = 150
 INTEGRATION_WAIT_ERRORS = {"task_target_busy", "task_workspace_busy", "lock_busy"}
@@ -107,7 +111,8 @@ BOUND = {
         "handoff_bundle", "handoff_loop",
     ),
     "driver": (
-        "settle_stale_child", "drive_loop", "replace_driver", "stop_retrying", "stop_on_error", "driverless",
+        "settle_stale_child", "drive_loop", "waits_for_child", "await_change", "replace_driver", "stop_retrying",
+        "stop_on_error", "driverless",
         "heal_loop", "sweep_loop", "driver_running", "ensure_driver", "launch_driver",
     ),
 }
@@ -120,7 +125,7 @@ PLAIN = {
         "now", "role_model_options", "observed_task_status", "revision_pause", "assigned_agent",
     ),
     "driver": (
-        "driver_command",
+        "driver_command", "open_watch", "waited_files", "status_hint", "wait_basis",
     ),
 }
 _MODULES = {"client": client, "state": state, "assignment": assignment, "start": start, "reconcile": reconcile,

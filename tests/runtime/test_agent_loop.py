@@ -291,7 +291,9 @@ class AgentLoopContractTests(unittest.TestCase):
     def drive(self, started, on_sleep):
         args = self.agent_loop.build_parser().parse_args(["drive", "--project-root", str(self.root),
             "--work-agent", "work-agent", "--loop-id", started["loopId"]])
-        with mock.patch.object(self.agent_loop.time, "sleep", side_effect=on_sleep):
+        # Without a file watch the driver reconciles every cycle; these tests advance the fake runs at each sleep.
+        with mock.patch.object(self.agent_loop.time, "sleep", side_effect=on_sleep), \
+             mock.patch.object(self.agent_loop, "open_watch", return_value=None):
             return self.agent_loop.drive_loop(args)
 
     def extend_revisions(self, started, actor="human", evidence="Human asked for one more round", additional="1"):
@@ -1087,7 +1089,8 @@ class AgentLoopContractTests(unittest.TestCase):
         def complete_active(_seconds):
             state = json.loads(Path(started["statePath"]).read_text())
             self.runtime.complete_work("work-agent", state["latestWorkRunId"])
-        with mock.patch.object(self.agent_loop.time, "sleep", side_effect=complete_active):
+        with mock.patch.object(self.agent_loop.time, "sleep", side_effect=complete_active), \
+             mock.patch.object(self.agent_loop, "open_watch", return_value=None):
             ended = self.agent_loop.drive_loop(args)
         self.assertEqual(ended["status"], "completed")
         self.assertEqual(len(self.runtime.dispatches), 2)

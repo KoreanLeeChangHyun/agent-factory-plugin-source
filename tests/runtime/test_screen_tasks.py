@@ -297,6 +297,69 @@ class TaskListSnapshotTests(unittest.TestCase):
         self.add_run("bystander", "b2", role="main")
         self.assertNotIn("tasks.json", [item["path"] for item in publish.publish_changes(self.project)])
 
+    def test_changing_run_fields_go_to_the_live_file_and_merge_into_the_full_list(self):
+        """Performance D1: a heartbeat (a run's `updatedAt`) rewrites only `tasks-live.json`; `tasks.json` with it merged
+        (`tasks.merged`, as the extension reads) is the list a full write gives, at each step."""
+        parent = self.main_run()
+        self.loop("worker", "loop", status="active", phase="work", workAgentId="worker", parentStatePath=str(parent),
+                  workflow={"id": WORKFLOW, "title": "Brief", "tasks": [{"id": "task", "title": "One"}, {"id": "two"}]},
+                  dispatchHistory=[{"workflowId": WORKFLOW, "taskId": "task", "agentId": "worker", "runId": "w1",
+                                    "role": "work"},
+                                   {"workflowId": WORKFLOW, "taskId": "two", "agentId": "worker", "runId": "w2",
+                                    "role": "work"}])
+        binding = {"role": "work", "parentAgentId": "main", "parentRunId": "original", "status": "running"}
+        first = self.add_run("worker", "w1", taskBinding={"workflowId": WORKFLOW, "taskId": "task"},
+                             updatedAt="2026-12-08T00:00:00Z", **binding)
+        self.add_run("worker", "w2", taskBinding={"workflowId": WORKFLOW, "taskId": "two"}, **binding)
+        path, live = self.location.path("tasks"), self.location.screen_root / tasks.LIVE
+        header = set(contract.HEADER) | {"features"}
+
+        def full_list():
+            return tasks.build(self.location)[0]
+
+        def shown():
+            document = tasks.merged(store.read(path), tasks.read_live(self.location))
+            return {key: value for key, value in document.items() if key not in header}
+
+        written = tasks.publish(self.location)
+        self.assertEqual(shown(), full_list())
+        self.assertEqual(tasks.read_live(self.location)["runs"], {})
+        self.assertEqual(tasks.read_live(self.location)["base"], written["revision"])
+        inode = path.stat().st_ino
+        state = json.loads(first.read_text())
+        for value in ("2026-12-08T00:00:05Z", "2026-12-08T00:00:10Z"):  # Heartbeats.
+            atomic_write_json(first, {**state, "updatedAt": value})
+            again = tasks.publish(self.location)
+            self.assertTrue(again["unchanged"])
+            self.assertEqual((again["revision"], path.stat().st_ino), (written["revision"], inode))
+            self.assertEqual(tasks.read_live(self.location)["runs"], {"worker/w1": {"updatedAt": value}})
+            self.assertEqual(shown(), full_list())
+        # A field that appears, and one that goes away, are changes of the changing fields too.
+        second = self.agents / "worker" / "runs" / "w2" / "state.json"
+        atomic_write_json(second, {**json.loads(second.read_text()), "updatedAt": "2026-12-08T00:00:11Z"})
+        tasks.publish(self.location)
+        self.assertEqual(shown(), full_list())
+        atomic_write_json(first, {key: value for key, value in state.items() if key != "updatedAt"})
+        tasks.publish(self.location)
+        self.assertEqual(tasks.read_live(self.location)["runs"]["worker/w1"], {})
+        self.assertEqual(shown(), full_list())
+        # Anything else rewrites the list, whose changing fields are then current, and empties the live file.
+        atomic_write_json(first, {**state, "status": "completed", "updatedAt": "2026-12-08T00:01:00Z"})
+        rewritten = tasks.publish(self.location)
+        self.assertEqual(rewritten["revision"], written["revision"] + 1)
+        self.assertEqual({key: value for key, value in store.read(path).items() if key not in header}, full_list())
+        self.assertEqual((tasks.read_live(self.location)["base"], tasks.read_live(self.location)["runs"]),
+                         (rewritten["revision"], {}))
+        self.assertEqual(shown(), full_list())
+        # The live file's freshness is the list's: an active loop keeps it fresh, `stale` reads it, and a live file of
+        # another revision is not merged.
+        self.assertFalse(tasks.stale(self.location))
+        self.assertIsNotNone(tasks.read_live(self.location)["freshUntil"])
+        older = {**tasks.read_live(self.location), "base": rewritten["revision"] - 1, "runs": {"worker/w1": {}}}
+        self.assertEqual(tasks.merged(store.read(path), older), store.read(path))
+        live.unlink()
+        self.assertEqual(shown(), full_list())
+
     def test_refresh_writes_a_missing_list_and_show_reads_it(self):
         screen_changes.take(self.location.runtime_root)
         self.assertIn("tasks.json", [item["path"] for item in publish.refresh(self.project)["written"]])

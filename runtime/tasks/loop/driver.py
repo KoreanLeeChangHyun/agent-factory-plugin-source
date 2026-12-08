@@ -7,12 +7,82 @@ or a detached session), its restart after a plugin update, and healing or sweepi
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
+
+from system import watch as file_watch
+
+
+def open_watch():
+    """The file watch a driver waits on, or None where the OS offers none (the driver then reconciles each cycle)."""
+    return file_watch.open_watch()
+
+
+def waited_files(path: Path, child: Any) -> list[Path]:
+    """The loop state and, while a child runs, the child's run state: the files a reconcile result depends on."""
+    files = [path]
+    if isinstance(child, dict) and child.get("agentId") and child.get("runId"):
+        # <agents>/<work agent>/loops/<loop>/state.json -> <agents>/<child agent>/runs/<run>/state.json
+        files.append(path.parents[3] / str(child["agentId"]) / "runs" / str(child["runId"]) / "state.json")
+    return files
+
+
+def waits_for_child(host, observed: dict[str, Any], child: Any) -> bool:
+    """Whether a reconcile found the loop only waiting for the same running child it read before."""
+    current = observed.get("currentChild")
+    return (observed.get("status") == "active" and isinstance(child, dict) and isinstance(current, dict)
+            and current.get("status") not in host.CHILD_TERMINAL
+            and current.get("agentId") == child.get("agentId") and current.get("runId") == child.get("runId"))
+
+
+def status_hint(path: Path) -> Any:
+    """The status a run state file records, as a wake hint only: exec's status read still decides. A running
+    worker rewrites its state for usage and progress, which never changes what a waiting loop does."""
+    try:
+        value = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return ("unreadable", file_watch.signature(path))
+    return value.get("status") if isinstance(value, dict) else ("invalid", file_watch.signature(path))
+
+
+def wait_basis(files: list[Path]) -> tuple[Any, Any]:
+    """What a waiting loop's next reconcile depends on: the loop state file and the child's recorded status."""
+    return file_watch.signature(files[0]), status_hint(files[1]) if len(files) > 1 else None
+
+
+def await_change(host, watch, files: list[Path], before: tuple[Any, Any], stale_at: float, earliest: float) -> str:
+    """Wait until the loop state or the child's status differs from `before` ("changed"), the stale-child check is
+    due ("stale") or a plugin update removed this driver's copy ("replaced").
+
+    A notification wakes the wait at once; every RECONCILE_SECONDS both are compared anyway, so a lost
+    notification costs at most the old cycle. A change is reconciled no earlier than `earliest`, so the driver
+    never calls exec more often than its cycle did."""
+    for file in files:
+        watch.add(file.parent, (file.name,))
+    child_signature = None
+    while True:
+        changed = file_watch.signature(files[0]) != before[0]
+        if not changed and len(files) > 1:
+            current = file_watch.signature(files[1])
+            if current != child_signature:
+                child_signature = current
+                changed = status_hint(files[1]) != before[1]
+        if changed:
+            delay = earliest - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            return "changed"
+        if host.installed_script(host.LOOP_SCRIPT) != host.LOOP_SCRIPT:
+            return "replaced"
+        remaining = stale_at - time.monotonic()
+        if remaining <= 0:
+            return "stale"
+        watch.wait(min(host.RECONCILE_SECONDS, remaining))
 
 
 def settle_stale_child(host, root: Path, observed: dict[str, Any]) -> None:
@@ -35,56 +105,79 @@ def drive_loop(host, args):
     root = host.runs.resolve_project_root(args.project_root)
     path, _ = host.read_state(root, args.work_agent, args.loop_id)
     with host.runs.file_lock(path.parent / ".driver.lock"):
-        next_stale_check = time.monotonic() + host.STALE_CHECK_SECONDS
-        # Consecutive failures of one transient code since the last successful reconcile.
+        watch = host.open_watch()
+        try:
+            ended = _drive(host, args, root, path, watch)
+        finally:
+            if watch is not None:
+                watch.close()
+    if isinstance(ended, Path):
+        return host.replace_driver(args, path, ended)
+    return ended
+
+
+def _drive(host, args, root: Path, path: Path, watch) -> dict[str, Any] | Path:
+    """Reconcile until the loop stops (its public state) or a plugin update removed this copy (the replacement)."""
+    next_stale_check = time.monotonic() + host.STALE_CHECK_SECONDS
+    # Consecutive failures of one transient code since the last successful reconcile.
+    streak_code, streak = None, 0
+    while True:
+        state = host.runs.safe_read_json(path)
+        if state["status"] != "active":
+            return host.public_state(state)
+        replacement = host.installed_script(host.LOOP_SCRIPT)
+        if replacement != host.LOOP_SCRIPT:
+            # A plugin update removed this driver's copy; its lazily imported modules are gone too.
+            break
+        # Read before the reconcile, so a change written while it runs is still seen afterwards.
+        child = state.get("currentChild")
+        files = host.waited_files(path, child)
+        before = host.wait_basis(files) if watch is not None else None
+        reconciled_at = time.monotonic()
+        try:
+            result = host.reconcile_loop(args)
+        except (host.runs.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            # Preserve the exact recovery point. Never retry an uncertain dispatch.
+            with host.runs.file_lock(path.parent / ".loop.lock"):
+                state = host.runs.safe_read_json(path)
+                if state["status"] == "cancelled":
+                    return host.public_state(state)
+                code = getattr(error, "code", "driver_error")
+                if state.get("lifecycleVersion") and code in (host.INTEGRATION_WAIT_ERRORS | host.TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                    streak = streak + 1 if code == streak_code else 1
+                    streak_code = code
+                    attempts = (state.get("recovery") or {}).get("attempts", 0) + 1
+                    delay = min(30, 2 ** min(attempts, 5))
+                    state["recovery"] = {"code": code, "message": str(error), "attempts": attempts,
+                                         "consecutiveAttempts": streak,
+                                         "observedAt": host.now(), "backoffSeconds": delay,
+                                         "nextAction": "Observe accepted dispatch identity, then reconcile the same durable graph",
+                                         "pendingDispatchId": (state.get("pendingDispatch") or {}).get("dispatchId")}
+                    state.update(status="active", controlPlaneError=None)
+                    # Integration waits keep their own per-task budget (INTEGRATION_WAIT_ATTEMPTS).
+                    if code not in host.INTEGRATION_WAIT_ERRORS and streak >= host.TRANSIENT_RETRY_LIMIT:
+                        return host.stop_retrying(path, state, code, error, streak)
+                    host.save_loop_state(path, state)
+                else:
+                    delay = None
+            if delay is not None:
+                time.sleep(delay)
+                continue
+            return host.stop_on_error(path, error)
         streak_code, streak = None, 0
-        while True:
-            state = host.runs.safe_read_json(path)
-            if state["status"] != "active":
-                return host.public_state(state)
-            replacement = host.installed_script(host.LOOP_SCRIPT)
-            if replacement != host.LOOP_SCRIPT:
-                # A plugin update removed this driver's copy; its lazily imported modules are gone too.
-                break
-            try:
-                result = host.reconcile_loop(args)
-            except (host.runs.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                # Preserve the exact recovery point. Never retry an uncertain dispatch.
-                with host.runs.file_lock(path.parent / ".loop.lock"):
-                    state = host.runs.safe_read_json(path)
-                    if state["status"] == "cancelled":
-                        return host.public_state(state)
-                    code = getattr(error, "code", "driver_error")
-                    if state.get("lifecycleVersion") and code in (host.INTEGRATION_WAIT_ERRORS | host.TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
-                        streak = streak + 1 if code == streak_code else 1
-                        streak_code = code
-                        attempts = (state.get("recovery") or {}).get("attempts", 0) + 1
-                        delay = min(30, 2 ** min(attempts, 5))
-                        state["recovery"] = {"code": code, "message": str(error), "attempts": attempts,
-                                             "consecutiveAttempts": streak,
-                                             "observedAt": host.now(), "backoffSeconds": delay,
-                                             "nextAction": "Observe accepted dispatch identity, then reconcile the same durable graph",
-                                             "pendingDispatchId": (state.get("pendingDispatch") or {}).get("dispatchId")}
-                        state.update(status="active", controlPlaneError=None)
-                        # Integration waits keep their own per-task budget (INTEGRATION_WAIT_ATTEMPTS).
-                        if code not in host.INTEGRATION_WAIT_ERRORS and streak >= host.TRANSIENT_RETRY_LIMIT:
-                            return host.stop_retrying(path, state, code, error, streak)
-                        host.save_loop_state(path, state)
-                    else:
-                        delay = None
-                if delay is not None:
-                    time.sleep(delay)
-                    continue
-                return host.stop_on_error(path, error)
-            streak_code, streak = None, 0
-            if result["status"] != "active":
-                return result
-            if time.monotonic() >= next_stale_check:
-                next_stale_check = time.monotonic() + host.STALE_CHECK_SECONDS
-                host.settle_stale_child(root, result)
-                host.supervise(args, args.loop_id)
-            time.sleep(2)
-    return host.replace_driver(args, path, replacement)
+        if result["status"] != "active":
+            return result
+        if watch is not None and host.waits_for_child(result, child):
+            reason = host.await_change(watch, files, before, next_stale_check, reconciled_at + host.RECONCILE_SECONDS)
+            if reason != "stale":
+                continue  # A change is reconciled now; a replacement is handed over at the loop top.
+        if time.monotonic() >= next_stale_check:
+            next_stale_check = time.monotonic() + host.STALE_CHECK_SECONDS
+            host.settle_stale_child(root, result)
+            host.supervise(args, args.loop_id)
+        if watch is None or not host.waits_for_child(result, child):
+            time.sleep(host.RECONCILE_SECONDS)
+    return replacement
 
 
 def replace_driver(host, args, path: Path, script: Path) -> dict[str, Any]:

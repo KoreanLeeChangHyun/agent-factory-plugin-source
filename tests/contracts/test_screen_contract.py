@@ -23,6 +23,7 @@ import tempfile  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
 import unittest  # noqa: E402
+from unittest import mock  # noqa: E402
 from datetime import datetime, timedelta, timezone  # noqa: E402
 
 PLUGIN = Path(__file__).resolve().parents[2]
@@ -249,6 +250,35 @@ class ScreenContractTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
         self.assertEqual(agent.publish(location, "main-one", expected_revision=first + 1)["revision"], first + 2)
 
+    def test_an_unchanged_project_wide_snapshot_is_not_written_again(self):
+        """Performance D1: a rebuild that finds the same project, tasks or catalog content keeps the published file;
+        a changed body, header or a fresh window less than half left writes it."""
+        project, _, _, location = self.project()
+        publish_all(project)
+        path = location.path("project")
+        before = path.stat().st_ino, store.read(path)
+        written = publish.publish(project, include_project=True, include_tasks=True, include_catalog=True)
+        self.assertEqual({item["kind"]: item.get("unchanged") for item in written},
+                         {"project": True, "tasks": True, "catalog": True})
+        self.assertEqual((path.stat().st_ino, store.read(path)), before)
+        shown = before[1]
+        body = {key: value for key, value in shown.items() if key not in contract.HEADER and key != "features"}
+        fresh = shown["freshUntil"] is not None
+        self.assertTrue(store.unchanged(location, "project", shown, body, fresh))
+        self.assertFalse(store.unchanged(location, "project", shown, {**body, "workflows": []}, fresh))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "pluginVersion": "0.0.0"}, body, fresh))
+        self.assertFalse(store.unchanged(location, "agent", shown, body, fresh), "agent snapshots are always written")
+        generated = store.parse_timestamp(shown["generatedAt"])
+        expiring = {**shown, "freshUntil": store.timestamp(generated + timedelta(seconds=60))}
+        self.assertFalse(store.unchanged(location, "project", expiring, body, True, now=generated))
+        self.assertTrue(store.unchanged(location, "project", {**shown, "freshUntil": store.timestamp(
+            generated + timedelta(seconds=200))}, body, True, now=generated))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "freshUntil": None}, body, True, now=generated))
+        # JSON-different values that `==` takes as equal are a change.
+        self.assertTrue(store.unchanged(location, "project", {**shown, "x": 1}, {**body, "x": 1}, fresh))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "x": 1}, {**body, "x": True}, fresh))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "x": 1}, {**body, "x": 1.0}, fresh))
+
     def test_snapshot_is_replaced_atomically(self):
         project, _, _, location = self.project()
         publish_all(project)
@@ -269,8 +299,10 @@ class ScreenContractTests(unittest.TestCase):
         thread = threading.Thread(target=reader)
         thread.start()
         try:
-            for _ in range(30):
-                publish.publish(project, include_project=True)
+            # Every write replaces the file, also one an unchanged rebuild would keep (`store.unchanged`).
+            with mock.patch.object(store, "unchanged", return_value=False):
+                for _ in range(30):
+                    publish.publish(project, include_project=True)
         finally:
             done.set()
             thread.join()

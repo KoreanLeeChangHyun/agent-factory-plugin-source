@@ -8,13 +8,14 @@ imported until an old name is used.
 from __future__ import annotations
 
 import importlib
-import importlib.abc
 import importlib.util
 import sys
 from typing import Mapping
 
 
-class _Loader(importlib.abc.Loader):
+# The import system needs only these methods; `importlib.abc` is not subclassed because importing it loads
+# `importlib.resources` (about 14 ms on every CLI start, performance D1).
+class _Loader:
     def __init__(self, target: str):
         self.target = target
 
@@ -25,7 +26,7 @@ class _Loader(importlib.abc.Loader):
         """The target module ran when it was imported under its own name."""
 
 
-class _Finder(importlib.abc.MetaPathFinder):
+class _Finder:
     def __init__(self, names: Mapping[str, str]):
         self.names = dict(names)
 

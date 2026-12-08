@@ -27,7 +27,8 @@ from storage.files import AGENT_ID
 
 def _written(document: dict[str, Any], path: Path, location: store.Location, **extra: Any) -> dict[str, Any]:
     return {"kind": document["kind"], "path": path.relative_to(location.screen_root).as_posix(),
-            "revision": document["revision"], **extra}
+            "revision": document["revision"], **({"unchanged": True} if document.get("unchanged") is True else {}),
+            **extra}
 
 
 def publish(project_root, *, agents: Iterable[str] = (), include_project: bool = False,
@@ -121,7 +122,7 @@ def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = 
     written = publish(project_root, agents=due_agents,
                       include_project="project.json" not in fresh_paths and (force or store.stale(store.read(location.path("project")))),
                       include_catalog=force or store.stale(store.read(location.path("catalog"))),
-                      include_tasks="tasks.json" not in fresh_paths and (force or store.stale(store.read(location.path("tasks")))))
+                      include_tasks="tasks.json" not in fresh_paths and (force or tasks.stale(location)))
     return {"schemaVersion": 1, "kind": "screen-refresh", "screenRoot": str(location.screen_root),
             "written": published + written, "checkedAgents": len(chosen)}
 

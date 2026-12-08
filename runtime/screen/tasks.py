@@ -30,6 +30,7 @@ import functools
 import json
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -601,9 +602,152 @@ def follows(location: store.Location, agents: Iterable[str]) -> bool:
     return bool(followed & set(agents))
 
 
+# ------------------------------------------------------------------------------------------------ changing fields
+# The run fields that change while nothing else does (performance D1, 2026-12-08): across 73 rebuilds in 4 minutes of
+# live work only a running run's `updatedAt` (its heartbeat) changed, yet each change rewrote the whole 8.7 MB list.
+# `tasks.json` is now written when anything else changes; the newer values of these fields are published in the small
+# `tasks-live.json` beside it, and a reader merges them (`merged`): the merged list is the list a full write would give.
+VOLATILE = ("updatedAt",)
+LIVE = "tasks-live.json"
+LIVE_KIND = "tasks-live"
+
+
+def _task_run_lists(body: dict[str, Any]) -> Iterable[list[Any]]:
+    for brief in body.get("briefs") or []:
+        for task in (brief.get("tasks") or []) if isinstance(brief, dict) else []:
+            if isinstance(task, dict) and isinstance(task.get("runs"), list):
+                yield task["runs"]
+
+
+def _run_key(run: dict[str, Any]) -> str:
+    return f"{run.get('agentId')}/{run.get('runId')}"
+
+
+def volatile(body: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
+    """Each listed run's changing fields; None when one run is listed with two different values (never expected)."""
+    found: dict[str, dict[str, Any]] = {}
+    for runs in _task_run_lists(body):
+        for run in runs:
+            if not isinstance(run, dict):
+                continue
+            fields = {name: run[name] for name in VOLATILE if name in run}
+            if found.setdefault(_run_key(run), fields) != fields:
+                return None
+    return found
+
+
+def stable(body: dict[str, Any]) -> dict[str, Any]:
+    """The list without the changing fields (shallow copies; the body is not changed)."""
+    def runs(items: list[Any]) -> list[Any]:
+        return [{name: value for name, value in run.items() if name not in VOLATILE} if isinstance(run, dict) else run
+                for run in items]
+
+    def task(item: Any) -> Any:
+        return {**item, "runs": runs(item["runs"])} if isinstance(item, dict) and isinstance(item.get("runs"), list) else item
+
+    def brief(item: Any) -> Any:
+        return {**item, "tasks": [task(entry) for entry in item["tasks"]]} \
+            if isinstance(item, dict) and isinstance(item.get("tasks"), list) else item
+
+    return {**body, "briefs": [brief(item) for item in body.get("briefs") or []]}
+
+
+def merged(document: dict[str, Any], live: dict[str, Any] | None) -> dict[str, Any]:
+    """The task list a reader shows: `tasks.json` with the newer changing fields of `tasks-live.json` when that names
+    this revision as its base (the extension's `ScreenClient.tasks` merges the same way)."""
+    if not live or live.get("kind") != LIVE_KIND or live.get("base") != document.get("revision") \
+            or not isinstance(live.get("runs"), dict) or not isinstance(live.get("fields"), list):
+        return document
+    names, newer = [name for name in live["fields"] if isinstance(name, str)], live["runs"]
+
+    def run(item: Any) -> Any:
+        fields = newer.get(_run_key(item)) if isinstance(item, dict) else None
+        if not isinstance(fields, dict):
+            return item
+        kept = {name: value for name, value in item.items() if name not in names or name in fields}
+        return {**kept, **{name: fields[name] for name in names if name in fields}}
+
+    def task(item: Any) -> Any:
+        return {**item, "runs": [run(entry) for entry in item["runs"]]} \
+            if isinstance(item, dict) and isinstance(item.get("runs"), list) else item
+
+    def brief(item: Any) -> Any:
+        return {**item, "tasks": [task(entry) for entry in item["tasks"]]} \
+            if isinstance(item, dict) and isinstance(item.get("tasks"), list) else item
+
+    return {**document, "briefs": [brief(item) for item in document.get("briefs") or []],
+            **({"freshUntil": live["freshUntil"]} if "freshUntil" in live else {})}
+
+
+def read_live(location: store.Location) -> dict[str, Any] | None:
+    found = store.read(location.screen_root / LIVE)
+    return found if found and found.get("kind") == LIVE_KIND else None
+
+
+def stale(location: store.Location, now=None) -> bool:
+    """`store.stale` of the task list as a reader sees it: its freshness is the live file's while that names it."""
+    shown = store.read(location.path("tasks"))
+    if shown is None or contract.compatibility(shown) != "current" or contract.missing_features(shown):
+        return True
+    return store.stale(merged(shown, read_live(location)), now)
+
+
+def _keeps(location: store.Location, shown: dict[str, Any] | None, body: dict[str, Any]) -> bool:
+    """Whether the published list differs from the rebuilt one in the changing fields only."""
+    if shown is None or contract.compatibility(shown) != "current" or contract.missing_features(shown):
+        return False
+    expected = store.header(location, "tasks", store.revision_of(shown), fresh=False)
+    if any(shown.get(name) != expected.get(name) for name in ("kind", "schemaVersion", "pluginVersion", "projectId", "features")):
+        return False
+    published = {name: value for name, value in shown.items() if name not in contract.HEADER and name != "features"}
+    return store.same_json(stable(published), stable(body))
+
+
+def _publish_live(location: store.Location, base: int, runs: dict[str, Any], fresh: bool) -> None:
+    """Write `tasks-live.json` when its base, values or freshness change (`store.unchanged`'s freshness rule)."""
+    path = location.screen_root / LIVE
+    shown = read_live(location)
+    body = {"base": base, "fields": list(VOLATILE), "runs": runs}
+    now = datetime.now(timezone.utc)
+    seconds = contract.FRESH_SECONDS["tasks"]
+    head = store.header(location, "tasks", 0, fresh=fresh, generated=now)
+    if shown is not None and all(shown.get(name) == head.get(name) for name in ("schemaVersion", "pluginVersion", "projectId")) \
+            and store.same_json({name: shown.get(name) for name in body}, body):
+        until = store.parse_timestamp(shown.get("freshUntil"))
+        if (until is not None and until - now >= timedelta(seconds=seconds / 2)) if fresh else shown.get("freshUntil") is None:
+            return
+    document = {**body, **head, "kind": LIVE_KIND, "revision": store.revision_of(shown) + 1}
+    document.pop("features", None)
+    store.atomic_write_json(path, document, durable=False)
+
+
 def publish(location: store.Location, *, expected_revision: int | None = None) -> dict[str, Any]:
+    """Rebuild the list; write `tasks.json` when more than its runs' changing fields changed, else only `tasks-live.json`
+    (whose base is then the published revision). Both are written under the list's lock."""
     followed: set[str] = set()
-    document = store.write(location, "tasks", location.path("tasks"), lambda: build(location, followed),
-                           expected_revision=expected_revision)
-    atomic_write(location.screen_root / FOLLOWED, "".join(f"{agent}\n" for agent in sorted(followed)).encode())
+    path = location.path("tasks")
+    with store.locked(location, path):
+        shown = store.read(path)
+        current = store.revision_of(shown)
+        if expected_revision is not None and expected_revision != current:
+            raise ContractError("screen_revision_stale",
+                                f"snapshot is at revision {current}, not the expected {expected_revision}")
+        body, fresh = build(location, followed)
+        values = volatile(body)
+        if values is not None and _keeps(location, shown, body):
+            published = volatile({name: value for name, value in shown.items() if name == "briefs"}) or {}
+            _publish_live(location, current, {key: fields for key, fields in values.items() if published.get(key) != fields},
+                          fresh)
+            document = {**shown, "unchanged": True}
+        else:
+            document = store.put(location, "tasks", path, body, fresh, current + 1)
+            _publish_live(location, document["revision"], {}, fresh)
+    listed = "".join(f"{agent}\n" for agent in sorted(followed)).encode()
+    try:
+        reject_symlink(location.screen_root / FOLLOWED)
+        same = (location.screen_root / FOLLOWED).read_bytes() == listed
+    except (ContractError, OSError):
+        same = False
+    if not same:
+        atomic_write(location.screen_root / FOLLOWED, listed)
     return document

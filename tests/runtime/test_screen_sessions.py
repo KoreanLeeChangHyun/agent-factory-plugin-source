@@ -124,6 +124,47 @@ class SessionListTests(unittest.TestCase):
         self.assertEqual(listed["main-single"]["joinedChat"], "main-chat")
         self.assertNotIn("joinedChat", listed["main-chat"])
 
+    def test_the_index_gives_what_a_full_read_gives(self):
+        """Performance D1: the session and first-run facts kept in `.sessions-index.json` give the same list as reading
+        every record, also after a session, a run or a conversation changes."""
+        def unindexed():
+            with mock.patch.object(store, "index_chain_safe", return_value=False):
+                return sessions.sessions(self.project)
+
+        def compare():
+            indexed = sessions.sessions(self.project)
+            self.assertEqual(indexed, unindexed())
+            again = sessions.sessions(self.project)  # From the index.
+            self.assertEqual(again, indexed)
+            return indexed
+
+        with mock.patch.object(store, "RACY_NS", 0):  # Files written just now count as settled.
+            self.session("main-one", model="gpt-x")
+            self.add_run("main-one", "first question")
+            self.session("work-one", role="work")
+            self.add_run("work-one", "helper task", role="work")
+            compare()
+            index = json.loads((self.location.screen_root / sessions.INDEX).read_text(encoding="utf-8"))
+            self.assertEqual(sorted(index["entries"]), ["r:main-one", "s:main-one", "s:work-one"])
+            self.add_run("main-one", "second")
+            self.session("main-two")
+            self.assertEqual([item["request"] for item in compare()["sessions"][0]["requests"]],
+                             ["first question", "second"])
+            self.session("main-one", model="gpt-y", conversationId="conv-b", conversationStartedAt=store.timestamp())
+            self.add_run("main-one", "new topic", conversation="conv-b")
+            listed = {entry["agentId"]: entry for entry in compare()["sessions"]}
+            self.assertEqual((listed["main-one"]["model"], [item["request"] for item in listed["main-one"]["requests"]]),
+                             ("gpt-y", ["new topic"]))
+            self.session("work-one", role="main")  # A role change is read again.
+            self.assertIn("work-one", {entry["agentId"] for entry in compare()["sessions"]})
+
+    def test_a_file_changed_just_before_its_read_is_read_again(self):
+        self.session("main-one", model="gpt-x")
+        sessions.sessions(self.project)
+        index = json.loads((self.location.screen_root / sessions.INDEX).read_text(encoding="utf-8")) \
+            if (self.location.screen_root / sessions.INDEX).exists() else {"entries": {}}
+        self.assertNotIn("s:main-one", index["entries"], "a session written within RACY_NS is not kept")
+
     def test_command_prints_the_list(self):
         self.session("main-one")
         self.add_run("main-one", "question")

@@ -131,6 +131,7 @@ class DriverResilienceTests(base.AgentLoopContractTests):
 
     def drive_failing(self, started, side_effect):
         with mock.patch.object(self.agent_loop, "reconcile_loop", side_effect=side_effect) as reconcile, \
+             mock.patch.object(self.agent_loop, "open_watch", return_value=None), \
              mock.patch.object(self.agent_loop.time, "sleep"), mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             return self.agent_loop.drive_loop(self.drive_args(started)), reconcile
 
@@ -206,7 +207,8 @@ class DriverResilienceTests(base.AgentLoopContractTests):
 
         with mock.patch.object(self.agent_loop, "LOOP_SCRIPT", removed), \
              mock.patch.object(self.agent_loop.os, "execv") as execv, \
-             mock.patch.object(self.agent_loop.time, "sleep", side_effect=complete_active):
+             mock.patch.object(self.agent_loop.time, "sleep", side_effect=complete_active), \
+             mock.patch.object(self.agent_loop, "open_watch", return_value=None):
             ended = self.agent_loop.drive_loop(self.drive_args(started))
         execv.assert_not_called()
         self.assertEqual(ended["status"], "completed")
