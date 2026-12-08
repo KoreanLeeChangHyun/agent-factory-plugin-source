@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -27,7 +28,7 @@ from storage.files import AGENT_ID, safe_read_json
 from tasks.loop.failures import DRIVER_ONLY_ERRORS
 
 __all__ = ["DRIVER_ONLY_ERRORS", "HEAL_INTERVAL_SECONDS", "SWEEP_INTERVAL_SECONDS", "driverless", "sweepable",
-           "loops", "heal_targets", "sweep_targets", "environment", "run_loop_command"]
+           "folders", "record_files", "loop_files", "loops", "heal_targets", "sweep_targets", "environment", "run_loop_command"]
 
 HEAL_INTERVAL_SECONDS = 15
 SWEEP_INTERVAL_SECONDS = 120
@@ -53,12 +54,46 @@ def sweepable(state: Mapping[str, Any]) -> bool:
             and not isinstance(state.get("pendingDispatch"), Mapping))
 
 
+def folders(path: str | Path) -> list[str]:
+    """The names of the real (not linked) folders in `path`, sorted; none when it cannot be listed."""
+    try:
+        with os.scandir(path) as entries:
+            return sorted(entry.name for entry in entries if entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def record_files(agents_root: Path, kind: str) -> Iterator[tuple[str, str, str, os.stat_result]]:
+    """Every regular `<agent>/<kind>/<id>/state.json` of the project in path order: (agent, ID, path text, its
+    `lstat`).
+
+    The records `sorted(glob("*/<kind>/*/state.json"))` finds and `safe_read_json` can read: a linked folder or file
+    on the way is skipped here, where the reader would have refused it (performance N: one `scandir` per folder and
+    one `lstat` per record instead of a glob that lists every record folder; paths stay text until a record is read)."""
+    root = os.fspath(agents_root)
+    for agent_id in folders(root):
+        parent = os.path.join(root, agent_id, kind)
+        for record_id in folders(parent):
+            path = os.path.join(parent, record_id, "state.json")
+            try:
+                info = os.lstat(path)
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                yield agent_id, record_id, path, info
+
+
+def loop_files(agents_root: Path) -> Iterator[tuple[str, str, str, os.stat_result]]:
+    """The loop states `loops` reads: (work agent, loop ID, state path text, its `lstat`)."""
+    for agent_id, loop_id, path, info in record_files(agents_root, "loops"):
+        if AGENT_ID.fullmatch(agent_id) and AGENT_ID.fullmatch(loop_id):
+            yield agent_id, loop_id, path, info
+
+
 def loops(agents_root: Path) -> Iterator[tuple[str, str, Path, dict[str, Any]]]:
     """Every readable loop state of the project: (work agent, loop ID, state path, state)."""
-    for path in sorted(Path(agents_root).glob("*/loops/*/state.json")):
-        agent_id, loop_id = path.parents[2].name, path.parent.name
-        if not AGENT_ID.fullmatch(agent_id) or not AGENT_ID.fullmatch(loop_id) or path.is_symlink():
-            continue
+    for agent_id, loop_id, text, _info in loop_files(agents_root):
+        path = Path(text)
         try:
             state = safe_read_json(path)
         except (ContractError, OSError, ValueError):

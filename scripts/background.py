@@ -14,9 +14,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
-from conductor import reports  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
-from screen import publish  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
 from storage.files import emit, error_document  # noqa: E402
@@ -49,9 +47,12 @@ def main(argv=None):
         if not binding["registered"]:
             raise ContractError("project_uninitialized", "project has no registered runtime; use exec.py init")
         if args.command == "helpers":
-            emit({"kind": "background-helpers", "schemaVersion": reports.SCHEMA_VERSION,
+            emit({"kind": "background-helpers", "schemaVersion": helpers.SCHEMA_VERSION,
                   **helpers.view(Path(binding["agentsRoot"]), args.agent)})
             return 0
+        # The jobs' modules load only for a job: `helpers` is read for every chat (performance N).
+        from conductor import reports
+        from screen import publish
         result = reports.run(binding, args.command)
         if result["status"] == "done":
             publish.publish_quietly(binding["projectRoot"])
