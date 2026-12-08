@@ -30,6 +30,12 @@ helper-ux HP (2026-12-04): `parent` is always present, null when the loop has no
 that wait for a Human answer no chat can give, because the Main run that started them is gone: each with its loop,
 worker, workflow and title, since when it waits, the reason and its actions (`canAnswer` blocked, `canClose` by
 `loop.py close`, which keeps every record).
+
+Performance H (2026-12-08): `background` changes at every background job (several times a minute) while nothing else
+does, and each change rewrote the whole 0.9 MB snapshot. A job now leaves the `background` change mark; its outcome is
+published in the small companion file `screen/project-background.json` (`publish_background`: kind
+`project-background`, `jobs` as `background` gives them), and a rebuild that finds only `background` changed keeps the
+snapshot (`store.COMPANION_FIELDS`). The snapshot's own `background` is then the value of its last write.
 """
 from __future__ import annotations
 
@@ -199,3 +205,34 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
 def publish(location: store.Location, *, expected_revision: int | None = None) -> dict[str, Any]:
     return store.write(location, "project", location.path("project"), lambda: build(location),
                        expected_revision=expected_revision)
+
+
+BACKGROUND = "project-background.json"
+BACKGROUND_KIND = "project-background"
+
+
+def background_path(location: store.Location) -> Path:
+    return location.screen_root / BACKGROUND
+
+
+def read_background(location: store.Location) -> dict[str, Any] | None:
+    found = store.read(background_path(location))
+    return found if found and found.get("kind") == BACKGROUND_KIND and isinstance(found.get("jobs"), dict) else None
+
+
+def publish_background(location: store.Location) -> dict[str, Any]:
+    """Write the background jobs' last outcomes to `project-background.json` when they changed (a companion file, not a
+    snapshot kind: the project snapshot's header with its own `revision`, `freshUntil` null, and `jobs`)."""
+    path = background_path(location)
+    with store.locked(location, path):
+        shown = read_background(location)
+        jobs = background_reports.snapshot(location.runtime_root) or {}
+        if shown is not None and store.same_json(shown["jobs"], jobs) \
+                and all(shown.get(name) == value for name, value in (("schemaVersion", contract.SCHEMA_VERSIONS["project"]),
+                                                                     ("projectId", location.project_id))):
+            return {**shown, "unchanged": True}
+        document = {**store.header(location, "project", store.revision_of(shown) + 1, fresh=False),
+                    "kind": BACKGROUND_KIND, "jobs": jobs}
+        document.pop("features", None)
+        store.atomic_write_json(path, document, durable=False)
+        return document

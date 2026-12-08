@@ -117,17 +117,40 @@ def same_json(left: Any, right: Any) -> bool:
         == json.dumps(right, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+# The header fields a kept snapshot must share with a rewrite. `pluginVersion` is not one (performance H, 2026-12-08): it
+# names the writer, not the content. After a release is applied, workers and loop drivers of the earlier plugin keep
+# publishing beside the new one, and a writer that rewrote whatever another version wrote last rewrote the whole
+# 9 MB task list and 0.9 MB project snapshot at every turn. A snapshot whose kind, schema, project, contract parts
+# (`features`) and body are what this plugin would write stays as it is, still naming the plugin that wrote it.
+SAME_HEADER = ("kind", "schemaVersion", "projectId", "features")
+# Body fields a rebuild does not rewrite a snapshot for (performance H): the background jobs' last outcomes change at
+# every job (several times a minute) and are published in the project snapshot's companion file
+# (`screen/project-background.json`, `screen.project.publish_background`). The project snapshot still carries them as
+# of its last write, for a reader that does not read the companion.
+COMPANION_FIELDS = {"project": ("background",)}
+
+
+def comparable(kind: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The body without the fields a rebuild is not written for (`COMPANION_FIELDS`)."""
+    skipped = COMPANION_FIELDS.get(kind, ())
+    return {name: value for name, value in body.items() if name not in skipped} if skipped else body
+
+
+def same_header(location: Location, kind: str, shown: dict[str, Any]) -> bool:
+    expected = header(location, kind, revision_of(shown), fresh=False)
+    return all(shown.get(name) == expected.get(name) for name in SAME_HEADER)
+
+
 def unchanged(location: Location, kind: str, shown: dict[str, Any] | None, body: dict[str, Any], fresh: bool,
               now: datetime | None = None) -> bool:
-    """Whether the published snapshot already says what a rewrite would (performance D1, 2026-12-08): same body, same
-    header apart from `revision` and `generatedAt`, current for this plugin, and, when its content can change by itself,
-    at least half its fresh window left. The project-wide snapshots are rebuilt after every followed state write
-    (several per second while runs work), so only a changed list is written and the extension reads it again."""
+    """Whether the published snapshot already says what a rewrite would (performance D1, 2026-12-08): same body apart
+    from its companion fields (`COMPANION_FIELDS`), same header apart from `revision`, `generatedAt` and the writer's
+    `pluginVersion` (`SAME_HEADER`), current, and, when its content can change by itself, at least half its fresh window
+    left. The project-wide snapshots are rebuilt after every followed state write (several per second while runs work),
+    so only a changed list is written and the extension reads it again."""
     if kind not in KEEP_UNCHANGED or shown is None or stale(shown, now):
         return False
-    expected = header(location, kind, revision_of(shown), fresh=False)
-    if any(shown.get(name) != expected.get(name)
-           for name in ("kind", "schemaVersion", "pluginVersion", "projectId", "features")):
+    if not same_header(location, kind, shown):
         return False
     seconds = contract.FRESH_SECONDS.get(kind)
     until = parse_timestamp(shown.get("freshUntil"))
@@ -137,7 +160,7 @@ def unchanged(location: Location, kind: str, shown: dict[str, Any] | None, body:
     elif shown.get("freshUntil") is not None:
         return False
     published = {name: value for name, value in shown.items() if name not in contract.HEADER and name != "features"}
-    return same_json(published, body)
+    return same_json(comparable(kind, published), comparable(kind, body))
 
 
 # The project-wide snapshots kept as they are when a rebuild finds the same content (`unchanged`). An agent snapshot is

@@ -10,7 +10,9 @@ reservation starts. `background.py` now decides; a host timer only calls it. The
   of the session's current conversation is queued once on the ledger for the session that dispatched it, under the
   extension's dispatch IDs; an already accepted report, another conversation and loop members are not queued.
 - reservations: a due one is queued for its owner and recorded fired, once; one more than a day overdue is skipped.
-- the CLI alone, without VS Code, runs every job and the project snapshot shows its outcome.
+- the CLI alone, without VS Code, runs every job and the project snapshot's companion file shows its outcome.
+- performance H: a job's outcome alone never rewrites the 0.9 MB project snapshot; it goes to the small
+  `screen/project-background.json`, and a project rewrite for another change carries the outcome current then.
 """
 from __future__ import annotations
 
@@ -296,8 +298,37 @@ class ReservationTests(Fixture):
         self.assertEqual(self.run_job("reservations")["nextCheckSeconds"], reservations.IDLE_CHECK_SECONDS)
 
 
+class BackgroundCompanionTests(Fixture):
+    def test_a_job_outcome_goes_to_the_companion_file_without_rewriting_the_project_snapshot(self):
+        from screen import project, publish
+        location = store.locate(self.root)
+        publish.refresh(self.root, force=True)
+        path = location.path("project")
+        shown, inode = store.read(path), path.stat().st_ino
+        clock = Clock()
+        for job in ("reports", "reservations", "reports"):
+            clock.now += 10
+            self.assertEqual(self.run_job(job, clock=clock)["status"], "done")
+            written = [item["path"] for item in publish.publish_changes(self.root)]
+            self.assertEqual(written, ["project-background.json"])
+            self.assertEqual((store.read(path)["revision"], path.stat().st_ino), (shown["revision"], inode))
+            companion = project.read_background(location)
+            self.assertEqual(companion["jobs"], reports.snapshot(self.runtime_root))
+            self.assertEqual((companion["kind"], companion["projectId"], companion["freshUntil"]),
+                             ("project-background", location.project_id, None))
+        self.assertEqual(companion["revision"], 3)
+        self.assertEqual(companion["jobs"]["reports"]["lastRunAt"], reports.snapshot(self.runtime_root)["reports"]["lastRunAt"])
+        # Publishing the same outcomes again writes nothing.
+        self.assertTrue(project.publish_background(location)["unchanged"])
+        # Another change rewrites the project snapshot, which then carries the outcomes current at that time.
+        self.loop("work-a", "loop-new", "active")
+        self.assertIn("project.json", [item["path"] for item in publish.publish_changes(self.root)])
+        self.assertEqual(store.read(path)["background"], reports.snapshot(self.runtime_root))
+        self.assertEqual(store.read(path)["revision"], shown["revision"] + 1)
+
+
 class CommandLineTests(Fixture):
-    def test_every_job_runs_from_the_cli_alone_and_the_project_snapshot_shows_its_outcome(self):
+    def test_every_job_runs_from_the_cli_alone_and_the_companion_file_shows_its_outcome(self):
         environment = {key: value for key, value in os.environ.items() if key != maintenance.PARENT_STATE_ENV}
         for job in reports.JOBS:
             completed = subprocess.run([sys.executable, str(SCRIPT), job, "--project-root", str(self.root)],
@@ -305,9 +336,12 @@ class CommandLineTests(Fixture):
             self.assertEqual(completed.returncode, 0, completed.stderr)
             document = json.loads(completed.stdout)
             self.assertEqual((document["kind"], document["job"], document["status"]), ("background", job, "done"))
-        project = store.read(store.locate(self.root).path("project"))
-        self.assertEqual(sorted(project["background"]), sorted(reports.JOBS))
-        self.assertEqual(project["background"]["reports"]["outcome"], {"baseline": 0, "queued": 0, "accepted": 0})
+        from screen import project
+        location = store.locate(self.root)
+        self.assertIsNone(store.read(location.path("project")), "a job outcome alone writes no project snapshot")
+        jobs = project.read_background(location)["jobs"]
+        self.assertEqual(sorted(jobs), sorted(reports.JOBS))
+        self.assertEqual(jobs["reports"]["outcome"], {"baseline": 0, "queued": 0, "accepted": 0})
         refused = subprocess.run([sys.executable, str(SCRIPT), "reports", "--project-root", str(self.root / "missing")],
                                  capture_output=True, text=True, timeout=60, env=environment)
         self.assertNotEqual(refused.returncode, 0)

@@ -17,6 +17,9 @@ DIRECTORY = "screen"
 CHANGES = ".changes"
 PROJECT = "project"
 TASKS = "tasks"  # Unit 30: the task list (`screen.tasks`); run changes of the agents it follows are found by publish.
+# Performance H (2026-12-08): a background job's outcome (`conductor.reports`), published in the project snapshot's small
+# companion file `screen/project-background.json` instead of a rewrite of the whole project snapshot.
+BACKGROUND = "background"
 
 
 def agent_mark(agent_id: str) -> str:

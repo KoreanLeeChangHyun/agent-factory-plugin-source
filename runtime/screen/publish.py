@@ -6,6 +6,9 @@
 - `publish_path(path)`: the same, for a caller that knows a runtime file rather than the project root.
 - `refresh(project_root, agents=None, force=False)`: rewrite the snapshots that are missing or stale
   (`screen.py refresh`); with `agents` only those agents' snapshots besides the project and catalog.
+  A background job's outcome (mark `background`) goes to the project snapshot's companion file
+  `project-background.json` (performance H). It exists once a job ran; until then a reader uses the project
+  snapshot's `background`.
 - `history_page(...)`: write one history page (`screen.py history`).
 - `run_events(path)`: append a running run's new events to its `events` snapshot (the run worker, unit E3).
 
@@ -32,7 +35,8 @@ def _written(document: dict[str, Any], path: Path, location: store.Location, **e
 
 
 def publish(project_root, *, agents: Iterable[str] = (), include_project: bool = False,
-            include_catalog: bool = False, include_tasks: bool = False) -> list[dict[str, Any]]:
+            include_catalog: bool = False, include_tasks: bool = False,
+            include_background: bool = False) -> list[dict[str, Any]]:
     location = store.locate(project_root)
     written = []
     for agent_id in sorted(set(agents)):
@@ -52,6 +56,8 @@ def publish(project_root, *, agents: Iterable[str] = (), include_project: bool =
         written.append(_written(catalog.publish(location), location.path("catalog"), location))
     if include_tasks:
         written.append(_written(tasks.publish(location), location.path("tasks"), location))
+    if include_background:
+        written.append(_written(project.publish_background(location), project.background_path(location), location))
     return written
 
 
@@ -62,7 +68,8 @@ def publish_changes(project_root) -> list[dict[str, Any]]:
         return []
     agents = [name.split(".", 1)[1] for name in marks if name.startswith("agent.")]
     include_tasks = screen_changes.TASKS in marks or (bool(agents) and tasks.follows(location, agents))
-    return publish(project_root, agents=agents, include_project=screen_changes.PROJECT in marks, include_tasks=include_tasks)
+    return publish(project_root, agents=agents, include_project=screen_changes.PROJECT in marks, include_tasks=include_tasks,
+                   include_background=screen_changes.BACKGROUND in marks)
 
 
 def publish_path(path) -> list[dict[str, Any]]:

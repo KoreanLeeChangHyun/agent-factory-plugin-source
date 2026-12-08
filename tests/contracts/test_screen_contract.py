@@ -266,7 +266,12 @@ class ScreenContractTests(unittest.TestCase):
         fresh = shown["freshUntil"] is not None
         self.assertTrue(store.unchanged(location, "project", shown, body, fresh))
         self.assertFalse(store.unchanged(location, "project", shown, {**body, "workflows": []}, fresh))
-        self.assertFalse(store.unchanged(location, "project", {**shown, "pluginVersion": "0.0.0"}, body, fresh))
+        # Performance H: another plugin version's equal snapshot is kept; other contract parts or another `background`
+        # alone (published in the companion file) are not a change of their own, another set of contract parts is.
+        self.assertTrue(store.unchanged(location, "project", {**shown, "pluginVersion": "0.0.0"}, body, fresh))
+        self.assertTrue(store.unchanged(location, "project", shown, {**body, "background": {"heal": {"pid": 1}}}, fresh))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "features": ["workflowParent"]}, body, fresh))
+        self.assertFalse(store.unchanged(location, "project", {**shown, "projectId": "other"}, body, fresh))
         self.assertFalse(store.unchanged(location, "agent", shown, body, fresh), "agent snapshots are always written")
         generated = store.parse_timestamp(shown["generatedAt"])
         expiring = {**shown, "freshUntil": store.timestamp(generated + timedelta(seconds=60))}

@@ -12,6 +12,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import runtime_test_home  # noqa: F401  Isolate all runtime writes from the real home.
 from contracts import screen as contract
@@ -359,6 +360,78 @@ class TaskListSnapshotTests(unittest.TestCase):
         self.assertEqual(tasks.merged(store.read(path), older), store.read(path))
         live.unlink()
         self.assertEqual(shown(), full_list())
+
+    def test_writers_of_two_plugin_versions_keep_each_others_equal_snapshots(self):
+        """Performance H: after a release is applied, workers and loop drivers of the earlier plugin keep publishing.
+        A rebuild that differs from the published list only in the writer's `pluginVersion` (and the changing run
+        fields) keeps it, so two versions no longer rewrite the whole list in turn. A different body or a missing
+        contract part still rewrites it, and a single version behaves as before."""
+        parent = self.main_run()
+        self.loop("worker", "loop", status="active", phase="work", workAgentId="worker", parentStatePath=str(parent),
+                  workflow={"id": WORKFLOW, "title": "Brief", "tasks": [{"id": "task", "title": "One"}]},
+                  dispatchHistory=[{"workflowId": WORKFLOW, "taskId": "task", "agentId": "worker", "runId": "w1",
+                                    "role": "work"}])
+        run = self.add_run("worker", "w1", role="work", parentAgentId="main", parentRunId="original", status="running",
+                           taskBinding={"workflowId": WORKFLOW, "taskId": "task"}, updatedAt="2026-12-08T00:00:00Z")
+        state = json.loads(run.read_text())
+        tasks_path, project_path = self.location.path("tasks"), self.location.path("project")
+        header = set(contract.HEADER) | {"features"}
+
+        def version(name):
+            return mock.patch.object(store, "plugin_version", return_value=name)
+
+        def heartbeat(value):
+            atomic_write_json(run, {**state, "updatedAt": value})
+
+        def shown():
+            document = tasks.merged(store.read(tasks_path), tasks.read_live(self.location))
+            return {key: value for key, value in document.items() if key not in header}
+
+        with version("1.0.0-a"):
+            first = tasks.publish(self.location)
+            first_project = project.publish(self.location)
+        inodes = (tasks_path.stat().st_ino, project_path.stat().st_ino)
+        # Single version: a heartbeat writes only the live file, an unchanged project snapshot stays.
+        with version("1.0.0-a"):
+            heartbeat("2026-12-08T00:00:05Z")
+            self.assertTrue(tasks.publish(self.location)["unchanged"])
+            self.assertTrue(project.publish(self.location)["unchanged"])
+        # Two versions in turn: neither rewrites the other's equal list or project snapshot.
+        for name, value in (("1.0.0-b", "2026-12-08T00:00:10Z"), ("1.0.0-a", "2026-12-08T00:00:15Z"),
+                            ("1.0.0-b", "2026-12-08T00:00:20Z")):
+            with version(name):
+                heartbeat(value)
+                self.assertTrue(tasks.publish(self.location)["unchanged"])
+                self.assertTrue(project.publish(self.location)["unchanged"])
+                self.assertEqual(tasks.read_live(self.location)["runs"], {"worker/w1": {"updatedAt": value}})
+                self.assertEqual(shown(), tasks.build(self.location)[0])
+        self.assertEqual((tasks_path.stat().st_ino, project_path.stat().st_ino), inodes)
+        self.assertEqual((store.read(tasks_path)["revision"], store.read(tasks_path)["pluginVersion"]),
+                         (first["revision"], "1.0.0-a"))
+        self.assertEqual(store.read(project_path)["revision"], first_project["revision"])
+        # An earlier plugin without the live file writes the whole list with its heartbeat; the next rebuild keeps that
+        # list and puts only newer changing fields in a live file based on it.
+        heartbeat("2026-12-08T00:00:25Z")
+        with version("1.0.0-old"), store.locked(self.location, tasks_path):
+            old = store.put(self.location, "tasks", tasks_path, tasks.build(self.location)[0], True, first["revision"] + 1)
+        with version("1.0.0-b"):
+            kept = tasks.publish(self.location)
+            self.assertTrue(kept["unchanged"])
+            self.assertEqual((kept["revision"], kept["pluginVersion"]), (old["revision"], "1.0.0-old"))
+            self.assertEqual((tasks.read_live(self.location)["base"], tasks.read_live(self.location)["runs"]),
+                             (old["revision"], {}))
+            heartbeat("2026-12-08T00:00:30Z")
+            tasks.publish(self.location)
+            self.assertEqual(store.read(tasks_path)["revision"], old["revision"])
+            self.assertEqual(shown(), tasks.build(self.location)[0])
+            # Any other change is written, by the version that rebuilt it.
+            atomic_write_json(run, {**state, "status": "completed", "updatedAt": "2026-12-08T00:00:35Z"})
+            rewritten = tasks.publish(self.location)
+            self.assertEqual((rewritten["revision"], rewritten["pluginVersion"]), (old["revision"] + 1, "1.0.0-b"))
+            # A snapshot without a contract part this plugin writes is rewritten even with the same body.
+            document = store.read(tasks_path)
+            atomic_write_json(tasks_path, {**document, "features": []})
+            self.assertEqual(tasks.publish(self.location)["revision"], rewritten["revision"] + 1)
 
     def test_refresh_writes_a_missing_list_and_show_reads_it(self):
         screen_changes.take(self.location.runtime_root)

@@ -696,8 +696,7 @@ def _keeps(location: store.Location, shown: dict[str, Any] | None, body: dict[st
     """Whether the published list differs from the rebuilt one in the changing fields only."""
     if shown is None or contract.compatibility(shown) != "current" or contract.missing_features(shown):
         return False
-    expected = store.header(location, "tasks", store.revision_of(shown), fresh=False)
-    if any(shown.get(name) != expected.get(name) for name in ("kind", "schemaVersion", "pluginVersion", "projectId", "features")):
+    if not store.same_header(location, "tasks", shown):  # Another plugin version's equal list is kept (performance H).
         return False
     published = {name: value for name, value in shown.items() if name not in contract.HEADER and name != "features"}
     return store.same_json(stable(published), stable(body))
@@ -711,7 +710,7 @@ def _publish_live(location: store.Location, base: int, runs: dict[str, Any], fre
     now = datetime.now(timezone.utc)
     seconds = contract.FRESH_SECONDS["tasks"]
     head = store.header(location, "tasks", 0, fresh=fresh, generated=now)
-    if shown is not None and all(shown.get(name) == head.get(name) for name in ("schemaVersion", "pluginVersion", "projectId")) \
+    if shown is not None and all(shown.get(name) == head.get(name) for name in ("schemaVersion", "projectId")) \
             and store.same_json({name: shown.get(name) for name in body}, body):
         until = store.parse_timestamp(shown.get("freshUntil"))
         if (until is not None and until - now >= timedelta(seconds=seconds / 2)) if fresh else shown.get("freshUntil") is None:

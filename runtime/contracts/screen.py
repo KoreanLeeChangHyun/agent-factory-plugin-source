@@ -21,6 +21,12 @@ project's runtime directory (`~/.agent-factory/projects/<id>/screen/`); the exte
   `tasks-live.json` beside it (kind `tasks-live`, `base`: the `tasks.json` revision they apply to, `fields`, `runs`:
   `{"<agent>/<run>": {field: value}}` for the runs that changed since). A reader merges them (`screen.tasks.merged`,
   the extension's `mergeTasks`); a live file of another base is not merged. It is a companion file, not a kind.
+- Performance H (2026-12-08): a rebuild keeps a project-wide snapshot whose body and header apart from `revision`,
+  `generatedAt` and `pluginVersion` are what it would write (`screen.store.SAME_HEADER`): writers of two plugin versions
+  that run side by side after a release no longer rewrite each other's equal snapshot. The project snapshot's
+  `background` (the background jobs' last outcomes) is not rewritten for by itself (`screen.store.COMPANION_FIELDS`);
+  each job publishes it in the companion file `project-background.json` (kind `project-background`, `jobs`, the header
+  with its own `revision`, `freshUntil` null). A reader takes, per job, the newer of the two (`lastRunAt`).
 - Judgement values come from `contracts.status` (`judgement`), the same functions the commands use.
 - Reading without asking (unit E4): an agent's snapshots are behind while its change mark `.changes/agent.<id>` exists
   (every session or run state write leaves one until a publish takes it). Otherwise a current agent snapshot is read

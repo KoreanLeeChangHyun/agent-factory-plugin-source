@@ -4,8 +4,8 @@ and helper numbers.
 
 The caller's timer (the extension host, or any scheduler) only decides when to call; the plugin decides what is due.
 Each job is idempotent and runs under one project lease: a call while another job of the project runs answers
-`busy` and changes nothing. No process stays behind. The last outcome of each job appears in the project snapshot
-(`background`).
+`busy` and changes nothing. No process stays behind. The last outcome of each job is published in the project
+snapshot's companion file `screen/project-background.json` (performance H), without rewriting the project snapshot.
 """
 from __future__ import annotations
 

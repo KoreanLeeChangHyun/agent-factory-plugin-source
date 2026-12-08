@@ -354,7 +354,9 @@ def run(binding: Mapping[str, Any], job: str, *, clock: Callable[[], float] = ti
         if error.code != "lock_busy":
             raise
         return {"kind": "background", "schemaVersion": SCHEMA_VERSION, "job": job, "status": "busy", "startedAt": started}
-    screen_changes.mark(runtime_root, screen_changes.PROJECT)
+    # Only the job's own outcome changed here; what a job changes besides it (loop states, ledger rows) leaves its own
+    # marks. The outcome goes to the project snapshot's companion file (performance H), not a whole project rewrite.
+    screen_changes.mark(runtime_root, screen_changes.BACKGROUND)
     return {"kind": "background", "schemaVersion": SCHEMA_VERSION, "job": job, "status": "done", "startedAt": started,
             "finishedAt": summary["finishedAt"], **outcome}
 

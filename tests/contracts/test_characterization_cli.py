@@ -297,6 +297,9 @@ def observe() -> dict:
         home = Path(directory) / "home"
         observed["P1 runs: registry.json"] = {"shape": shape(json.loads((home / "registry.json").read_text()))}
         observed["P1 runs: layout.json"] = {"shape": shape(json.loads((home / "layout.json").read_text()))}
+        # Performance H: the background jobs' outcomes, the project snapshot's companion file.
+        [companion] = home.glob("projects/*/screen/project-background.json")
+        observed["P12 background: screen/project-background.json"] = {"shape": shape(json.loads(companion.read_text()))}
         for name, run in fixture.runs.items():
             state = json.loads((fixture.agents / "main-one" / "runs" / run / "state.json").read_text())
             observed[f"P1 runs: state.json ({name})"] = {"shape": shape(state)}
