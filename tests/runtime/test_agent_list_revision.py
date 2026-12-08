@@ -83,6 +83,58 @@ class AgentListRevisionTests(unittest.TestCase):
         self.assertEqual(document["kind"], "agent-list")
         self.assertEqual(len(document["agents"]), 2)
 
+    def merged(self, held: dict, part: dict) -> list:
+        """What a reader holding `held` has after replacing the part's named records, in the part's folder order."""
+        records = dict(zip(held["agentNames"], held["agents"], strict=True))
+        records.update(dict(zip(part["agentNames"], part["agents"], strict=True)))
+        names = [path.split("/")[0] for path in part["watch"]["paths"][1:]]
+        return [records[name] for name in names if name in records]
+
+    def test_full_list_names_the_folder_of_each_record(self):
+        broken = rt.agent_root(self.root, create=False) / "work-broken"
+        broken.mkdir()
+        (broken / "session.json").write_text("{", encoding="utf-8")
+        document = self.list()
+        self.assertEqual(document["agentNames"], ["main-alpha", "work-beta"])
+        self.assertEqual([agent["agentId"] for agent in document["agents"]], document["agentNames"])
+        self.assertIn("work-broken/session.json", document["watch"]["paths"])
+
+    def test_part_prints_only_the_named_records_with_the_whole_revision(self):
+        held = self.list()
+        session_path = rt.session_file(self.root, "work-beta")
+        session = json.loads(session_path.read_text(encoding="utf-8"))
+        rt.atomic_write_json(session_path, {**session, "status": "running"})
+        # A named agent is read even when the held revision is current: the caller saw its file change.
+        part = self.list("--part", "--agent", "work-beta", "--known-revision", held["revision"])
+        self.assertEqual(part["kind"], "agent-list-part")
+        self.assertEqual(part["agentNames"], ["work-beta"])
+        self.assertEqual(part["agents"][0]["status"], "running")
+        full = self.list()
+        self.assertEqual(part["revision"], full["revision"])
+        self.assertEqual(part["watch"], full["watch"])
+        self.assertEqual(self.merged(held, part), full["agents"])
+
+    def test_part_shows_added_and_removed_agents(self):
+        held = self.list()
+        self.add_agent("work-gamma")
+        shutil.rmtree(rt.agent_root(self.root, create=False) / "main-alpha")
+        # Nothing named: only the folder changed, so the part lists the agents and no record.
+        names = self.list("--part", "--known-revision", held["revision"])
+        self.assertEqual(names["kind"], "agent-list-part")
+        self.assertEqual(names["agents"], [])
+        self.assertEqual(names["watch"]["paths"], [".", "work-beta/session.json", "work-gamma/session.json"])
+        part = self.list("--part", "--agent", "work-gamma", "--agent", "main-alpha")
+        self.assertEqual(part["agentNames"], ["work-gamma"], "a removed agent has no record to print")
+        self.assertEqual(self.merged(held, part), self.list()["agents"])
+        # Nothing named and nothing changed: the small answer.
+        self.assertEqual(self.list("--part", "--known-revision", part["revision"])["kind"], "agent-list-unchanged")
+
+    def test_agent_needs_part_and_a_valid_identity(self):
+        for extra, code in ((("--agent", "work-beta"), "invalid_arguments"), (("--part", "--agent", "../escape"), "invalid_agent_id")):
+            with patch.object(rt, "emit") as emitted, redirect_stdout(io.StringIO()):
+                self.assertNotEqual(rt.main(["list", "--project-root", str(self.root), *extra]), 0)
+            self.assertEqual(emitted.call_args.args[0]["error"]["code"], code)
+
     def test_same_size_rewrite_in_place_changes_the_revision(self):
         revision = self.list()["revision"]
         path = rt.session_file(self.root, "main-alpha")

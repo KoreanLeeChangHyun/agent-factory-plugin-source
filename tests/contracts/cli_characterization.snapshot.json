@@ -235,6 +235,9 @@
  "P1 runs: exec.py list": {
   "exit": 0,
   "shape": {
+   "agentNames": {
+    "<list of>": "<str>"
+   },
    "agents": {
     "<list of>": {
      "agentId": "<str>",

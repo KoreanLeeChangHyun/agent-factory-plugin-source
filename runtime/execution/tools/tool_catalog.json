@@ -1974,6 +1974,30 @@
      "negatable": false,
      "repeat": false,
      "storeFalse": false
+    },
+    {
+     "flag": "--known-revision",
+     "key": "known_revision",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--part",
+     "key": "part",
+     "kind": "boolean",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--agent",
+     "key": "part_agents",
+     "kind": "array",
+     "negatable": false,
+     "repeat": true,
+     "storeFalse": false
     }
    ],
    "bound": [
@@ -1992,6 +2016,10 @@
       "description": "Select a JSON Pointer before paging; strings are returned verbatim",
       "type": "string"
      },
+     "known_revision": {
+      "description": "The list revision the caller holds; when it is still current only an agent-list-unchanged answer is printed",
+      "type": "string"
+     },
      "length": {
       "description": "Characters per page, default 4000; no total document limit",
       "type": "string"
@@ -1999,6 +2027,17 @@
      "offset": {
       "description": "Zero-based Unicode character offset (enables paging)",
       "type": "string"
+     },
+     "part": {
+      "description": "Print only the records of the --agent sessions, with the whole list's revision and watch (agent-list-part); unchanged when none is named and --known-revision is current",
+      "type": "boolean"
+     },
+     "part_agents": {
+      "description": "With --part, an agent whose session record to print; repeatable",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
      },
      "revision": {
       "description": "Require the SHA-256 returned by the first page; changed data fails closed",

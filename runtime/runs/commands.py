@@ -185,23 +185,41 @@ def agent_list_watch(runtime, root: Path, directories: list[Path]) -> dict[str, 
 
 
 def command_list(runtime, args: argparse.Namespace) -> int:
+    """Every agent's session record (`agent-list`), or with --part only the named agents' (`agent-list-part`).
+
+    A part carries the whole list's revision and watch: a reader holding the other records, whose watched files it saw
+    unchanged, replaces the named ones and has the list a full read would print. `agentNames[i]` is the folder
+    `agents[i]` was read from; an unreadable record is left out of both, as from the full list.
+    """
     root = runtime.resolve_project_root(args.project_root)
+    part = bool(getattr(args, "part", False))
+    requested = getattr(args, "part_agents", None) or []
+    if requested and not part:
+        raise runtime.ContractError("invalid_arguments", "--agent requires --part")
+    for agent in requested:
+        runtime.validate_id(agent, runtime.AGENT_ID, "agent_id")
     directories = list(runtime.iter_agent_directories(root))
     revision = agent_list_revision(runtime, root, directories)
     known = getattr(args, "known_revision", None)
-    if known is not None and known == revision:
+    if known is not None and known == revision and not requested:
         # The caller already holds this list: only say so, without reading or printing every session record.
         runtime.emit({"schemaVersion": runtime.SCHEMA_VERSION, "kind": "agent-list-unchanged", "revision": revision})
         return 0
-    agents = []
+    # A named agent is always read: the caller saw its record change, whatever revision it holds.
+    selected = set(requested)
+    agents, names = [], []
     for directory in directories:
+        if part and directory.name not in selected:
+            continue
         with contextlib.suppress(runtime.ContractError):
             agents.append(runtime.safe_read_json(directory / "session.json"))
+            names.append(directory.name)
     emit_read_page(runtime, args,
         {
             "schemaVersion": runtime.SCHEMA_VERSION,
-            "kind": "agent-list",
+            "kind": "agent-list-part" if part else "agent-list",
             "agents": agents,
+            "agentNames": names,
             "revision": revision,
             # While none of these files' identity (lstat) changes the list cannot change; a reader may watch them
             # instead of asking, and asks with --known-revision once any differs. Paths are relative to `root`.

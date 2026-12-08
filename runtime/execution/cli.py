@@ -221,6 +221,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     add_read_page_arguments(list_parser)
     list_parser.add_argument("--known-revision", help="The list revision the caller holds; when it is still current "
                              "only an agent-list-unchanged answer is printed")
+    list_parser.add_argument("--part", action="store_true", help="Print only the records of the --agent sessions, with "
+                             "the whole list's revision and watch (agent-list-part); unchanged when none is named and "
+                             "--known-revision is current")
+    list_parser.add_argument("--agent", action="append", dest="part_agents", default=None,
+                             help="With --part, an agent whose session record to print; repeatable")
 
     reset_parser = commands.add_parser(
         "reset-conversation",
