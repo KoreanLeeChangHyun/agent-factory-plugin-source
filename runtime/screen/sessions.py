@@ -14,6 +14,13 @@ starts one process per refresh instead of one per session. Each entry carries:
 - `joinedChat`: when the session joined a conductor chat as its owner (the owner set's `joined`), that chat's primary
   session.
 
+Each entry carries its `revision` (a digest of the entry), and the list its own (`revision`, of every entry's in order).
+A reader holding a list asks with `--part` and the entries it holds (`known`, agent → revision; performance P,
+2026-12-09, as `exec.py list --part`): the plugin still reads every session as a full call does, then prints
+`screen-sessions-unchanged` when the reader holds exactly this list, else `screen-sessions-part` with every listed
+`agentIds` in order and only the entries the reader does not hold. The reader keeps its entries for the other ids and has
+the list a full call prints; an added, removed or reordered session shows in `agentIds`.
+
 Snapshots that are missing or stale are rewritten first, as `screen.py refresh` would. Besides them only the index of
 the facts read from the session and run records is written (`screen/.sessions-index.json`, `screen.store.RecordIndex`,
 performance D1): each session's role, model and conversation, and the runs each Main's first requests come from, kept
@@ -21,6 +28,8 @@ with the identity of every file they were read from, so a call reads only the re
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -34,6 +43,9 @@ FIRST_REQUESTS = 3
 INDEX = ".sessions-index.json"
 # The session fields this list reads.
 SESSION_KEYS = ("role", "model", "conversationId", "conversationStartedAt")
+LIST_REVISION_FORMAT = "screen-sessions-revision-1"
+# Hex digits of an entry's revision (128 bits): a reader names every entry it holds on the command line.
+ENTRY_REVISION_LENGTH = 32
 
 
 def _snapshot(location: store.Location, agent_id: str) -> dict[str, Any]:
@@ -199,7 +211,35 @@ def _session(index: store.RecordIndex | None, directory: Path) -> dict[str, Any]
     return fields
 
 
-def sessions(project_root) -> dict[str, Any]:
+def entry_revision(entry: dict[str, Any]) -> str:
+    """The digest of an entry as printed (without its `revision`): equal entries have equal revisions."""
+    text = json.dumps({key: value for key, value in entry.items() if key != "revision"}, ensure_ascii=False,
+                      sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()[:ENTRY_REVISION_LENGTH]
+
+
+def list_revision(entries: list[dict[str, Any]]) -> str:
+    """The list's revision: every entry's id and revision, in order."""
+    digest = hashlib.sha256(LIST_REVISION_FORMAT.encode())
+    for entry in entries:
+        digest.update(f"\0{entry['agentId']}\0{entry['revision']}".encode())
+    return digest.hexdigest()
+
+
+def answer(entries: list[dict[str, Any]], known: dict[str, str] | None) -> dict[str, Any]:
+    """The full list, or for a reader holding `known` (agent → entry revision) only what it lacks."""
+    revision = list_revision(entries)
+    if known is None:
+        return {"schemaVersion": 1, "kind": "screen-sessions", "revision": revision, "sessions": entries}
+    if len(known) == len(entries) and all(known.get(entry["agentId"]) == entry["revision"] for entry in entries):
+        return {"schemaVersion": 1, "kind": "screen-sessions-unchanged", "revision": revision}
+    return {"schemaVersion": 1, "kind": "screen-sessions-part", "revision": revision,
+            "agentIds": [entry["agentId"] for entry in entries],
+            "sessions": [entry for entry in entries if known.get(entry["agentId"]) != entry["revision"]]}
+
+
+def sessions(project_root, known: dict[str, str] | None = None) -> dict[str, Any]:
+    """Every Main session (`screen-sessions`); with `known`, the part a reader holding those entries lacks."""
     publish.publish_changes(project_root)
     location = store.locate(project_root)
     index = store.RecordIndex(location, INDEX) if store.index_chain_safe(location) else None
@@ -238,6 +278,7 @@ def sessions(project_root) -> dict[str, Any]:
             "workingHelpers": sum(1 for helper in owned if helper_working(helper)),
             **({"joinedChat": joined[directory.name]} if directory.name in joined else {}),
         })
+        entries[-1]["revision"] = entry_revision(entries[-1])
     if index is not None:
         index.save()
-    return {"schemaVersion": 1, "kind": "screen-sessions", "sessions": entries}
+    return answer(entries, known)

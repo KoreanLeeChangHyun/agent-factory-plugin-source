@@ -272,6 +272,13 @@ COMMANDS = {
         ("exec.py", "worktree", "--agent", "main-one", "branch", "--name", "My task"),
         ("exec.py", "worktree", "--agent", "main-one", "merge-preview"),
     ],
+    # Performance P: the Agent sidebar's session list, whole or as the part a reader holding some entries lacks.
+    "P sessions": [
+        ("screen.py", "sessions"),
+        ("screen.py", "sessions", "--part"),
+        ("screen.py", "sessions", "--part", "--known", "main-one=00"),
+        ("screen.py", "sessions", "--known", "main-one=00"),
+    ],
     # Unit 30 (finishing, from E11): the queue ledger's enqueue and take in one process.
     "30 finish": [
         ("conductor_queue.py", "enqueue-take", "--agent", "main-one", "--input-json",

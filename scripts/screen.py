@@ -11,6 +11,7 @@ stale (after a reconnect, or when no snapshot exists yet). Contract: runtime/con
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -21,7 +22,9 @@ from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from screen import history, publish, store  # noqa: E402
 from storage import paths as runtime_paths  # noqa: E402
 from storage.errors import ContractError  # noqa: E402
-from storage.files import emit, error_document  # noqa: E402
+from storage.files import AGENT_ID, emit, error_document  # noqa: E402
+
+_REVISION = re.compile(r"[0-9a-f]{1,64}")
 
 
 def build_parser():
@@ -51,6 +54,12 @@ def build_parser():
     listed_sessions = commands.add_parser("sessions", help="Print every Main session's run count, state, last activity, "
                                                            "first requests and working helpers for the Agent sidebar")
     add_project_argument(listed_sessions)
+    listed_sessions.add_argument("--part", action="store_true",
+                                 help="Print only what a reader holding the --known entries lacks: every listed agent ID "
+                                      "in order with the entries it does not hold (screen-sessions-part), or "
+                                      "screen-sessions-unchanged when it holds exactly this list")
+    listed_sessions.add_argument("--known", action="append", default=None, metavar="AGENT=REVISION",
+                                 help="With --part, an entry the reader holds and its revision; repeatable")
     asked = commands.add_parser("runs", help="Print runs, latest runs and sessions as the extension reads them "
                                                "(runtime/screen/runs.py)")
     add_project_argument(asked)
@@ -112,6 +121,21 @@ def _run_logs(args, location):
         raise ContractError("invalid_arguments", str(error)) from error
 
 
+def _known_sessions(args) -> dict[str, str] | None:
+    """The entries a `sessions --part` reader holds (agent → revision); None for a full list."""
+    if args.known and not args.part:
+        raise ContractError("invalid_arguments", "--known requires --part")
+    if not args.part:
+        return None
+    known: dict[str, str] = {}
+    for value in args.known or []:
+        agent_id, separator, revision = value.partition("=")
+        if not separator or not AGENT_ID.fullmatch(agent_id) or not _REVISION.fullmatch(revision) or agent_id in known:
+            raise ContractError("invalid_arguments", f"--known must be a distinct AGENT=REVISION: {value}")
+        known[agent_id] = revision
+    return known
+
+
 def main(argv=None):
     try:
         args = build_parser().parse_args(sys.argv[1:] if argv is None else list(argv))
@@ -136,7 +160,7 @@ def main(argv=None):
                                       conversation=args.conversation))
         elif args.command == "sessions":
             from screen import sessions
-            emit(sessions.sessions(root))
+            emit(sessions.sessions(root, known=_known_sessions(args)))
         elif args.command == "conversations":
             emit(history.conversation_requests(store.locate(root), args.agent))
         else:

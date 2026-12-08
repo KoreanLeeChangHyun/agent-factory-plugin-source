@@ -21,6 +21,8 @@ Required: `--agent AGENT`
 Required: `--agent AGENT`
 
 ## `sessions`: Print every Main session's run count, state, last activity, first requests and working helpers for the Agent sidebar
+- `--part`: Print only what a reader holding the --known entries lacks: every listed agent ID in order with the entries it does not hold (screen-sessions-part), or screen-sessions-unchanged when it holds exactly this list
+- `--known AGENT=REVISION`: With --part, an entry the reader holds and its revision; repeatable
 
 ## `runs`: Print runs, latest runs and sessions as the extension reads them (runtime/screen/runs.py)
 - `--run AGENT/RUN`: A run (repeatable)

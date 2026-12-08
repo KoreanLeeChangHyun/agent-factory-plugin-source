@@ -198,6 +198,83 @@
    "schemaVersion": 1
   }
  },
+ "P sessions: screen.py sessions": {
+  "exit": 0,
+  "shape": {
+   "kind": "screen-sessions",
+   "revision": "<str>",
+   "schemaVersion": 1,
+   "sessions": {
+    "<list of>": {
+     "active": false,
+     "agentId": "<str>",
+     "lastActivity": null,
+     "requests": [],
+     "revision": "<str>",
+     "runCount": "<number>",
+     "waiting": false,
+     "workingHelpers": "<number>"
+    }
+   }
+  }
+ },
+ "P sessions: screen.py sessions --known main-one=00": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_arguments",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "P sessions: screen.py sessions --part": {
+  "exit": 0,
+  "shape": {
+   "agentIds": {
+    "<list of>": "<str>"
+   },
+   "kind": "screen-sessions-part",
+   "revision": "<str>",
+   "schemaVersion": 1,
+   "sessions": {
+    "<list of>": {
+     "active": false,
+     "agentId": "<str>",
+     "lastActivity": null,
+     "requests": [],
+     "revision": "<str>",
+     "runCount": "<number>",
+     "waiting": false,
+     "workingHelpers": "<number>"
+    }
+   }
+  }
+ },
+ "P sessions: screen.py sessions --part --known main-one=00": {
+  "exit": 0,
+  "shape": {
+   "agentIds": {
+    "<list of>": "<str>"
+   },
+   "kind": "screen-sessions-part",
+   "revision": "<str>",
+   "schemaVersion": 1,
+   "sessions": {
+    "<list of>": {
+     "active": false,
+     "agentId": "<str>",
+     "lastActivity": null,
+     "requests": [],
+     "revision": "<str>",
+     "runCount": "<number>",
+     "waiting": false,
+     "workingHelpers": "<number>"
+    }
+   }
+  }
+ },
  "P1 runs: exec.py cancel --agent main-one --run-id {completed}": {
   "exit": 2,
   "shape": {

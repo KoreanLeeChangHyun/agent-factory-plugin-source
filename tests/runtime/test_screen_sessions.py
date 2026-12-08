@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -165,6 +166,83 @@ class SessionListTests(unittest.TestCase):
             if (self.location.screen_root / sessions.INDEX).exists() else {"entries": {}}
         self.assertNotIn("s:main-one", index["entries"], "a session written within RACY_NS is not kept")
 
+    def test_a_reader_holding_the_list_gets_only_what_changed(self):
+        """Performance P: with `known`, an unchanged list is one revision, and a changed one only its listed ids and the
+        entries the reader lacks; the reader's list then equals a full call's after an added, removed, retitled or
+        newly running session."""
+        def known(document):
+            return {entry["agentId"]: entry["revision"] for entry in document["sessions"]}
+
+        def apply(held, answer):
+            """What a reader holding `held` (a full list) has after `answer`."""
+            if answer["kind"] == "screen-sessions-unchanged":
+                self.assertEqual(answer["revision"], held["revision"])
+                return held
+            self.assertEqual(answer["kind"], "screen-sessions-part")
+            by_id = {entry["agentId"]: entry for entry in held["sessions"]}
+            by_id.update({entry["agentId"]: entry for entry in answer["sessions"]})
+            return {"schemaVersion": 1, "kind": "screen-sessions", "revision": answer["revision"],
+                    "sessions": [by_id[agent_id] for agent_id in answer["agentIds"]]}
+
+        def step(held):
+            """One reader call against a full call: the merged list equals the full list; the changed entries only."""
+            answer = sessions.sessions(self.project, known=known(held))
+            full = sessions.sessions(self.project)
+            self.assertEqual(apply(held, answer), full)
+            changed = [] if answer["kind"] == "screen-sessions-unchanged" else [entry["agentId"] for entry in answer["sessions"]]
+            return full, changed
+
+        self.session("main-one")
+        self.add_run("main-one", "first question")
+        self.session("main-two")
+        held = sessions.sessions(self.project)
+        self.assertEqual(held["kind"], "screen-sessions")
+        self.assertTrue(all(entry["revision"] == sessions.entry_revision(entry) for entry in held["sessions"]))
+        self.assertEqual(held["revision"], sessions.list_revision(held["sessions"]))
+        unchanged = sessions.sessions(self.project, known=known(held))
+        self.assertEqual(unchanged, {"schemaVersion": 1, "kind": "screen-sessions-unchanged", "revision": held["revision"]})
+        held, changed = step(held)
+        self.assertEqual(changed, [])
+        self.session("main-three")  # Added.
+        held, changed = step(held)
+        self.assertEqual(changed, ["main-three"])
+        self.add_run("main-two", "a title for two")  # Its title (first question) and run count.
+        held, changed = step(held)
+        self.assertEqual(changed, ["main-two"])
+        self.add_run("main-three", "still running", status=None)  # Its state.
+        held, changed = step(held)
+        self.assertEqual(changed, ["main-three"])
+        self.assertTrue({entry["agentId"]: entry for entry in held["sessions"]}["main-three"]["active"])
+        self.session("main-one", conversationId="conv-b", conversationStartedAt=store.timestamp())
+        self.add_run("main-one", "a new topic", conversation="conv-b")  # A new conversation's title.
+        held, changed = step(held)
+        self.assertEqual(changed, ["main-one"])
+        shutil.rmtree(self.agents / "main-two")  # Removed: only the ids say so.
+        answer = sessions.sessions(self.project, known=known(held))
+        self.assertEqual((answer["kind"], answer["agentIds"], answer["sessions"]),
+                         ("screen-sessions-part", ["main-one", "main-three"], []))
+        held, changed = step(held)
+        # A reader holding nothing gets every entry.
+        self.assertEqual(sessions.sessions(self.project, known={})["sessions"], held["sessions"])
+
+    def test_command_prints_only_what_the_reader_lacks(self):
+        self.session("main-one")
+        self.session("main-two")
+        command = [sys.executable, str(PLUGIN / "scripts" / "screen.py"), "sessions", "--project-root", str(self.project)]
+        full = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+        held = [f"{entry['agentId']}={entry['revision']}" for entry in full["sessions"]]
+        output = subprocess.run([*command, "--part", "--known", held[0], "--known", held[1]], capture_output=True, text=True,
+                                check=True)
+        self.assertEqual(json.loads(output.stdout)["kind"], "screen-sessions-unchanged")
+        part = json.loads(subprocess.run([*command, "--part", "--known", held[0]], capture_output=True, text=True,
+                                         check=True).stdout)
+        self.assertEqual((part["kind"], part["agentIds"], [entry["agentId"] for entry in part["sessions"]]),
+                         ("screen-sessions-part", ["main-one", "main-two"], ["main-two"]))
+        for arguments in (["--known", held[0]], ["--part", "--known", "main-one"], ["--part", "--known", "main-one=XYZ"],
+                          ["--part", "--known", held[0], "--known", held[0]]):
+            refused = subprocess.run([*command, *arguments], capture_output=True, text=True)
+            self.assertEqual((refused.returncode, json.loads(refused.stdout)["error"]["code"]), (2, "invalid_arguments"))
+
     def test_command_prints_the_list(self):
         self.session("main-one")
         self.add_run("main-one", "question")
@@ -174,6 +252,7 @@ class SessionListTests(unittest.TestCase):
         document = json.loads(output.stdout)
         self.assertEqual((document["schemaVersion"], document["kind"]), (1, "screen-sessions"))
         self.assertEqual([entry["agentId"] for entry in document["sessions"]], ["main-one"])
+        self.assertEqual(document["revision"], sessions.list_revision(document["sessions"]))
 
 
 if __name__ == "__main__":
