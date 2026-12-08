@@ -318,6 +318,8 @@ def main():
               "acceptance": "started" if events and events.acknowledged else "unknown"})
         return 1
     finally:
+        # The run's end state bounds what a later rewind restores (contract F14).
+        checkpoints.capture_after(state)
         if process is not None:
             if process.poll() is None:
                 process.terminate()

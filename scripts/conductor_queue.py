@@ -23,6 +23,8 @@ from storage import paths as runtime_paths
 LEDGER_COMMANDS = {
     "enqueue": "Accept one chat input for an agent (idempotent by its dispatchId); it waits until a run takes it",
     "withdraw": "Withdraw an input still waiting for an agent, or dismiss one whose start failed",
+    # The Human's "send now" on a waiting message (2026-12-08 interview answer 3): it leaves first once the run stops.
+    "promote": "Put an input still waiting for an agent ahead of its other waiting inputs; it leaves first with the next batch",
     "queue": "An agent's queue: listed inputs with canWithdraw, why they wait and the batch that leaves next",
     "take": "Freeze the batch that may leave now under one dispatch id for exec.py send --dispatch-id",
     # One process for a send instead of `enqueue` then `take` (unit 30; E11 measured about 160 ms for the two processes).
@@ -107,8 +109,9 @@ def build_parser():
         if name == "enqueue":
             p.add_argument("--input-json", required=True,
                            help='{"dispatchId": "...", "text": "...", "messageId"?, "attachments"?: [], "execution"?: {}}')
-        if name == "withdraw":
+        if name in {"withdraw", "promote"}:
             p.add_argument("--item-id", required=True, help="The input's dispatchId or messageId")
+        if name == "withdraw":
             p.add_argument("--expected-revision", type=int, help="Refuse when the input changed since the screen showed it")
         if name in {"take", "enqueue-take"}:
             p.add_argument("--answer", action="store_true", help="Send the waiting inputs as the answer to the open decision")
@@ -167,6 +170,8 @@ def ledger_command(args):
         elif args.command == "withdraw":
             result = {"kind": "queue-input", **ledger.withdraw(args.agent, args.item_id,
                                                                 expected_revision=args.expected_revision)}
+        elif args.command == "promote":
+            result = {"kind": "queue-input", **ledger.promote(args.agent, args.item_id)}
         elif args.command == "start-failed":
             result = {"kind": "queue-start-failed", **ledger.start_failed(args.agent, args.dispatch_id, args.code, args.message)}
         elif args.command == "enqueue-take":

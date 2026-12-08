@@ -12,3 +12,10 @@ Required: `--agent AGENT`, `--to-run TO_RUN`
 Required: `--agent AGENT`, `--to-run TO_RUN`
 - `--edit-id EDIT_ID`: Stable edit request ID; replaying it never rewinds twice
 - `--send-file SEND_FILE`: Edited message to queue after the rewind: {"text", "messageId"?, "attachments"?, "execution"?}; needs --edit-id and --apply
+
+## `checkpoint`: Preview or rewind a question's files, conversation or both
+Required: `--agent AGENT`, `--to-run TO_RUN`
+- `--scope {files,conversation,both}`: What to rewind
+
+## `undo`: Preview or undo one recorded rewind
+Required: `--agent AGENT`, `--rewind-id REWIND_ID`

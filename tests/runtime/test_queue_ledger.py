@@ -144,6 +144,37 @@ class QueueTests(Fixture):
         self.run_state("running", dispatch=batch["dispatchId"])
         self.assertEqual(self.ledger.view("main-one", self.agent())["items"], [])
 
+    def test_send_now_promotes_a_waiting_input_ahead_of_the_others(self):
+        """The Human's "send now" (2026-12-08 interview answer 3): the input leaves first once the run stops."""
+        running = self.run_state("running", dispatch="dispatch-queue-before")
+        self.send("older", model="m1")
+        self.send("other", model="m2")
+        self.send("chosen", model="m2")
+        promoted = self.ledger.promote("main-one", "m-chosen")
+        self.assertEqual((promoted["text"], promoted["status"]), ("chosen", "queued"))
+        view = self.ledger.view("main-one", self.agent())
+        self.assertEqual([item["text"] for item in view["items"]], ["chosen", "older", "other"], "the screen lists it first")
+        self.finish(running, "cancelled")
+        first = self.take()
+        self.assertEqual(self.texts(first), ["chosen"], "its settings differ from the next one's, so it leaves alone")
+        self.assertEqual(self.withdraw_code("m-chosen"), "queue_item_dispatching")
+        with self.assertRaises(ContractError) as refused:
+            self.ledger.promote("main-one", "m-chosen")
+        self.assertEqual(refused.exception.code, "queue_item_dispatching", "a batch already took it")
+        with self.assertRaises(ContractError) as missing:
+            self.ledger.promote("main-one", "m-unknown")
+        self.assertEqual(missing.exception.code, "queue_item_missing")
+        self.finish(self.run_state("running", dispatch=first["dispatchId"]), "completed")
+        self.assertEqual(self.texts(self.take()), ["older"], "the rest keep their arrival order")
+
+    def test_send_now_leads_the_batch_it_shares_with_inputs_of_the_same_settings(self):
+        running = self.run_state("running", dispatch="dispatch-queue-before")
+        for text in ("a", "b", "c"):
+            self.send(text)
+        self.ledger.promote("main-one", "dispatch-c")
+        self.finish(running, "cancelled")
+        self.assertEqual(self.texts(self.take()), ["c", "a", "b"])
+
     def test_only_inputs_with_the_same_action_and_settings_share_a_run(self):
         self.send("a", model="m1")
         self.send("b", model="m1")

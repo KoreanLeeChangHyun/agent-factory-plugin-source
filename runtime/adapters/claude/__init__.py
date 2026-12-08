@@ -44,7 +44,10 @@ def discover_policy(args, working_root, *, sandbox=None, approval=None):
 
 
 def prepare(session, state, request):
+    from execution.conversation import checkpoints
     from execution.goals import prepare_command_goal
+    # Claude Code's own checkpoints miss shell-command changes, so every run gets a snapshot too (F14).
+    checkpoints.capture(state, session)
     validate({**session, **state.get("executionOptions", {}), "goalAction": state.get("goalAction")})
     prepare_command_goal(session, state, request, backend="claude-print")
 

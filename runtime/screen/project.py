@@ -36,6 +36,10 @@ does, and each change rewrote the whole 0.9 MB snapshot. A job now leaves the `b
 published in the small companion file `screen/project-background.json` (`publish_background`: kind
 `project-background`, `jobs` as `background` gives them), and a rebuild that finds only `background` changed keeps the
 snapshot (`store.COMPANION_FIELDS`). The snapshot's own `background` is then the value of its last write.
+
+Single chat 2026-12-08 (retry): a workflow started with `loop.py start --retry-of` carries the optional `retryOf`
+(`workAgentId`, `loopId`: the same Main's failed loop whose task it took over), and that failed workflow the optional
+`retriedBy`, the loops that took it over, oldest first (`link_retries`). A chat counts such a failure as handed over.
 """
 from __future__ import annotations
 
@@ -137,7 +141,21 @@ def _decision_fields(path: Path, loop: dict[str, Any], parents: dict[str, dict[s
     questions = decision_questions(loop)
     if questions:
         found["decisionQuestions"] = questions
+    retry = loop.get("retryOf")
+    if isinstance(retry, dict) and isinstance(retry.get("workAgentId"), str) and isinstance(retry.get("loopId"), str):
+        found["retryOf"] = {"workAgentId": retry["workAgentId"], "loopId": retry["loopId"]}
     return found
+
+
+def link_retries(workflows: list[dict[str, Any]]) -> None:
+    """Give each failed workflow that another loop took over (`retryOf`, `loop.py start --retry-of`) its `retriedBy`:
+    those loops, oldest first. Written only when there is one, from what the loops record, never inferred."""
+    by_loop = {(entry["workAgentId"], entry["loopId"]): entry for entry in workflows}
+    for entry in sorted(workflows, key=lambda item: (str(item.get("createdAt") or ""), item["loopId"])):
+        retry = entry.get("retryOf")
+        origin = by_loop.get((retry["workAgentId"], retry["loopId"])) if retry else None
+        if origin is not None and origin is not entry:
+            origin.setdefault("retriedBy", []).append({"workAgentId": entry["workAgentId"], "loopId": entry["loopId"]})
 
 
 def orphan_questions(loops: list[tuple[Path, dict[str, Any]]], workflows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -181,6 +199,7 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
         workflows.append(entry)
+    link_retries(workflows)
     conductors = rooms.conductors(location.agents_root)
     body = {"conductors": conductors, "workflows": workflows, "orphanQuestions": orphan_questions(loops, workflows)}
     requests = queue_sends.requests(location.runtime_root, location.agents_root)

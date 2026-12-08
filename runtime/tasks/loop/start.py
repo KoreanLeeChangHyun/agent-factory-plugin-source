@@ -17,6 +17,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from contracts import status as run_status
 from tasks.modes import WORK_PROFILES, check_designer_model
 
 
@@ -99,6 +100,34 @@ def record_model_recommendations(host, args, root, document, parent) -> str | No
     return override
 
 
+def retry_origin(host, root: Path, value: str | None, parent: dict[str, Any] | None) -> dict[str, str] | None:
+    """The failed loop this loop takes over (`--retry-of WORK_AGENT/LOOP_ID`), checked; None without the flag.
+
+    Single chat 2026-12-08 (Human answer "1" to the retry question): a chat counts a failed helper whose task Main gave to
+    another helper as handed over, not failed. The link is only what Main declares here, never inferred from titles or
+    names: the named loop must be one of this project's loops, ended in failure (`FAULTED`), and started by the same
+    Main agent as this loop.
+    """
+    if value is None:
+        return None
+    worker, _, loop_id = value.partition("/")
+    if not (worker and loop_id) or "/" in loop_id:
+        raise host.runs.ContractError("retry_origin_invalid", "--retry-of must be WORK_AGENT/LOOP_ID")
+    if parent is None:
+        raise host.runs.ContractError("retry_origin_invalid", "--retry-of links loops of one Main run; start it from Main")
+    try:
+        _path, origin = host.read_state(root, worker, loop_id)
+    except (host.runs.ContractError, OSError, ValueError) as error:
+        raise host.runs.ContractError("retry_origin_invalid", "--retry-of names no loop of this project") from error
+    if origin.get("status") not in run_status.FAULTED:
+        raise host.runs.ContractError("retry_origin_invalid", "--retry-of names a loop that did not end in failure")
+    recorded = origin.get("parentStatePath")
+    parts = recorded.split(os.sep) if isinstance(recorded, str) else []
+    if len(parts) < 4 or parts[-3] != "runs" or parts[-4] != parent["agentId"]:
+        raise host.runs.ContractError("retry_origin_invalid", "--retry-of names a loop another Main agent started")
+    return {"workAgentId": worker, "loopId": loop_id}
+
+
 def accept_loop(host, args: argparse.Namespace) -> dict[str, Any]:
     args.work_isolation_enabled = host.work_isolation(args)
     args.captured_allocation = host.runs.safe_read_json(args.allocation_file) if getattr(args, "allocation_file", None) else None
@@ -132,7 +161,7 @@ def accept_loop(host, args: argparse.Namespace) -> dict[str, Any]:
                       "taskDocument": document, **({"allocation": args.captured_allocation} if args.captured_allocation is not None else {}), "options": {key: value for key, value in vars(args).items() if key in (
                           "task_id", "task_mode", "work_agent", "verification_agent", "work_model", "verification_model",
                           "work_reasoning_effort", "verification_reasoning_effort", "work_fast", "verification_fast", "work_provider", "verification_provider", "work_human_approval_policy", "verification_human_approval_policy",
-                          "work_execution_mode", "verification_execution_mode", "work_profile", "max_revisions", "receipt_recovery")},
+                          "work_execution_mode", "verification_execution_mode", "work_profile", "max_revisions", "receipt_recovery", "retry_of")},
                       **({"workIsolation": True} if args.work_isolation_enabled else {})}
         if acceptance_id is not None:
             acceptance["acceptanceId"] = acceptance_id
@@ -204,6 +233,7 @@ def _start_loop_captured(host, args: argparse.Namespace) -> dict[str, Any]:
                 host.runs.require_current_parent_conversation(root, parent)
                 task_announcement.check_submission(host.runs.safe_read_json,
                     host.runs.state_file(root, parent["agentId"], parent["runId"]), parent, submitted_document)
+    retry_of = host.retry_origin(root, getattr(args, "retry_of", None), parent)
     if work_profile == "designer" and getattr(args, "work_image_need", None) is None:
         args.work_image_need = "image-tool"  # the Designer's work is generated images
     # Registered role candidates resolve first, so a recommendation treats the chosen model as specified.
@@ -336,6 +366,8 @@ def _start_loop_captured(host, args: argparse.Namespace) -> dict[str, Any]:
         "acceptedRequestHash": hashlib.sha256(request).hexdigest(),
         **({"workspaceAcceptanceKey": args.workspace_acceptance_key} if getattr(args, "workspace_acceptance_key", None) else {}),
         **({"acceptanceId": args.acceptance_id} if getattr(args, "acceptance_id", None) else {}),
+        # The failed loop of the same Main whose task this loop takes over (`--retry-of`); absent otherwise.
+        **({"retryOf": retry_of} if retry_of else {}),
         "capabilityBindings": capability_bindings,
         "workAgentId": args.work_agent,
         "verificationAgentId": args.verification_agent,

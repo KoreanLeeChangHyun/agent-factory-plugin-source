@@ -4245,6 +4245,14 @@
      "negatable": false,
      "repeat": false,
      "storeFalse": false
+    },
+    {
+     "flag": "--retry-of",
+     "key": "retry_of",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
     }
    ],
    "bound": [
@@ -4305,6 +4313,10 @@
       "type": "string"
      },
      "request_file": {
+      "type": "string"
+     },
+     "retry_of": {
+      "description": "This Main's failed loop whose task this loop takes over; the chat then shows that failure as handed over",
       "type": "string"
      },
      "sandbox": {

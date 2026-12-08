@@ -182,6 +182,8 @@ def public_state(host, state: dict[str, Any], child: dict[str, Any] | None = Non
         **({"modelRecommendation": copy.deepcopy(state["execution"]["taskBinding"]["allocation"]["modelRecommendation"])}
            if "modelRecommendation" in ((state.get("execution", {}).get("taskBinding") or {}).get("allocation") or {}) else {}),
         **({"handoffs": copy.deepcopy(state["handoffs"])} if state.get("handoffs") else {}),
+        # The failed loop this one took over (`loop.py start --retry-of`); absent on other loops.
+        **({"retryOf": copy.deepcopy(state["retryOf"])} if isinstance(state.get("retryOf"), dict) else {}),
         # A completed Scribe's uncommitted draft and the Human's review decision.
         **({"draftReview": copy.deepcopy(state["draftReview"])} if state.get("draftReview") else {}),
         # Reused or new workers checked at start; absent on loops accepted before team assignment.

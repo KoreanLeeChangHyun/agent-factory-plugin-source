@@ -75,6 +75,9 @@ Required: `--agent AGENT`, `--input-json INPUT_JSON`
 Required: `--agent AGENT`, `--item-id ITEM_ID`
 - `--expected-revision EXPECTED_REVISION`: Refuse when the input changed since the screen showed it
 
+## `promote`: Put an input still waiting for an agent ahead of its other waiting inputs; it leaves first with the next batch
+Required: `--agent AGENT`, `--item-id ITEM_ID`
+
 ## `queue`: An agent's queue: listed inputs with canWithdraw, why they wait and the batch that leaves next
 Required: `--agent AGENT`
 

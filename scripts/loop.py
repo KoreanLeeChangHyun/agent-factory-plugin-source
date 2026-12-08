@@ -76,6 +76,8 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
                        help="Work revisions per task after failed Verification before the loop stops for a Human decision; 0 is unlimited")
     start.add_argument("--receipt-recovery", choices=("auto", "manual"), default="auto",
                        help="auto gives Work one repair turn for an allowlisted receipt failure; manual stops for recover-receipt")
+    start.add_argument("--retry-of", metavar="WORK_AGENT/LOOP_ID",
+                       help="This Main's failed loop whose task this loop takes over; the chat then shows that failure as handed over")
     for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart"):
         command = commands.add_parser(name)
         _host.runs.add_project_argument(command)

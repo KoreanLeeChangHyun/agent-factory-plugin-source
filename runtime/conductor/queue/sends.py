@@ -77,8 +77,14 @@ CREATE TABLE IF NOT EXISTS sends(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT 
 CREATE INDEX IF NOT EXISTS sends_agent ON sends(agent_id, status, seq);
 CREATE INDEX IF NOT EXISTS sends_batch ON sends(batch_id);
 """
-# Columns later than the first ledger file; added in place when a writer opens an older file.
-ADDED_COLUMNS = (("offers", "INTEGER NOT NULL DEFAULT 0"), ("retry_at", "REAL"))
+# Columns later than the first ledger file; added in place when a writer opens an older file. `promoted_at` is the
+# Human's "send now" (`promote`): a promoted input waits ahead of the others, the latest promotion first.
+ADDED_COLUMNS = (("offers", "INTEGER NOT NULL DEFAULT 0"), ("retry_at", "REAL"), ("promoted_at", "REAL"))
+# The order inputs wait and leave in, by whether the file has `promoted_at`; a reader of a file no writer has opened since
+# then keeps arrival order.
+ORDERS = {True: "promoted_at DESC, seq", False: "seq"}
+BATCH_QUERIES = {True: "SELECT * FROM sends WHERE batch_id=? ORDER BY promoted_at DESC, seq",
+                 False: "SELECT * FROM sends WHERE batch_id=? ORDER BY seq"}
 
 
 def retry_delay(offers: int) -> float:
@@ -239,6 +245,7 @@ class Ledger:
         self.clock = clock
         self.read_only = read_only
         self._connection: sqlite3.Connection | None = None
+        self.promotable = True
 
     @classmethod
     def for_project(cls, project_root, *, runtime_home=None, project_id=None, clock=time.time) -> "Ledger":
@@ -258,6 +265,8 @@ class Ledger:
                 for name, kind in ADDED_COLUMNS:
                     if name not in present:
                         connection.execute(f"ALTER TABLE sends ADD COLUMN {name} {kind}")
+            if "promoted_at" not in {row[1] for row in connection.execute("PRAGMA table_info(sends)")}:
+                self.promotable = False
             connection.row_factory = sqlite3.Row
             self._connection = connection
         return self._connection
@@ -286,10 +295,10 @@ class Ledger:
         statuses = tuple(statuses)
         marks = ",".join("?" for _ in statuses)
         return [dict(row) for row in c.execute(
-            f"SELECT * FROM sends WHERE agent_id=? AND status IN ({marks}) ORDER BY seq", (agent_id, *statuses))]
+            f"SELECT * FROM sends WHERE agent_id=? AND status IN ({marks}) ORDER BY {ORDERS[self.promotable]}", (agent_id, *statuses))]
 
     def batch_rows(self, c) -> Callable[[str], list[Mapping[str, Any]]]:
-        return lambda batch: [dict(row) for row in c.execute("SELECT * FROM sends WHERE batch_id=? ORDER BY seq", (batch,))]
+        return lambda batch: [dict(row) for row in c.execute(BATCH_QUERIES[self.promotable], (batch,))]
 
     def touch(self, c, ids: Iterable[str], **fields: Any) -> None:
         names = ", ".join(f"{name}=?" for name in fields)
@@ -350,6 +359,24 @@ class Ledger:
         self.changed(agent_id)
         return entry(row)
 
+    def promote(self, agent_id: str, item_id: str) -> dict[str, Any]:
+        """Put a waiting input ahead of the agent's other waiting inputs (the Human's "send now"): it leaves with the next
+        batch, first in it. Only a queued input moves; one a batch took is refused as a withdrawal would be."""
+        require_agent(agent_id)
+        with self.tx() as c:
+            row = c.execute("SELECT * FROM sends WHERE agent_id=? AND (id=? OR message_id=?) "
+                            "ORDER BY status='queued' DESC, seq DESC LIMIT 1", (agent_id, item_id, item_id)).fetchone()
+            if row is None:
+                raise ContractError("queue_item_missing", "no input with this id waits for the agent")
+            if row["status"] == "failed":
+                raise ContractError("queue_item_failed", "the input's start failed; it is sent again by an explicit retry")
+            if row["status"] != "queued":
+                contract.require(withdraw_verdict(row))
+            self.touch(c, [row["id"]], promoted_at=self.clock())
+            row = c.execute("SELECT * FROM sends WHERE id=?", (row["id"],)).fetchone()
+        self.changed(agent_id)
+        return entry(row)
+
     def retarget(self, agent_id: str, item_id: str, to_agent: str) -> dict[str, Any]:
         """Move a still-queued input to another owner of its chat (unit P14 routing: its owner was hidden, closed or
         busy). The routing the input carries names its new owner; the move is recorded on the row, never a copy."""
@@ -394,8 +421,7 @@ class Ledger:
                            offers=offers, retry_at=None)
             elif batch:
                 self.touch(c, [row["id"] for row in batch], offers=offers, retry_at=now + retry_delay(offers))
-            taken = [entry(row) for row in c.execute(
-                "SELECT * FROM sends WHERE batch_id=? ORDER BY seq", (dispatch_id,))] if dispatch_id else []
+            taken = [entry(row) for row in c.execute(BATCH_QUERIES[self.promotable], (dispatch_id,))] if dispatch_id else []
         if (taken and not recovered) or exhausted:
             self.changed(agent_id)
         retry_at = next((row["retry_at"] for row in rows if row["status"] == "dispatching" and row.get("retry_at")), None)

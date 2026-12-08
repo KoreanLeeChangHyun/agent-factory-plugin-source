@@ -46,6 +46,7 @@ Required: `--request-file REQUEST_FILE`, `--work-agent WORK_AGENT`
 - `--verification-capability-binding-file VERIFICATION_CAPABILITY_BINDING_FILE`
 - `--max-revisions MAX_REVISIONS`: Work revisions per task after failed Verification before the loop stops for a Human decision; 0 is unlimited
 - `--receipt-recovery {auto,manual}`: auto gives Work one repair turn for an allowlisted receipt failure; manual stops for recover-receipt
+- `--retry-of WORK_AGENT/LOOP_ID`: This Main's failed loop whose task this loop takes over; the chat then shows that failure as handed over
 
 ## `status`
 Required: `--work-agent WORK_AGENT`, `--loop-id LOOP_ID`
