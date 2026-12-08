@@ -12,6 +12,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runtime'))
+from system import cache_bytecode
+cache_bytecode()
 from execution.cli import JsonArgumentParser, add_project_argument
 from execution.context.experience import operate
 from storage import paths

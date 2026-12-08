@@ -17,8 +17,10 @@ from typing import Any, Sequence
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from system import cache_bytecode
+cache_bytecode()
 from runs import host as run_host
-from execution.cli import JsonArgumentParser
+from execution.cli import CommandParsers, JsonArgumentParser, parse_command
 from tasks.loop import host as loop_host
 from tasks.modes import WORK_PROFILES
 
@@ -28,9 +30,10 @@ SERVICES = {"team": "conductor.team", "control_center": "conductor.control_cente
 _host = loop_host.populate(globals(), runs=run_host.create(), services=SERVICES, script=Path(__file__))
 
 
-def build_parser() -> JsonArgumentParser:
+def build_parser(only: str | None = None) -> JsonArgumentParser:
+    """The loop.py parser; with `only`, the other commands' parsers are not built (`execution.cli.parse_command`)."""
     parser = _host.runs.JsonArgumentParser(prog="loop.py")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", required=True, action=CommandParsers, only=only)
     start = commands.add_parser("start")
     _host.runs.add_project_argument(start)
     start.add_argument("--task-list-file", type=Path, help="Announced task list; omitted for an orchestrator brief, which becomes a single runtime-derived task")
@@ -179,7 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     runs = _host.runs
     operation_token = runs.response_operation.set(None)
     try:
-        args = build_parser().parse_args(argv)
+        args = parse_command(build_parser, argv)
         runs.response_operation.set({"schemaVersion": 1, "provider": "agent-factory", "script": "loop.py", "action": args.command})
         runs.require_managed_platform()
         runs.runtime_paths.resolve(args.project_root, home=args.runtime_home, project_id=args.project_id)

@@ -17,6 +17,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from system import cache_bytecode
+cache_bytecode()
 from contracts import screen as contract  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402
 from screen import history, publish, store  # noqa: E402

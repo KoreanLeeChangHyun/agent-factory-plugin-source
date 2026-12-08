@@ -14,6 +14,8 @@ from typing import Sequence
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from system import cache_bytecode
+cache_bytecode()
 from runs import host as run_host
 
 # This module's globals become the host namespace; `_runtime` is its live view (formerly `_HostView()`).

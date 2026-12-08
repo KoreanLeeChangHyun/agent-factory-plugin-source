@@ -21,6 +21,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
+from system import cache_bytecode
+cache_bytecode()
 from contracts import status as run_status  # noqa: E402
 from execution.conversation import checkpoints, fork as conversation_fork  # noqa: E402
 from execution.cli import JsonArgumentParser, add_project_argument  # noqa: E402

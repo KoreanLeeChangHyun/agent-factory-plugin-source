@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Callable, Sequence
 
 from execution import policy as execution_policy
 from contracts.modes import TASK_MODES, WORK_PROFILES
@@ -17,6 +18,45 @@ HUMAN_APPROVAL_POLICIES = ("required", "bypass")
 class JsonArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         raise ContractError("invalid_arguments", message)
+
+
+class _SkippedParser:
+    """Stands for a command parser this parse does not need: every call on it does nothing and returns it."""
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: self
+
+
+class CommandParsers(argparse._SubParsersAction):
+    """Command sub-parsers that build only the parser of `only` when it is given (performance O).
+
+    Every CLI call starts a new process and parses one command, so building the parsers of all the others (hundreds of
+    arguments, each formatting its help) only costs time. `built` tells whether `only` was among the commands; when it
+    was not, `parse_command` builds every parser so the answer (unknown command, help) is the one the full parser gives.
+    """
+
+    def __init__(self, *args, only: str | None = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.only, self.built = only, False
+
+    def add_parser(self, name, **kwargs):
+        if self.only is not None and name != self.only:
+            return _SkippedParser()
+        self.built = self.built or name == self.only
+        return super().add_parser(name, **kwargs)
+
+
+def parse_command(build: Callable[[str | None], argparse.ArgumentParser], argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parse `argv` (argparse's own default when None) with `build(only)`, a parser whose commands are `CommandParsers`.
+
+    Only the parser of the command named first is built; when there is none, or it is not a command, every parser is.
+    """
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and not arguments[0].startswith("-"):
+        parser = build(arguments[0])
+        if any(isinstance(action, CommandParsers) and action.built for action in parser._actions):
+            return parser.parse_args(arguments)
+    return build(None).parse_args(arguments)
 
 
 def add_project_argument(parser: argparse.ArgumentParser) -> None:
@@ -86,8 +126,13 @@ def add_request_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    return parse_command(build_parser, argv)
+
+
+def build_parser(only: str | None = None) -> JsonArgumentParser:
+    """The exec.py parser; with `only`, the other commands' parsers are not built."""
     parser = JsonArgumentParser(prog="exec.py")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", required=True, action=CommandParsers, only=only)
 
     for name in ("init", "location", "projects", "rebind", "map-path"):
         location_parser = commands.add_parser(name)
@@ -284,7 +329,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     bootstrap_parser.add_argument("--release-fd", required=True, type=int)
     bootstrap_parser.add_argument("target", nargs=argparse.REMAINDER)
 
-    return parser.parse_args(argv)
+    return parser
 
 
 def validate_submit_options(args: argparse.Namespace) -> None:

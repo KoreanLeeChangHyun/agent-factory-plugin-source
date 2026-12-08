@@ -13,6 +13,9 @@
 - `run_events(path)`: append a running run's new events to its `events` snapshot (the run worker, unit E3).
 
 A display failure never undoes or blocks the work that changed the state: `publish_quietly` reports it on stderr.
+
+Every CLI command calls `publish_quietly` when it ends, mostly with no marks: the snapshot writers (`agent`, `project`,
+`tasks`, `catalog`, `history`) are imported only when there is something to write (performance O).
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from contracts import screen as contract
-from screen import agent, catalog, history, project, store, tasks
+from screen import store
 from storage import paths as runtime_paths
 from storage import screen_changes
 from storage.errors import ContractError
@@ -37,6 +40,7 @@ def _written(document: dict[str, Any], path: Path, location: store.Location, **e
 def publish(project_root, *, agents: Iterable[str] = (), include_project: bool = False,
             include_catalog: bool = False, include_tasks: bool = False,
             include_background: bool = False) -> list[dict[str, Any]]:
+    from screen import agent, catalog, history, project, tasks
     location = store.locate(project_root)
     written = []
     for agent_id in sorted(set(agents)):
@@ -66,6 +70,7 @@ def publish_changes(project_root) -> list[dict[str, Any]]:
     marks = screen_changes.take(location.runtime_root)
     if not marks:
         return []
+    from screen import tasks
     agents = [name.split(".", 1)[1] for name in marks if name.startswith("agent.")]
     include_tasks = screen_changes.TASKS in marks or (bool(agents) and tasks.follows(location, agents))
     return publish(project_root, agents=agents, include_project=screen_changes.PROJECT in marks, include_tasks=include_tasks,
@@ -112,6 +117,7 @@ def run_events(path) -> Callable[[], dict[str, Any]] | None:
 
 
 def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = False) -> dict[str, Any]:
+    from screen import tasks
     location = store.locate(project_root)
     published = publish_changes(project_root)
     fresh_paths = {item["path"] for item in published}
@@ -134,8 +140,15 @@ def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = 
             "written": published + written, "checkedAgents": len(chosen)}
 
 
-def history_page(project_root, agent_id: str, *, before: str | None = None, limit: int | None = history.DEFAULT_LIMIT,
+# Stands for `history.DEFAULT_LIMIT` in `history_page`, whose module is imported only when a page is written.
+_DEFAULT_LIMIT = object()
+
+
+def history_page(project_root, agent_id: str, *, before: str | None = None, limit: int | None = _DEFAULT_LIMIT,
                  conversation: str | None = None) -> dict[str, Any]:
+    from screen import history
+    if limit is _DEFAULT_LIMIT:
+        limit = history.DEFAULT_LIMIT
     location = store.locate(project_root)
     if conversation is not None:
         # The extension reads conversation pages under the agent snapshot's history basis without asking (unit E4), so
