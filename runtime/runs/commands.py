@@ -151,10 +151,50 @@ def command_result(runtime, args: argparse.Namespace) -> int:
     return 0
 
 
+LIST_REVISION_FORMAT = "agent-list-revision-1"
+
+
+def agent_list_revision(runtime, root: Path, directories: list[Path]) -> str:
+    """The identity of what `list` prints: every listed agent and its session record's file identity.
+
+    Session records are replaced by an atomic rename, so any write gives a new inode or times; an agent added or
+    removed changes the listed names. Taken before the records are read, so a write during the read only makes the
+    next comparison differ, never hides a change.
+    """
+    digest = hashlib.sha256(f"{LIST_REVISION_FORMAT}\0{runtime.SCHEMA_VERSION}\0{root}".encode())
+    for directory in directories:
+        try:
+            info = (directory / "session.json").lstat()
+            identity = f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+        except FileNotFoundError:
+            identity = "-"
+        digest.update(f"\0{directory.name}\0{identity}".encode())
+    return digest.hexdigest()
+
+
+def agent_list_watch(runtime, root: Path, directories: list[Path]) -> dict[str, Any] | None:
+    """The files whose unchanged identity (lstat) means the list is unchanged; None before the runtime is registered.
+
+    A reader may compare them instead of asking, and asks with --known-revision once any differs: the agents folder
+    (an agent added or removed) and each listed agent's session record. Paths are relative to `root`.
+    """
+    binding = runtime.runtime_paths.resolve(root)
+    if not binding["registered"] or not binding.get("agentsRoot"):
+        return None
+    return {"root": str(binding["agentsRoot"]), "paths": [".", *(f"{item.name}/session.json" for item in directories)]}
+
+
 def command_list(runtime, args: argparse.Namespace) -> int:
     root = runtime.resolve_project_root(args.project_root)
+    directories = list(runtime.iter_agent_directories(root))
+    revision = agent_list_revision(runtime, root, directories)
+    known = getattr(args, "known_revision", None)
+    if known is not None and known == revision:
+        # The caller already holds this list: only say so, without reading or printing every session record.
+        runtime.emit({"schemaVersion": runtime.SCHEMA_VERSION, "kind": "agent-list-unchanged", "revision": revision})
+        return 0
     agents = []
-    for directory in runtime.iter_agent_directories(root):
+    for directory in directories:
         with contextlib.suppress(runtime.ContractError):
             agents.append(runtime.safe_read_json(directory / "session.json"))
     emit_read_page(runtime, args,
@@ -162,6 +202,10 @@ def command_list(runtime, args: argparse.Namespace) -> int:
             "schemaVersion": runtime.SCHEMA_VERSION,
             "kind": "agent-list",
             "agents": agents,
+            "revision": revision,
+            # While none of these files' identity (lstat) changes the list cannot change; a reader may watch them
+            # instead of asking, and asks with --known-revision once any differs. Paths are relative to `root`.
+            "watch": agent_list_watch(runtime, root, directories),
         }
     )
     return 0

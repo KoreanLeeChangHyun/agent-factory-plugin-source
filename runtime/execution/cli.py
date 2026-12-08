@@ -219,6 +219,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     list_parser = commands.add_parser("list")
     add_project_argument(list_parser)
     add_read_page_arguments(list_parser)
+    list_parser.add_argument("--known-revision", help="The list revision the caller holds; when it is still current "
+                             "only an agent-list-unchanged answer is printed")
 
     reset_parser = commands.add_parser(
         "reset-conversation",

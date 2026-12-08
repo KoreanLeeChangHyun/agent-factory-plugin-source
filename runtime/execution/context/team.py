@@ -19,7 +19,10 @@ from hooks import team_inbox
 from storage import shared_memory, team_messages, trace
 from storage.errors import ContractError
 from storage.files import PLUGIN_ROOT
+from system import watch as file_watch
 
+# Without a file watch the relay looks this often; with one, a new outbox item wakes it at once and this is the
+# fallback for a missed event.
 RELAY_INTERVAL_SECONDS = 2.0
 MESSAGES_SCRIPT = PLUGIN_ROOT / "scripts" / "messages.py"
 MEMORY_SCRIPT = PLUGIN_ROOT / "scripts" / "memory.py"
@@ -36,13 +39,15 @@ def run_identity(state: dict[str, Any]) -> dict[str, Any]:
 
 
 class Relay:
-    """Relay a live run's outbox every few seconds and once more when the run ends."""
+    """Relay a live run's outbox as items arrive (every few seconds without a file watch) and once more when the
+    run ends."""
 
     def __init__(self, runtime, project_root: Path, state: dict[str, Any]):
         self.runtime, self.project_root, self.state = runtime, project_root, state
         self.stopped = threading.Event()
         self.thread = None
         self.binding = None
+        self.watch = None
 
     def start(self) -> None:
         try:
@@ -51,6 +56,7 @@ class Relay:
         except (ContractError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             trace.exception(self.state, "team.relay.unavailable", error)
             return
+        self.watch = self._open_watch(Path(self.binding[2]["runDirectory"]) / team_messages.OUTBOX)
         self.thread = threading.Thread(target=self._loop, name="agent-factory-team-relay", daemon=True)
         self.thread.start()
 
@@ -66,14 +72,42 @@ class Relay:
         if outcomes:
             trace.record(self.state, "team.outbox.relayed", items=outcomes)
 
+    @staticmethod
+    def _open_watch(outbox: Path):
+        """A watch on the run's outbox, or None (the relay keeps its interval). The CLI and the inbox hook create
+        the outbox on their first write; creating it here lets that first item wake the relay too."""
+        watch = file_watch.open_watch()
+        if watch is None:
+            return None
+        try:
+            outbox.mkdir(mode=0o700, exist_ok=True)
+            if watch.add(outbox):
+                return watch
+        except OSError:
+            pass
+        watch.close()
+        return None
+
     def _loop(self) -> None:
-        while not self.stopped.wait(RELAY_INTERVAL_SECONDS):
+        while True:
+            if self.watch is None:
+                if self.stopped.wait(RELAY_INTERVAL_SECONDS):
+                    return
+            else:
+                self.watch.wait(RELAY_INTERVAL_SECONDS)
+                if self.stopped.is_set():
+                    return
             self.flush()
 
     def stop(self) -> None:
         self.stopped.set()
+        if self.watch is not None:
+            self.watch.wake()
         if self.thread is not None:
             self.thread.join()
+        if self.watch is not None:
+            self.watch.close()
+            self.watch = None
         self.flush(final=True)
         self.report_waiting()
 

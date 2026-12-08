@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -26,6 +27,7 @@ from execution.prompts import PromptParts
 from hooks import team_inbox
 from storage import paths as runtime_paths
 from storage import shared_memory, team_messages
+from system import watch as file_watch
 
 
 class Runtime:
@@ -368,6 +370,41 @@ class TeamMessagesTests(unittest.TestCase):
         relay.stop()
         [notice] = self.lead_notices()
         self.assertIn("its run ended before they were delivered", notice["text"])
+
+    def wait_for_inbox(self, agent_id, seconds):
+        deadline = time.monotonic() + seconds
+        while not self.inbox(agent_id) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return self.inbox(agent_id)
+
+    @unittest.skipIf(file_watch.open_watch() is None, "inotify is unavailable here; the interval test covers it")
+    def test_a_live_relay_delivers_an_outbox_item_when_it_arrives(self):
+        # An interval far longer than the wait: only the outbox watch can deliver in time, and stop must not wait it out.
+        with mock.patch.object(team_context, "RELAY_INTERVAL_SECONDS", 60.0):
+            relay = team_context.Relay(Runtime, self.project, self.work)
+            relay.start()
+            try:
+                sent = self.cli(messages_cli, "send", "--to", "work-c", "--message", "Fields: id, title", state=self.work)
+                [message] = self.wait_for_inbox("work-c", 5.0)
+            finally:
+                started = time.monotonic()
+                relay.stop()
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertEqual((message["id"], message["text"]), (sent["id"], "Fields: id, title"))
+        self.assertEqual([path.name for path in (Path(self.work["statePath"]).parent / "outbox").glob("*.json")], [])
+
+    def test_a_live_relay_without_a_file_watch_keeps_its_interval(self):
+        with mock.patch.object(team_context, "RELAY_INTERVAL_SECONDS", 0.05), \
+                mock.patch.object(team_context.file_watch, "open_watch", return_value=None):
+            relay = team_context.Relay(Runtime, self.project, self.work)
+            relay.start()
+            try:
+                self.assertIsNone(relay.watch)
+                sent = self.cli(messages_cli, "send", "--to", "work-c", "--message", "Polled", state=self.work)
+                [message] = self.wait_for_inbox("work-c", 5.0)
+            finally:
+                relay.stop()
+        self.assertEqual(message["id"], sent["id"])
 
     def test_a_room_post_reaches_every_member_and_mentions_get_the_full_text(self):
         long_text = "Contract update for @work-c:" + " field details" * 40

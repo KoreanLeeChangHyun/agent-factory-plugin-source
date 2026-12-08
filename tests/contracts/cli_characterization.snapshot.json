@@ -262,7 +262,14 @@
     "schemaVersion": 1,
     "script": "exec.py"
    },
-   "schemaVersion": "0.1.0"
+   "revision": "<str>",
+   "schemaVersion": "0.1.0",
+   "watch": {
+    "paths": {
+     "<list of>": "<str>"
+    },
+    "root": "<str>"
+   }
   }
  },
  "P1 runs: exec.py projects": {

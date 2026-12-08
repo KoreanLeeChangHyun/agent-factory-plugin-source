@@ -11,3 +11,4 @@ Rules for when and why to run it stay in the owning Skill listed in [SKILL.md](.
 - `--offset OFFSET`: Zero-based Unicode character offset (enables paging)
 - `--length LENGTH`: Characters per page, default 4000; no total document limit
 - `--revision REVISION`: Require the SHA-256 returned by the first page; changed data fails closed
+- `--known-revision KNOWN_REVISION`: The list revision the caller holds; when it is still current only an agent-list-unchanged answer is printed
