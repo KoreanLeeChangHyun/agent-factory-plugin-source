@@ -95,7 +95,7 @@ BOUND = {
     ),
     "start": (
         "start_loop", "resolve_role_models", "record_model_recommendations", "accept_loop", "start_loop_captured",
-        "_start_loop_captured",
+        "_start_loop_captured", "retry_origin",
     ),
     "reconcile": (
         "verification_request", "revision_request", "receipt_recovery_request", "recover_receipt",

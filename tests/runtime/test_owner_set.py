@@ -218,6 +218,38 @@ class OwnerSetTests(unittest.TestCase):
         self.cli("owner-limit", "--count", "5", "--actor", "human")
         self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui-c4", "--actor", "human")["number"], "A08")
 
+    def test_only_the_recorded_conductor_chats_owners_are_counted(self):
+        # 사용자님 2026-12-05, message 7e505fb8: a deleted conductor chat's owners (A01–A07) stayed in owners.json and,
+        # with no demotion recorded, took every place of the owner limit: "+" was refused and new owners were hidden.
+        # Their numbers stay recorded and are never given again; only the designation decides whose owners count.
+        self.number_all()
+        # The deleted chat's sessions have no directory any more; their numbers were recorded while they existed.
+        owners.set_numbers(self.runtime_root, "owners-main-gone", {"A05": "main-gone", "A06": "main-gone-c1", "A07": "main-gone-c2"})
+        self.cli("owner-limit", "--count", "5", "--actor", "human")
+        designation = self.runtime_root / "conductor.json"
+        # Without a designation record every room counts, as before (no session directory is judged).
+        self.assertEqual(owners.hidden(self.runtime_root), {"main-gone-c1", "main-gone-c2"})
+        # The recorded conductor's first session names the one owners' room.
+        designation.write_text(json.dumps({"schemaVersion": 1, "enabled": True, "chatId": "chat-ui", "agentId": "main-ui", "demoted": []}))
+        self.assertEqual(owners.hidden(self.runtime_root), set())
+        view = self.cli("owners")["owners"]
+        self.assertEqual(([chat["room"] for chat in view["chats"]], view["open"]), ([self.room], 4))
+        self.assertTrue(view["actions"]["canAddOwner"]["allowed"])
+        self.assertEqual(self.cli("owner-add", "--room", self.room, "--agent", "main-ui-c4", "--actor", "human")["number"], "A08",
+                         "a retired room's numbers are never given again")
+        # OFF keeps the conductor's owners counted.
+        designation.write_text(json.dumps({"schemaVersion": 1, "enabled": False, "chatId": "chat-ui", "agentId": "main-ui", "demoted": []}))
+        self.assertEqual(self.cli("owners")["owners"]["open"], 5)
+        # The conductor's session was deleted and startup repair cleared the record: no room is any conductor's.
+        designation.write_text(json.dumps({"schemaVersion": 1, "enabled": False, "chatId": None, "agentId": None, "demoted": []}))
+        self.assertEqual((self.cli("owners")["owners"]["open"], owners.hidden(self.runtime_root)), (0, set()))
+        record = json.loads((self.runtime_root / owners.FILE).read_text())
+        self.assertEqual(record["chats"]["owners-main-gone"]["numbers"], {"A05": "main-gone", "A06": "main-gone-c1", "A07": "main-gone-c2"},
+                         "the records stay")
+        # A chat designated before its first session started keeps the earlier rule (only demoted chats retire).
+        designation.write_text(json.dumps({"schemaVersion": 1, "enabled": True, "chatId": "chat-new", "agentId": None, "demoted": []}))
+        self.assertEqual(self.cli("owners")["owners"]["open"], 8)
+
     def test_the_project_snapshot_carries_the_owner_set(self):
         location = store.locate(self.project)
         body, _ = project_snapshot.build(location)

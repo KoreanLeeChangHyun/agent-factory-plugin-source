@@ -352,6 +352,9 @@ def command(runtime, args):
             raise ContractError("session_missing", "Create a conversation first")
         runtime.emit(runtime.work_units.merge_preview(runtime.load_session(root, args.agent), args.target))
         return 0
+    # Only Create may start a session; any other action on a deleted session must not recreate its directory.
+    if args.action != "create":
+        runtime.require_agent(root, args.agent)
     directory = runtime.agent_directory(root, args.agent, create=True)
     with runtime.file_lock(Path(location["runtimeRoot"]) / ".worktree.lock"), runtime.file_lock(directory / ".dispatch.lock"):
         if not (directory / "session.json").exists():

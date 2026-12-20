@@ -205,6 +205,14 @@ class OwnerTransitionTests(unittest.TestCase):
         self.assertIn("main-chat-c1", rooms.owners(self.agents, owners.owners_room("main-other")))
         self.assertNotIn("main-chat-c1", rooms.owners(self.agents, self.room))
 
+    def test_a_number_given_back_by_a_record_without_issued_is_never_given_again(self):
+        # 사용자님 2026-12-05, message 7e505fb8: a record written before `issued` existed (owners.json of the project) has no
+        # `issued`; detaching its highest owner must not let the next owner take that number.
+        self.assertEqual(owners.read(self.runtime_root)["issued"], 0)
+        transition.detach(self.runtime_root, self.agents, PRIMARY, "main-chat-c2")
+        self.assertEqual(owners.read(self.runtime_root)["issued"], 3)
+        self.assertEqual(transition.join(self.runtime_root, self.agents, PRIMARY, "main-solo")["number"], "A04")
+
     def test_only_a_started_main_single_without_sessions_of_its_own_joins(self):
         self.agent("work-x", role="work")
         self.agent("main-solo-c1")
@@ -247,3 +255,60 @@ class OwnerTransitionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RetiredChatMembershipTests(unittest.TestCase):
+    """사용자님 2026-12-06 (b74a0a48): a single that joined the conductor chat stayed that chat's owner after the chat was
+    deleted or demoted, so routing, its screens and a new join followed a chat that no longer exists."""
+
+    setUp, agent, routed = OwnerTransitionTests.setUp, OwnerTransitionTests.agent, OwnerTransitionTests.routed
+
+    def designate(self, agent, chat_id="chat-1", demoted=()):
+        (self.runtime_root / "conductor.json").write_text(json.dumps(
+            {"schemaVersion": 1, "chatId": chat_id, "agentId": agent, "enabled": bool(chat_id), "designatedAt": None,
+             "demoted": [{"chatId": "chat-" + item, "agentId": item} for item in demoted], "updatedAt": "2026-12-06T00:00:00Z"}))
+
+    def test_a_single_joined_to_a_deleted_conductor_chat_is_a_single_again_and_can_join_the_next(self):
+        self.designate(PRIMARY)
+        self.assertEqual(transition.join(self.runtime_root, self.agents, PRIMARY, "main-solo")["number"], "A04")
+        self.assertEqual(rooms.chat_of(self.agents, "main-solo"), PRIMARY)
+        # The conductor chat's session is deleted and startup repair clears the designation (designation.recover).
+        import shutil
+        shutil.rmtree(self.agents / PRIMARY)
+        self.designate(None, chat_id=None)
+        stored = json.loads((self.runtime_root / owners.FILE).read_text())
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-solo"), "main-solo")
+        self.assertEqual(rooms.chat_of(self.agents, "main-solo"), "main-solo")
+        self.assertNotIn("main-solo", rooms.owners(self.agents, self.room))
+        self.assertNotIn("main-solo", self.routed())
+        # Nothing is rewritten by reading: the record keeps the deleted chat's entries.
+        self.assertEqual(json.loads((self.runtime_root / owners.FILE).read_text()), stored)
+        # The next conductor chat takes it with a new number; the deleted chat's record lets it go.
+        self.agent("main-next")
+        self.designate("main-next", chat_id="chat-2")
+        result = transition.join(self.runtime_root, self.agents, "main-next", "main-solo")
+        self.assertEqual(result["number"], "A05")
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-solo"), "main-next")
+        old = owners.read(self.runtime_root)["chats"][self.room]
+        self.assertNotIn("joined", old)
+        self.assertNotIn("main-solo", old["numbers"].values())
+        # The deleted chat's own sessions keep their numbers and labels.
+        self.assertEqual(old["numbers"], NUMBERS)
+
+    def test_a_demoted_conductor_chats_joined_single_returns_while_the_current_chats_owners_stay(self):
+        self.agent("main-next")
+        self.designate(PRIMARY)
+        transition.join(self.runtime_root, self.agents, PRIMARY, "main-solo")
+        self.agent("main-kept")
+        transition.join(self.runtime_root, self.agents, PRIMARY, "main-kept")
+        # The current conductor chat keeps the single it joined.
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-kept"), PRIMARY)
+        # Another chat becomes the conductor; the earlier one is demoted.
+        self.designate("main-next", chat_id="chat-2", demoted=(PRIMARY,))
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-solo"), "main-solo")
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-kept"), "main-kept")
+        # Its own internal sessions are still its own (they are not singles).
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-chat-c1"), PRIMARY)
+        # Turning the designation back restores the joined owners from the kept record.
+        self.designate(PRIMARY)
+        self.assertEqual(owners.primary_in(self.runtime_root, "main-solo"), PRIMARY)

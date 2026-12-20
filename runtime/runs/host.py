@@ -138,6 +138,7 @@ BOUND = {
     "create_run": run_records.create_run,
     "create_session": run_records.create_session,
     "load_session": run_records.load_session,
+    "require_agent": run_records.require_agent,
     "managed_parent_identity": run_records.managed_parent_identity,
     "require_current_parent_conversation": run_records.require_current_parent_conversation,
     "validate_state_containment_fields": run_records.validate_state_containment_fields,

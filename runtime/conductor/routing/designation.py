@@ -158,17 +158,22 @@ def _designate(record: dict[str, Any], exists: Callable[[str], bool], flows: lis
         item = _retire(record)
         if item:
             demoted.append(item)
-        chosen = recorded[0] if recorded else {"chatId": chat_id, "agentId": agent_id} if chat_id else None
+        # A requesting chat whose session is gone is designated before its first session (사용자님 2026-12-06, b74a0a48):
+        # recording the deleted session again made the next repair drop the chat once it had started a new one.
+        requested = {"chatId": chat_id, "agentId": agent_id if agent_id and exists(agent_id) else None} if chat_id else None
+        chosen = recorded[0] if recorded else requested
         record.update(chatId=chosen["chatId"] if chosen else None, agentId=chosen["agentId"] if chosen else None,
                       designatedAt=now() if chosen else None)
         if not chosen:
             record["enabled"] = False
         if chosen and record["chatId"] in {item["chatId"] for item in record["demoted"]}:
             record["demoted"] = [item for item in record["demoted"] if item["chatId"] != record["chatId"]]
+        # The same chat kept as the conductor (its deleted session replaced by its new one) is not shown as demoted.
+        demoted = [item for item in demoted if item["chatId"] != record["chatId"]]
         created = bool(chosen) and not recorded
     else:
         created = False
-        if record["agentId"] is None and agent_id and chat_id == record["chatId"]:
+        if record["agentId"] is None and agent_id and chat_id == record["chatId"] and exists(agent_id):
             record["agentId"] = agent_id
     _demote_others(record, flows, demoted)
     return created, demoted

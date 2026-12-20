@@ -313,7 +313,28 @@ def create_session(runtime, args: argparse.Namespace, project_root: Path) -> dic
     return session
 
 
+def require_agent(runtime, project_root: Path, agent_id: str) -> Path:
+    """The agent's directory, or `agent_not_found` when the project's agent store exists without it.
+
+    Only a definite absence is reported: an unreadable path or a missing agent store keeps the caller's own error,
+    so a chat never treats a permission or layout failure as a deleted session (Human 2026-12-06, b74a0a48).
+    """
+    directory = runtime.agent_directory(project_root, agent_id)
+    try:
+        os.lstat(directory)
+    except FileNotFoundError:
+        try:
+            os.lstat(directory.parent)
+        except OSError:
+            return directory
+        raise runtime.ContractError("agent_not_found", f"agent was not found: {agent_id}") from None
+    except OSError:
+        pass
+    return directory
+
+
 def load_session(runtime, project_root: Path, agent_id: str) -> dict[str, Any]:
+    require_agent(runtime, project_root, agent_id)
     path = runtime.session_file(project_root, agent_id)
     session = runtime.safe_read_json(path)
     if session.get("agentId") != agent_id or session.get("projectRoot") != str(project_root):

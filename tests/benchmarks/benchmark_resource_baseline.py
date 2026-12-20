@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import platform
@@ -23,14 +22,11 @@ MAX_CHUNKS = 2_000
 
 
 def load_transport():
-    runtime = str(TRANSPORT.parent)
+    runtime = str(ROOT / "runtime")
     if runtime not in sys.path:
         sys.path.insert(0, runtime)
-    spec = importlib.util.spec_from_file_location("resource_baseline_process_transport", TRANSPORT)
-    module = importlib.util.module_from_spec(spec)
-    assert spec.loader is not None
-    spec.loader.exec_module(module)
-    return module
+    from system import transport
+    return transport
 
 
 def rss_bytes() -> int:

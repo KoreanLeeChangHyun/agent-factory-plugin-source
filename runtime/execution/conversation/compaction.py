@@ -46,7 +46,7 @@ def last_usage(runtime, root: Path, agent_id: str, session_id: str) -> dict | No
 def compact(runtime, args) -> dict:
     root = runtime.resolve_project_root(args.project_root)
     agent_id = runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
-    directory = runtime.agent_directory(root, agent_id)
+    directory = runtime.require_agent(root, agent_id)
     with runtime.file_lock(directory / ".dispatch.lock"):
         session = runtime.load_session(root, agent_id)
         provider = session.get("provider", "codex")

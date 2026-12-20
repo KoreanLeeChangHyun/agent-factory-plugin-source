@@ -69,6 +69,7 @@ def detach(runtime_root: Path, agents_root: Path, primary: str, agent: str) -> d
             raise ContractError("owner_unknown", f"`{agent}` is not an owner session of `{room}`")
         chat = owner_set._chat(record, room)
         number = next((key for key, value in chat["numbers"].items() if value == agent), None)
+        owner_set.keep_issued(record)  # Its number is never given to another session.
         chat["numbers"] = {key: value for key, value in chat["numbers"].items() if value != agent}
         chat["labels"] = {key: value for key, value in chat["labels"].items() if key != agent}
         chat["closed"] = {key: value for key, value in chat["closed"].items() if key != agent}
@@ -111,6 +112,9 @@ def join(runtime_root: Path, agents_root: Path, primary: str, agent: str) -> dic
         if any(value != agent for value in own.get("numbers", {}).values()) or own.get(owner_set.JOINED):
             raise ContractError("owner_has_owners", f"`{agent}` has sessions of its own; it does not join another chat")
         actions.require(actions.verdict(owner_set._add_reason(record)))
+        owner_set.keep_issued(record)
+        for name in record.get("retired") or ():  # A retired chat that joined it lets it go: one chat holds it at a time.
+            _release(record["chats"].get(name), agent)
         chat = owner_set._chat(record, room)
         detached = dict(chat.get(owner_set.DETACHED) or {})
         if agent in detached:  # One of this chat's own sessions comes back.
@@ -125,6 +129,18 @@ def join(runtime_root: Path, agents_root: Path, primary: str, agent: str) -> dic
     routing_log.record(runtime_root, primary, {"event": "joined", "agentId": agent, "number": number})
     return {"kind": "owner-transition", "transition": "join", "room": room, "primary": primary, "agentId": agent,
             "number": number, "single": False}
+
+
+def _release(chat: dict[str, Any] | None, agent: str) -> None:
+    """Remove a joined session from a chat's record: its joined mark, number, label, closed mark and held target."""
+    if not chat or agent not in (chat.get(owner_set.JOINED) or {}):
+        return
+    _set(chat, owner_set.JOINED, {key: value for key, value in chat[owner_set.JOINED].items() if key != agent})
+    chat["numbers"] = {key: value for key, value in chat["numbers"].items() if value != agent}
+    chat["labels"] = {key: value for key, value in chat["labels"].items() if key != agent}
+    chat["closed"] = {key: value for key, value in chat["closed"].items() if key != agent}
+    if chat.get("target") == agent:
+        chat.pop("target")
 
 
 def _set(chat: dict[str, Any], field: str, value: dict[str, str]) -> None:

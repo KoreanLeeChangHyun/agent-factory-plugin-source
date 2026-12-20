@@ -232,7 +232,8 @@ def command_list(runtime, args: argparse.Namespace) -> int:
 def command_reset_conversation(runtime, args: argparse.Namespace) -> int:
     root = runtime.resolve_project_root(args.project_root)
     runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
-    directory = runtime.agent_directory(root, args.agent)
+    # A deleted session has no directory to lock: report it as missing instead of creating a lock file.
+    directory = runtime.require_agent(root, args.agent)
     with runtime.file_lock(directory / ".dispatch.lock"):
         runtime.load_session(root, args.agent)
         boundary = f"conversation-{uuid.uuid4().hex}"

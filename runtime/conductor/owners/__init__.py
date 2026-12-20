@@ -128,20 +128,31 @@ def _stored(runtime_root: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _retired(runtime_root: Path) -> set[str]:
-    """The owners' rooms of the chats the designation demoted (unit E8): they keep their record but are no conductor
-    chat's owners any more, so they are not counted, hidden or shown (the extension's `demoteConductors`, unit E9)."""
+def _retired(runtime_root: Path, rooms: Iterable[str] = ()) -> set[str]:
+    """The owners' rooms that are no conductor chat's owners any more: they keep their record but are not counted,
+    hidden or shown (the extension's `demoteConductors`, unit E9).
+
+    The project has one conductor chat (`conductor.json`, unit P14). Once the record names its first session, every other
+    room of `rooms` is retired; once it names no conductor chat at all (none was chosen, or the recorded one's session was
+    deleted and startup repair cleared it), every room is. The chats the designation demoted are retired in any case.
+    Without a designation record, or while the conductor chat has not started, only the demoted chats are (사용자님
+    2026-12-05, message 7e505fb8: a deleted conductor chat's A01–A07 took every place of the owner limit)."""
     path = Path(runtime_root) / DESIGNATION_FILE
     try:
-        value = safe_read_json(path) if path.is_file() else {}
+        value = safe_read_json(path) if path.is_file() else None
     except (ContractError, OSError, ValueError):
         return set()
     if not isinstance(value, dict):
         return set()
-    current = value.get("agentId") if isinstance(value.get("agentId"), str) else None
-    return {owners_room(item["agentId"]) for item in value.get("demoted") or []
-            if isinstance(item, dict) and isinstance(item.get("agentId"), str) and AGENT_ID.fullmatch(item["agentId"])
-            and item["agentId"] != current}
+    current = value.get("agentId") if isinstance(value.get("agentId"), str) and AGENT_ID.fullmatch(value["agentId"]) else None
+    retired = {owners_room(item["agentId"]) for item in value.get("demoted") or []
+               if isinstance(item, dict) and isinstance(item.get("agentId"), str) and AGENT_ID.fullmatch(item["agentId"])
+               and item["agentId"] != current}
+    if current:
+        retired |= {room for room in rooms if room != owners_room(current)}
+    elif not (isinstance(value.get("chatId"), str) and value["chatId"]):
+        retired |= set(rooms)
+    return retired
 
 
 def read(runtime_root: Path) -> dict[str, Any]:
@@ -164,7 +175,7 @@ def read(runtime_root: Path) -> dict[str, Any]:
     issued = value.get("issued")
     return {"limit": limit if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0 else None,
             "issued": issued if isinstance(issued, int) and not isinstance(issued, bool) and issued > 0 else 0,
-            "chats": dict(sorted(chats.items())), "retired": _retired(runtime_root)}
+            "chats": dict(sorted(chats.items())), "retired": _retired(runtime_root, chats)}
 
 
 def _update(runtime_root: Path, change) -> dict[str, Any]:
@@ -205,9 +216,14 @@ def set_numbers(runtime_root: Path, room: str, assignments: Mapping[str, str]) -
 
 def primary_of_record(record: Mapping[str, Any], agent_id: str) -> str:
     """The first session of the chat `agent_id` belongs to now: the chat that joined it, else its own chat unless that
-    chat detached it (then it is a single, the first session of its own chat)."""
+    chat detached it (then it is a single, the first session of its own chat).
+
+    A chat that is no conductor chat any more (`retired`: demoted, or deleted and cleared from the designation) joins no
+    one: a single it joined is a single again, so routing, its screens and a later join no longer follow the gone chat
+    (사용자님 2026-12-06, b74a0a48). The record keeps the entry; the next join of that session removes it."""
+    retired = record.get("retired") or ()
     for room, chat in record["chats"].items():
-        if agent_id in (chat.get(JOINED) or {}):
+        if room not in retired and agent_id in (chat.get(JOINED) or {}):
             return room[len(OWNERS_PREFIX):]
     natural = primary_of(agent_id)
     if natural != agent_id and agent_id in (record["chats"].get(owners_room(natural), {}).get(DETACHED) or {}):
@@ -381,11 +397,23 @@ def _member(room: str, agent: str, record: Mapping[str, Any] | None = None) -> s
     return agent
 
 
+def _highest(record: dict[str, Any]) -> int:
+    """The highest number the project has issued: `issued`, or a recorded number above it."""
+    highest = max((_order(number) for chat in record["chats"].values() for number in chat["numbers"]), default=0)
+    return max(int(highest), record.get("issued") or 0)
+
+
+def keep_issued(record: dict[str, Any]) -> None:
+    """Record the highest issued number before a number is given back (`conductor.owners.transition`). A record written
+    before `issued` existed has none, so giving back its highest number would otherwise let the next owner take it."""
+    if _highest(record):
+        record["issued"] = _highest(record)
+
+
 def _next_number(record: dict[str, Any]) -> str:
     """The number after every number the project has issued. A detached session gives its number back
     (`conductor.owners.transition`), so `issued` keeps the highest one: an old `@A08` never names another session."""
-    highest = max((_order(number) for chat in record["chats"].values() for number in chat["numbers"]), default=0)
-    record["issued"] = max(int(highest), record.get("issued") or 0) + 1
+    record["issued"] = _highest(record) + 1
     return "A" + str(record["issued"]).zfill(2)
 
 

@@ -138,6 +138,48 @@ class DesignationTests(unittest.TestCase):
                          "a designated conductor whose session was deleted is replaced")
         self.assertEqual(replaced["demoted"], [{"chatId": "new-panel", "agentId": "main-gone", "at": replaced["demoted"][0]["at"]}])
 
+    def test_a_conductor_chat_whose_session_was_deleted_is_designated_without_it_and_follows_its_new_session(self):
+        # 사용자님 2026-12-06 (b74a0a48): chat f3803963 kept main-0775 after the session directory was removed; ON
+        # recorded the deleted session again, so the chat's new session was never recorded and the next repair dropped it.
+        result = self.on("f3803963", "main-0775", flows=[ORIGINAL])
+        self.assertEqual((result["conductor"]["chatId"], result["conductor"]["agentId"]), ("f3803963", None))
+        self.assertEqual(result["demoted"], [], "the chat that stays the conductor is not shown as demoted")
+        self.assertEqual(designation.read(self.runtime_root)["demoted"], [])
+        # Its next message starts a new session, which the designation records (the extension's bind is an ON).
+        self.agent("main-new")
+        followed = self.on("f3803963", "main-new", flows=[ORIGINAL])
+        self.assertEqual((followed["conductor"]["chatId"], followed["conductor"]["agentId"], followed["demoted"]),
+                         ("f3803963", "main-new", []))
+        # A restart's repair keeps it: its session exists now.
+        repaired = designation.recover(self.runtime_root, self.agents, [ORIGINAL])
+        self.assertEqual((repaired["conductor"]["chatId"], repaired["conductor"]["agentId"], repaired["changed"]),
+                         ("f3803963", "main-new", False))
+
+    def test_a_designation_naming_a_deleted_session_follows_the_chats_new_session(self):
+        self.agent("main-old")
+        self.on("panel-a", "main-old")
+        import shutil
+        shutil.rmtree(self.agents / "main-old")
+        self.agent("main-new")
+        followed = self.on("panel-a", "main-new")
+        self.assertEqual((followed["conductor"]["chatId"], followed["conductor"]["agentId"]), ("panel-a", "main-new"))
+        self.assertEqual(followed["demoted"], [])
+        self.assertEqual(designation.read(self.runtime_root)["demoted"], [])
+
+    def test_a_live_designated_session_is_kept_and_a_missing_one_is_never_recorded(self):
+        self.agent("main-a")
+        self.agent("main-b")
+        self.on("panel-a", "main-a")
+        # The recorded session still exists: another session of the chat does not replace it.
+        self.assertEqual(self.on("panel-a", "main-b")["conductor"]["agentId"], "main-a")
+        # A chat designated before its first session (a normal reservation) records no deleted session.
+        self.on("panel-b")
+        designation.turn_off(self.runtime_root)
+        (self.runtime_root / "conductor.json").unlink()
+        self.assertEqual(self.on("panel-c", "main-gone")["conductor"]["agentId"], None)
+        self.assertEqual(self.on("panel-c", "main-gone")["conductor"]["agentId"], None)
+        self.assertEqual(self.on("panel-c", "main-b")["conductor"]["agentId"], "main-b")
+
     def test_recover_with_two_conductor_chats_keeps_the_earlier_one_and_is_unchanged_on_repeat(self):
         for agent in [*ORIGINAL["sessionNumbers"], *DUPLICATE["sessionNumbers"]]:
             self.agent(agent)
