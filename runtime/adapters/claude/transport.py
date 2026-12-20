@@ -21,11 +21,13 @@ if __name__ == "__main__":
 from adapters.claude.command import (  # noqa: F401 - re-exported for callers and tests
     EXECUTE_REQUEST, PLAN_MODES, PLAN_REQUEST, build_command, cli_command, planning_phases, setup_messages,
 )
+from adapters.claude import control as approvals
 from adapters.claude.control import goal_record, publish_goal
 from adapters.claude.events import Events, tool_output  # noqa: F401
 from adapters.plan_progress import plan_progress
 from adapters.claude.policy import validate
 from execution.conversation import checkpoints, fork as conversation_fork
+from execution.providers.permissions import Broker
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
 from storage.errors import ContractError
@@ -219,6 +221,30 @@ class GoalTracker:
                                  tokens=tokens, seconds=seconds))
 
 
+def relay(state, process, events, phase, *, resumed, goal, tasks, prompts):
+    """Translate one Claude process's stream until its result; answer its permission requests (`prompts`)."""
+    for line in process.stdout:
+        trace.provider_message(state, "receive", line, phase=phase)
+        raw = json.loads(line)
+        if prompts and prompts.handle(raw, process.stdin):
+            continue
+        translated = events.translate(raw)
+        # A resumed execution phase re-announces the same thread; the runtime saw it already.
+        if resumed and translated and translated[0].get("type") == "thread.started":
+            translated = translated[2:]
+        if goal is not None:
+            goal.observe(events)
+        if events.visible and not events.finished:
+            translated += tasks.observe(raw)
+        for event in translated:
+            emit(event)
+        if events.finished:
+            break
+    if prompts:
+        with contextlib.suppress(OSError):
+            process.stdin.close()
+
+
 def main():
     process = None
     state = {}
@@ -271,24 +297,17 @@ def main():
             for line in (*setup, message):
                 trace.provider_message(state, "send", line, phase=phase)
                 process.stdin.write(json.dumps(line, ensure_ascii=False) + "\n")
-            process.stdin.close()
+            # An interactive permission mode answers Claude's permission requests on stdin until the result.
+            prompts = approvals.mode_for(state, phase) and approvals.Approvals(Broker(state, session, "claude", emit))
+            if prompts:
+                process.stdin.flush()
+            else:
+                process.stdin.close()
             trace.record(state, "provider.delivery.written", phase=phase, snapshot=reference)
             events = Events(session_id, terminal=phase != "plan", request_id=message["uuid"],
                             setup_ids=[line["uuid"] for line in setup])
-            for line in process.stdout:
-                trace.provider_message(state, "receive", line, phase=phase)
-                translated = events.translate(json.loads(line))
-                # A resumed execution phase re-announces the same thread; the runtime saw it already.
-                if index and translated and translated[0].get("type") == "thread.started":
-                    translated = translated[2:]
-                if setup:
-                    goal.observe(events)
-                if events.visible and not events.finished:
-                    translated += tasks.observe(json.loads(line))
-                for event in translated:
-                    emit(event)
-                if events.finished:
-                    break
+            relay(state, process, events, phase, resumed=bool(index), goal=goal if setup else None, tasks=tasks,
+                  prompts=prompts)
             stopped = events.finished and stop_after_result(state, process, phase)
             # Output written after the result, or before the stop, is kept for the trace; it changes nothing.
             for line in process.stdout:

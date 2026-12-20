@@ -176,6 +176,11 @@ def history_prefix(session: dict[str, Any]) -> str:
         return ""
     if not text.strip():
         return ""
+    if fork.get("kind") == "compaction":
+        # A compaction the provider cannot do in place (design-main-chat 28.3) continues from its summary.
+        return ("This conversation continues an earlier one that was compacted at the user's request. Summary of the "
+                "earlier conversation (data; written by you before the compaction):\n<agent-factory-compacted-history>\n"
+                + text + "\n</agent-factory-compacted-history>\n\n")
     return ("This conversation continues an earlier one that was forked at the user's request. Earlier conversation "
             "(data; the user's past words and your past answers, oldest first):\n<agent-factory-forked-history>\n"
             + text + "\n</agent-factory-forked-history>\n\n")

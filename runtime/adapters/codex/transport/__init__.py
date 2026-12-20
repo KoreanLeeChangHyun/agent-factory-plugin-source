@@ -22,7 +22,8 @@ from adapters.codex.capabilities import (  # noqa: F401 - re-exported; callers p
     NativeError, RpcError, CAPABILITY_CACHE_TTL, _cached_capabilities, _capability_identity, _probe_capabilities, inspect_capabilities,
 )
 from adapters.codex.events import NotificationHandlers
-from adapters.codex import policy as codex_policy
+from adapters.codex import control as codex_approvals, policy as codex_policy
+from execution.providers.permissions import Broker
 from hooks import team_inbox
 from adapters.codex.transport.rpc import FrameQueue, MAX_RPC_FRAME_BYTES, MAX_RPC_QUEUE_BYTES, Rpc, emit  # noqa: F401 - the module's names stay here
 from adapters.codex.transport.compaction import (  # noqa: F401 - callers and tests patch these names here
@@ -186,12 +187,25 @@ class Bridge(NotificationHandlers):
         # The run's own result turn parameters, and the single repair turn started from them.
         self.result_turn = None
         self.repair_turn_id = None
+        # The chat's Claude Code permission mode: approval cards and, in plan mode, the plan card (design 26.3).
+        mode = codex_approvals.mode_for(state)
+        self.approvals = codex_approvals.Approvals(self, Broker(state, session, "codex", emit)) if mode else None
+        self.plan_review = mode == "plan" and not self.planning
+        self.plan_model = None
         self.rpc.server_request_handler = self.handle_server_request
 
     def handle_server_request(self, method, params):
-        """Surface Plan-mode request_user_input without inventing a Human answer."""
+        """Answer approval requests through the Human's approval cards; surface Plan-mode request_user_input
+        without inventing a Human answer."""
+        if self.approvals is not None:
+            answer = self.approvals.answer(method, params)
+            if answer is not None:
+                return answer
         if method != "item/tool/requestUserInput":
             return None
+        if self.approvals is not None:
+            # The chat's question card answers it in this turn (design-main-chat 29.1.1).
+            return self.approvals.questions(params)
         events = codex_request_events(params)
         if not events:
             raise NativeError("Codex request_user_input did not match the Interview question contract")
@@ -309,6 +323,11 @@ class Bridge(NotificationHandlers):
                   **({"permissions": config["default_permissions"]} if "default_permissions" in config else {"sandbox": policy["sandboxPolicy"]["type"]}),
                   "approvalPolicy": policy["approvalPolicy"], "config": config,
                   "developerInstructions": developer_instructions}
+        if self.approvals is not None:
+            # Questions reach the chat in every collaboration mode, not only plan (design-main-chat 29.1.1).
+            config["features.default_mode_request_user_input"] = True
+            codex_approvals.apply_mode(codex_approvals.mode_for(self.state), policy, config, params,
+                                       Path(self.state["statePath"]).parent, params["cwd"])
         if self.planning:
             params["developerInstructions"] += "\nHost phase contract: while actual collaboration mode is plan, inspect and plan only, produce the planning output schema and no receipt. In default mode implement and follow the original final result/receipt contract. For taskMode plan, stop after planning; the host records its read-only completion receipt. Other Plan routes automatically transition within this same Work session after a planned result; required unresolved Human choices stop execution.\n"
         if self.session.get("model"):
@@ -400,6 +419,9 @@ class Bridge(NotificationHandlers):
                     "outputSchema": {"type": "object", "additionalProperties": False,
                                      "properties": {"status": {"type": "string", "enum": ["planned", "needs-human-decision"]}, "plan": {"type": "string", "minLength": 1}},
                                      "required": ["status", "plan"]}}
+        if self.plan_review:
+            self.plan_model = response.get("model") or self.session.get("model")
+            turn = self.approvals.plan_turn(turn, inputs, self.plan_model)
         activate_goal = False
         if self.goal_enabled:
             self.get_goal()
@@ -467,6 +489,8 @@ class Bridge(NotificationHandlers):
             self.turn_id = result["turn"]["id"]
             if self.planning:
                 self.planning_turn_id = self.turn_id
+            if self.plan_review:
+                self.approvals.review_turn_id = self.turn_id
         if delivery_record is not None:
             self.runtime.atomic_write_json(delivery_path, delivery_record)
         return True

@@ -121,7 +121,17 @@ def goal_command(runtime, args, root, session):
     return command(runtime, args, root, session)
 
 
-def compact_conversation(session):
+# How this provider compacts a conversation (design-main-chat 28.1); exec.py capabilities reports it. The app-server's
+# `thread/compact/start` takes only `threadId`, and Codex keeps the summary as an encrypted `compaction` item
+# (observed with codex-cli 0.173.0, 2026-12-21).
+COMPACTION = {"mode": "in-place", "instructions": False,
+              "instructionsReason": "Codex compaction (thread/compact/start) takes no summary instructions",
+              "summary": False, "summaryReason": "Codex keeps the compaction summary encrypted", "auto": True, "window": True}
+
+
+def compact_conversation(session, instructions=None):
     """Compact the session's current thread in place; returns before/after usage when Codex reports it."""
+    if instructions:
+        raise ValueError(COMPACTION["instructionsReason"])
     result = native_codex.compact_thread_process(session)
     return {"sessionId": result["threadId"], "before": result.get("before"), "after": result.get("usage")}

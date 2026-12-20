@@ -108,6 +108,19 @@ def requested_execution(runtime, args: argparse.Namespace) -> dict[str, Any]:
         if os.environ.get(runtime.execution_policy.PARENT_STATE_ENV):
             raise runtime.ContractError("work_isolation_invalid", "Work isolation must originate at the Human-facing host")
         options["workIsolation"] = isolation == "on"
+    permission_mode = getattr(args, "permission_mode", None)
+    locator = os.environ.get(runtime.execution_policy.PARENT_STATE_ENV)
+    if locator:
+        # A helper follows the permission mode its single chose (design-main-chat 26.6); it cannot choose another.
+        inherited = runtime.safe_read_json(Path(locator)).get("executionOptions", {}).get("permissionMode")
+        if permission_mode is not None and permission_mode != inherited:
+            raise runtime.ContractError("permission_mode_invalid", "A permission mode must originate at the Human-facing host")
+        permission_mode = inherited
+    if permission_mode is not None:
+        options["permissionMode"] = permission_mode
+    output_style = requested_output_style(runtime, args, locator)
+    if output_style is not None:
+        options["outputStyle"] = output_style
     objective = options.get("goalObjective")
     if objective is not None:
         if not isinstance(objective, str) or not objective.strip():
@@ -116,6 +129,23 @@ def requested_execution(runtime, args: argparse.Namespace) -> dict[str, Any]:
             raise runtime.ContractError("goal_objective_invalid", "An objective cannot be combined with --no-goal-mode")
         options["goalMode"] = True
     return options
+
+
+def requested_output_style(runtime, args: argparse.Namespace, locator: str | None) -> str | None:
+    """The chat's output style (design-main-chat 31.2); a helper runs in its single's style, like the permission mode."""
+    output_style = getattr(args, "output_style", None)
+    if output_style is not None:
+        from execution.context import output_styles
+        try:
+            output_style = output_styles.validate(output_style)
+        except ValueError as error:
+            raise runtime.ContractError("output_style_invalid", str(error)) from error
+    if not locator:
+        return output_style
+    inherited = runtime.safe_read_json(Path(locator)).get("executionOptions", {}).get("outputStyle")
+    if output_style is not None and output_style != inherited:
+        raise runtime.ContractError("output_style_invalid", "An output style must originate at the Human-facing host")
+    return inherited
 
 
 def main_defaults(runtime, options: dict[str, Any], project_root: Path, agent_id: str, role: str | None) -> dict[str, Any]:

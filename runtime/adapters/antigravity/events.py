@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import uuid
 
+from adapters import hook_runs
 from adapters.antigravity.control import COMPLETE, strip_markers
+from adapters.plan_progress import plan_progress
 from adapters.tool_arguments import tool_item
 from execution.streaming import DeltaBuffer, JsonStringField
 from execution.interview import extract_markers
@@ -70,6 +72,8 @@ class Events:
         self.held = None
         self.responses = {}
         self.model = ""
+        # Context occupancy of the latest finished response step (design-main-chat 28.2); agy reports no window.
+        self.context_tokens = None
 
     def translate(self, event):
         if not isinstance(event, dict):
@@ -126,6 +130,7 @@ class Events:
                           else self.deltas.add("commentary", identity, delta))
             if state != "ACTIVE":
                 del self.responses[identity]
+                self.observe_context(step.get("usage"))
                 result = [*result, *self.deltas.flush(identity)]
                 if text.strip():
                     result = [*self.release(), *result]
@@ -137,6 +142,14 @@ class Events:
         name = step.get("tool_name") or info.get("name")
         if name == "finish":
             return []  # agy's own turn-ending call; the held response is still the result.
+        if name == "update_steps":
+            # agy's task list (`steps: [{title, status: pending|in_progress|done}]`, agy 1.6.1, 2026-12-20) is the chat's
+            # task list, never an activity row (design-main-chat 29.2).
+            if state != "DONE":
+                return []
+            parameters = info.get("parameters") if isinstance(info.get("parameters"), dict) else {}
+            progress = plan_progress(parameters.get("steps"))
+            return [progress] if progress else []
         identity = f"{self.session}:{index}"
         if state == "ACTIVE":
             if identity in self.tools:
@@ -150,9 +163,11 @@ class Events:
                         "changes": [{"path": str(arguments.get(FILE_TOOLS[name], "")), "kind": "update"}]}
             self.tools[identity] = item
             return [*self.release(), {"type": "item.started", "item": dict(item)}]
+        # A PreToolUse hook that denied the tool is the only hook run agy reports (design-main-chat 30.1).
+        hook = hook_runs.antigravity({**step, "conversation_id": self.session}) if state == "ERROR" else None
         item = self.tools.pop(identity, None)
         if item is None:
-            return []
+            return [hook] if hook else []
         output = info.get("output") if isinstance(info.get("output"), str) else ""
         item = {**item, "status": "failed" if state == "ERROR" else "completed"}
         if state == "ERROR":
@@ -163,7 +178,7 @@ class Events:
             item["aggregated_output"] = output[:MAX_TOOL_OUTPUT_CHARACTERS]
         elif output:
             item["result"] = output[:MAX_TOOL_OUTPUT_CHARACTERS]
-        return [{"type": "item.completed", "item": item}]
+        return [*([hook] if hook else []), {"type": "item.completed", "item": item}]
 
     def intermediate(self, kind, result):
         """A setup or request turn that a later Goal turn continues; its answer is commentary."""
@@ -190,6 +205,21 @@ class Events:
             held = value.get("resultText") if isinstance(value.get("resultText"), str) else None
         held = strip_markers(held) if held else None
         return [{"type": "native.commentary", "text": held}] if held else []
+
+    def observe_context(self, usage):
+        """The prompt size of one finished inference step: fresh input plus cache reads when agy reports them apart."""
+        if not isinstance(usage, dict):
+            return
+        fresh, cached = usage.get("input_tokens"), usage.get("cache_read_tokens")
+        if type(fresh) is not int or fresh < 0:
+            return
+        cached = cached if type(cached) is int and cached >= 0 else 0
+        exclusive = self.model.startswith("claude-") or cached > fresh
+        self.context_tokens = fresh + cached if exclusive else fresh
+
+    def context_events(self):
+        return ([{"type": "provider.context", "usedTokens": self.context_tokens, "contextWindowTokens": None, "windowUnknown": True,
+                  "session_id": self.session, "source": "antigravity-step-usage"}] if self.context_tokens is not None else [])
 
     def result(self, result):
         if result.get("conversation_id") != self.session:
@@ -238,6 +268,6 @@ class Events:
                      "usage": {"input_tokens": total_input, "cached_input_tokens": cached,
                                "output_tokens": count("output_tokens"), "reasoning_output_tokens": count("thinking_tokens")}}
         if not self.terminal:
-            return [*pending, *commentary, completed]
-        return [*pending, *commentary, completed, *questions,
+            return [*pending, *commentary, completed, *self.context_events()]
+        return [*pending, *commentary, completed, *self.context_events(), *questions,
                 {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(terminal, ensure_ascii=False)}}]

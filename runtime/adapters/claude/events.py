@@ -5,6 +5,7 @@ import json
 import re
 import uuid
 
+from adapters import hook_runs
 from adapters.plan_progress import plan_progress
 from adapters.tool_arguments import tool_item
 from execution.streaming import DeltaBuffer, JsonStringField
@@ -54,6 +55,7 @@ class Events:
         self.thinking = {}
         self.streamed_messages = set()
         self.last_text = ""
+        self.compacting = None
 
     def translate(self, event):
         if not isinstance(event, dict):
@@ -91,6 +93,12 @@ class Events:
             self.session, self.started = observed, True
             return [{"type": "thread.started", "thread_id": observed},
                     {"type": "provider.model", "provider": "claude", "model": event.get("model")}]
+        if kind == "system" and event.get("subtype") == "hook_response":
+            # A hook that blocked, failed or printed something (design-main-chat 30.1); quiet and internal runs stay out.
+            run = hook_runs.claude(event)
+            return [run] if run else []
+        if kind == "system" and event.get("subtype") in ("status", "compact_boundary") and self.visible:
+            return self.compaction(event)
         if kind == "stream_event":
             return self.stream(event) if self.visible and not event.get("parent_tool_use_id") else []
         if not self.acknowledged and kind in ("assistant", "user", "result"):
@@ -218,6 +226,23 @@ class Events:
                 return [*pending, completed, *context, *fast]
             return [*pending, completed, *context, *fast, *questions, {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(terminal, ensure_ascii=False)}}]
         return []
+
+    def compaction(self, event):
+        """Claude Code's own compaction during the turn (auto near the window, design-main-chat 28.3) as the same
+        `contextCompaction` row Codex reports: `status: compacting` starts it, `compact_boundary` ends it."""
+        if event.get("subtype") == "status":
+            if event.get("status") != "compacting":
+                return []
+            self.compacting = f"claude-compaction-{event.get('uuid') or len(self.tools)}"
+            return [{"type": "item.started", "item": {"id": self.compacting, "type": "contextCompaction"}}]
+        metadata = event.get("compact_metadata") if isinstance(event.get("compact_metadata"), dict) else {}
+        identity = self.compacting or f"claude-compaction-{event.get('uuid')}"
+        self.compacting = None
+        after = metadata.get("post_tokens")
+        if type(after) is int and after >= 0:
+            self.context_tokens = after
+        return [{"type": "item.completed", "item": {"id": identity, "type": "contextCompaction",
+                                                    **({"trigger": metadata["trigger"]} if isinstance(metadata.get("trigger"), str) else {})}}]
 
     def stream(self, event):
         """Preview main-thread text blocks and the terminal resultText while Claude generates them."""

@@ -162,8 +162,14 @@ class AntigravityProviderTests(unittest.TestCase):
             self.assertIn(["--add-dir", str(Path(command.__file__).resolve().parents[3] / "skills")], [plan[i:i + 2] for i in range(len(plan))])
             self.assertNotIn(f"{directory}/run", argv)
             self.assertIn(command.PLAN_REQUEST, message["message"]["content"][0]["text"])
-            with self.assertRaisesRegex(runtime.ContractError, "text only"):
-                command.cli_command(session, {**state, "imageInputs": [{"path": "a.png"}]}, PromptParts("F", "D"))
+            # Print mode takes text blocks only: attached images are named by path for view_file (design-main-chat 27.5).
+            _, image_turns = command.cli_command(session, {**state, "imageInputs": [{"path": "/r/images/00.png", "mediaType": "image/png"}]},
+                                                 PromptParts("F", "D"))
+            image_text = image_turns[-1][1]["message"]["content"][0]["text"]
+            self.assertEqual([block["type"] for block in image_turns[-1][1]["message"]["content"]], ["text"])
+            self.assertIn("<agent-factory-input-images>", image_text)
+            self.assertIn("- /r/images/00.png (image/png)", image_text)
+            self.assertIn("view_file", image_text)
 
     def test_nullable_result_fields_become_optional_for_gemini(self):
         from system.transport import response_schema_document
@@ -224,7 +230,7 @@ class AntigravityProviderTests(unittest.TestCase):
         self.assertEqual(set(command.AGENT_TOOLS), {
             "view_file", "list_dir", "find_by_name", "grep_search", "write_to_file", "replace_file_content",
             "multi_replace_file_content", "notebook_edit", "run_command", "search_web", "read_url_content",
-            "generate_image", "finish"})
+            "generate_image", "update_steps", "finish"})
         self.assertIn(f"tools: [{', '.join(command.AGENT_TOOLS)}]\n", header)
         # Agent Factory Skills are offered like plugin Skills on Codex and Claude.
         self.assertIn(f"skills: [{json.dumps(str(command.SKILLS_ROOT))}]\n", header)
@@ -491,7 +497,7 @@ class AntigravityCapabilityTests(unittest.TestCase):
         with mock.patch.object(capabilities.subprocess, "run", return_value=completed):
             result = capabilities._probe("agy")
         self.assertIsNone(result["diagnostic"])
-        self.assertEqual((result["submit"]["goal"], result["submit"]["images"], result["submit"]["plan"]), (True, False, True))
+        self.assertEqual((result["submit"]["goal"], result["submit"]["images"], result["submit"]["plan"]), (True, True, True))
         self.assertEqual(antigravity.session_fields("agy")["provider"], "antigravity")
 
 

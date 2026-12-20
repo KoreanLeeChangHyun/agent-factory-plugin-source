@@ -25,8 +25,10 @@ def answered(tool_id, text, structured=None, *, error=False, parent=None):
 
 class ClaudeTaskProgressTests(unittest.TestCase):
     def call(self, tracker, tool_id, name, arguments, text, structured=None, *, error=False, parent=None):
-        return [*tracker.observe(used(tool_id, name, arguments, parent)),
-                *tracker.observe(answered(tool_id, text, structured, error=error, parent=parent))]
+        """The progress counts; the task list itself (`items`) is checked in test_task_list_items."""
+        events = [*tracker.observe(used(tool_id, name, arguments, parent)),
+                  *tracker.observe(answered(tool_id, text, structured, error=error, parent=parent))]
+        return [{key: value for key, value in event.items() if key != "items"} for event in events]
 
     def test_task_tools_report_step_progress_from_their_results(self):
         """Shapes recorded from Claude Code 2.1.316 with CLAUDE_CODE_ENABLE_TODO_TOOLS=1."""

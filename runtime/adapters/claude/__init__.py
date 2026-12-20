@@ -12,8 +12,9 @@ def executable(args, session=None):
 
 def session_fields(executable, capabilities=None):
     # Older CLIs reject --thinking-display; record support so the launch adds it only when accepted.
-    supported = bool(((capabilities or {}).get("submit") or {}).get("thinkingDisplay"))
-    return {"provider": "claude", "claude": executable, "backend": "claude-print", "thinkingDisplay": supported}
+    submit = (capabilities or {}).get("submit") or {}
+    return {"provider": "claude", "claude": executable, "backend": "claude-print", "thinkingDisplay": bool(submit.get("thinkingDisplay")),
+            "hookEvents": bool(submit.get("hookEvents"))}
 
 
 def validate_execution(session, goal_action=None):
@@ -79,7 +80,11 @@ def persisted_fields(session):
     return {key: session[key] for key in ("provider", "backend", "claude", "codex") if key in session}
 
 
-def compact_conversation(session):
-    """Compact the session's conversation in place with Claude Code's `/compact`."""
+# How this provider compacts a conversation (design-main-chat 28.1); exec.py capabilities reports it.
+COMPACTION = {"mode": "in-place", "instructions": True, "summary": True, "auto": True, "window": True}
+
+
+def compact_conversation(session, instructions=None):
+    """Compact the session's conversation in place with Claude Code's `/compact [instructions]`."""
     from .control import compact_conversation as compact
-    return compact(session)
+    return compact(session, instructions)

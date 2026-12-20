@@ -633,7 +633,10 @@ class ClaudeAdapterCompletenessTests(unittest.TestCase):
                  {"content": "Run checks", "activeForm": "Running checks", "status": "pending"}]
         started = events.translate({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "id": "t", "name": "TodoWrite", "input": {"todos": todos}}]}})
-        self.assertEqual(started[-1], {"type": "plan.progress", "completed": 1, "total": 3, "current": "Editing the panel"})
+        self.assertEqual(started[-1], {"type": "plan.progress", "completed": 1, "total": 3, "current": "Editing the panel",
+                                       "items": [{"text": "Read code", "status": "completed", "activeForm": "Reading code"},
+                                                 {"text": "Edit panel", "status": "in_progress", "activeForm": "Editing the panel"},
+                                                 {"text": "Run checks", "status": "pending", "activeForm": "Running checks"}]})
         nested = events.translate({"type": "assistant", "parent_tool_use_id": "task", "message": {"content": [
             {"type": "tool_use", "id": "u", "name": "TodoWrite", "input": {"todos": todos}}]}})
         self.assertFalse([event for event in nested if event["type"] == "plan.progress"])

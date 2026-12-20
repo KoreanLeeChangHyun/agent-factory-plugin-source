@@ -16,11 +16,16 @@ def context_observation(event, *, provider, observed_at, provider_version=None):
     if event.get("type") != "provider.context":
         return None
     used, window = event.get("usedTokens"), event.get("contextWindowTokens")
-    valid = type(used) is int and used >= 0 and type(window) is int and window > 0
+    # A provider that never reports a window says so (`windowUnknown`, Antigravity, design-main-chat 28.2): its size is
+    # still observed and its window and percentage stay unknown. A missing window otherwise means no observation.
+    counted = type(used) is int and used >= 0
+    windowed = type(window) is int and window > 0
+    valid = counted and windowed
+    sized = valid or (counted and window is None and event.get("windowUnknown") is True)
     return {
         "schemaVersion": 1,
-        "availability": "observed" if valid else "unknown",
-        "usedTokens": used if valid else None,
+        "availability": "observed" if sized else "unknown",
+        "usedTokens": used if sized else None,
         "contextWindowTokens": window if valid else None,
         "usedPercent": used / window * 100 if valid else None,
         "provider": provider,

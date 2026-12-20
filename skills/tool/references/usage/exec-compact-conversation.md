@@ -8,3 +8,4 @@ Required: `--agent AGENT`
 - `--project-root PROJECT_ROOT`
 - `--runtime-home RUNTIME_HOME`
 - `--project-id PROJECT_ID`
+- `--instructions INSTRUCTIONS`: Optional summary focus, as `/compact [instructions]` (providers that take it)

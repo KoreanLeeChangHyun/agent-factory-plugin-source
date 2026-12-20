@@ -611,3 +611,28 @@ def command_goal(runtime, args: argparse.Namespace) -> int:
                             runtime.parse_args, runtime.submit, frozenset(runtime.ACTIVE_STATES), runtime.SCHEMA_VERSION,
                             lambda agent, run_id: stop_run(runtime, root, agent, run_id))
     return runtime.adapters.for_session(session).goal_command(services, args, root, session)
+
+
+def command_permission(runtime, args: argparse.Namespace) -> int:
+    """Record the Human's answer to one open permission request of an active run (design-main-chat 26.4).
+
+    Only the Human-facing host answers: a managed run's own processes carry the parent locator and are refused, and
+    the agent tool server does not offer this command."""
+    import os
+    from execution.providers import permissions
+    if os.environ.get(runtime.execution_policy.PARENT_STATE_ENV):
+        raise runtime.ContractError("permission_authority_invalid", "Permission decisions must originate at the Human-facing host")
+    root = runtime.resolve_project_root(args.project_root)
+    runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
+    runtime.validate_id(args.run_id, runtime.AGENT_ID, "run_id")
+    state = runtime.safe_read_json(runtime.state_file(root, args.agent, args.run_id))
+    directory = runtime.run_directory(root, args.agent, args.run_id)
+    answers = None
+    if getattr(args, "answers", None):
+        try:
+            answers = json.loads(args.answers)
+        except ValueError as error:
+            raise runtime.ContractError("permission_answers_invalid", "--answers must be a JSON object") from error
+    runtime.emit(permissions.respond(root, args.agent, args.run_id, args.request_id, args.decision, args.message,
+                                     directory, state.get("status") in runtime.ACTIVE_STATES, answers))
+    return 0

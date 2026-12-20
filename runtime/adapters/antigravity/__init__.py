@@ -61,3 +61,15 @@ def goal_command(runtime, args, root, session):
 
 def persisted_fields(session):
     return {key: session[key] for key in ("provider", "backend", "agy", "codex") if key in session}
+
+
+# How this provider compacts a conversation (design-main-chat 28.1); exec.py capabilities reports it.
+COMPACTION = {"mode": "continue", "instructions": True, "summary": True,
+              "auto": False, "autoReason": "Antigravity reports no context window, so the point near the limit is unknown",
+              "window": False, "windowReason": "Antigravity reports no context window"}
+
+
+def compact_conversation(session, instructions=None):
+    """Summarize the conversation; the runtime continues in a new agy conversation from the summary."""
+    from .control import compact_conversation as compact
+    return compact(session, instructions)

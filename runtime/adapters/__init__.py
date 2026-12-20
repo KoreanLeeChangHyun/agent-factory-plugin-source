@@ -43,6 +43,12 @@ def usage(provider):
     return importlib.import_module(f"adapters.{provider}.usage")
 
 
+def side_question(provider, session, prompt, transcript):
+    """A side question or recap answered without tools and outside the conversation (`adapters/side_questions.py`)."""
+    from adapters import side_questions
+    return side_questions.mode(provider, session), side_questions.answer(provider, session, prompt, transcript)
+
+
 def for_session(session) -> ProviderAdapter:
     return adapter(session.get("provider", "codex"))
 

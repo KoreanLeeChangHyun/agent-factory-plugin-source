@@ -169,6 +169,7 @@ BOUND = {
     "record_goal_uncertainty": run_commands.record_goal_uncertainty,
     "wait_native_pause": run_commands.wait_native_pause,
     "command_goal": run_commands.command_goal,
+    "command_permission": run_commands.command_permission,
     "resolve_execution_policy": execution_requests.resolve_execution_policy,
     "resolve_human_approval_policy": execution_requests.resolve_human_approval_policy,
     "requested_execution": execution_requests.requested_execution,

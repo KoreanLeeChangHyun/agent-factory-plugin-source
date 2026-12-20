@@ -13,6 +13,8 @@ from adapters import adapter
 from execution import compaction
 from adapters.codex import transport
 from adapters.claude import control as claude_compaction
+from adapters.antigravity import control as agy_control
+from execution.conversation import fork as conversation_fork
 from storage.errors import ContractError
 
 
@@ -115,7 +117,23 @@ class ClaudeCompactionTests(unittest.TestCase):
         self.assertEqual(popen.call_args.kwargs["cwd"], "/project")
         message = json.loads(process.stdin_text)
         self.assertEqual(message["message"], {"role": "user", "content": "/compact"})
-        self.assertEqual(result, {"sessionId": "claude-a", "before": {"usedTokens": 23063}, "after": {"usedTokens": 6183}})
+        self.assertEqual(result, {"sessionId": "claude-a", "before": {"usedTokens": 23063}, "after": {"usedTokens": 6183},
+                                  "summary": None})
+
+    def test_sends_instructions_and_reads_the_summary(self):
+        stream = claude_stream()
+        stream.insert(3, {"type": "user", "session_id": "claude-a", "message": {"role": "user", "content":
+                          "This session is being continued from a previous conversation.\n\n<system-reminder>\nx\n</system-reminder>\n"
+                          "Summary:\n1. Primary Request: remember ORCHID.\n\nIf you need specific details from before compaction "
+                          "(like exact code snippets), read the full transcript at: /x.jsonl\nContinue the conversation from where "
+                          "it left off without asking the user any further questions."}})
+        stream.insert(4, {"type": "user", "session_id": "claude-a", "isReplay": True,
+                          "message": {"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"}})
+        process = FakeClaudeProcess(stream)
+        with mock.patch.object(claude_compaction.subprocess, "Popen", return_value=process):
+            result = claude_compaction.compact_conversation(self.session, "keep  only\nthe code word")
+        self.assertEqual(json.loads(process.stdin_text)["message"]["content"], "/compact keep only the code word")
+        self.assertEqual(result["summary"], "1. Primary Request: remember ORCHID.")
 
     def test_a_failed_or_foreign_compaction_is_an_error(self):
         with self.assertRaises(claude_compaction.CompactionError):
@@ -150,8 +168,8 @@ class CompactCommandTests(unittest.TestCase):
                             lambda value: value.update(status=status, sessionId=session["sessionId"], contextUsage=usage))
         return run
 
-    def compact(self, agent):
-        return compaction.compact(runtime, Namespace(project_root=self.root, agent=agent))
+    def compact(self, agent, instructions=None):
+        return compaction.compact(runtime, Namespace(project_root=self.root, agent=agent, instructions=instructions))
 
     def test_codex_compacts_its_thread_and_keeps_the_session(self):
         agent = self.agent()
@@ -187,12 +205,65 @@ class CompactCommandTests(unittest.TestCase):
         self.assertEqual(document["status"], "busy")
         self.assertNotIn("lastCompaction", runtime.load_session(self.root, agent))
 
-    def test_antigravity_is_unsupported(self):
+    def test_every_provider_compacts_and_reports_what_it_cannot_do(self):
+        for provider in ("antigravity", "codex", "claude"):
+            self.assertTrue(compaction.supported(provider, adapter), provider)
+        claude, codex, agy = (compaction.capability(name, adapter) for name in ("claude", "codex", "antigravity"))
+        self.assertEqual((claude["mode"], claude["instructions"], claude["summary"], claude["auto"]), ("in-place", True, True, True))
+        self.assertEqual((codex["mode"], codex["instructions"], codex["summary"], codex["auto"]), ("in-place", False, False, True))
+        self.assertIn("thread/compact/start", codex["instructionsReason"])
+        self.assertEqual((agy["mode"], agy["instructions"], agy["summary"], agy["auto"]), ("continue", True, True, False))
+        self.assertTrue(agy["autoReason"])
+        self.assertEqual(agy["context"]["window"], False)
+        self.assertTrue(claude["context"]["window"])
+
+    def test_codex_refuses_instructions_without_compacting(self):
+        agent = self.agent()
+        with mock.patch.object(transport, "compact_thread_process") as compact:
+            document = self.compact(agent, "focus on the tests")
+        compact.assert_not_called()
+        self.assertEqual(document["status"], "unsupported-instructions")
+        self.assertNotIn("lastCompaction", runtime.load_session(self.root, agent))
+
+    def test_claude_records_instructions_and_summary(self):
+        agent = self.agent("claude", "claude-a")
+        returned = {"sessionId": "claude-a", "before": {"usedTokens": 100}, "after": {"usedTokens": 10}, "summary": "gist"}
+        with mock.patch.object(claude_compaction, "compact_conversation", return_value=returned) as compact:
+            document = self.compact(agent, "focus on tests")
+        self.assertEqual(compact.call_args.args[1], "focus on tests")
+        self.assertEqual((document["mode"], document["instructions"], document["summary"], document["summaryAvailable"]),
+                         ("in-place", "focus on tests", "gist", True))
+        session = runtime.load_session(self.root, agent)
+        self.assertEqual(session["sessionId"], "claude-a")
+        self.assertEqual(session["lastCompaction"]["summary"], "gist")
+
+    def test_antigravity_continues_from_its_summary_in_a_new_conversation(self):
         agent = self.agent("antigravity", "agy-a")
-        self.assertEqual(self.compact(agent)["status"], "unsupported")
-        self.assertFalse(compaction.supported("antigravity", adapter))
-        self.assertTrue(compaction.supported("codex", adapter))
-        self.assertTrue(compaction.supported("claude", adapter))
+        run = self.turn(agent)
+        returned = {"sessionId": None, "continue": True, "summary": "The user asked for ORCHID.", "before": {"usedTokens": 12818}, "after": None}
+        with mock.patch.object(agy_control, "compact_conversation", return_value=returned):
+            document = self.compact(agent, "keep the code word")
+        self.assertEqual((document["status"], document["mode"], document["summary"]), ("compacted", "continue", "The user asked for ORCHID."))
+        session = runtime.load_session(self.root, agent)
+        self.assertIsNone(session["sessionId"], "the next send starts a new agy conversation")
+        fork = session["forkFrom"]
+        self.assertEqual((fork["kind"], fork["runId"], fork["point"], fork["sessionId"]), ("compaction", run["runId"], None, "agy-a"))
+        self.assertEqual(Path(fork["history"]).read_text(encoding="utf-8"), "The user asked for ORCHID.")
+        prefix = conversation_fork.history_prefix(session)
+        self.assertIn("compacted at the user's request", prefix)
+        self.assertIn("The user asked for ORCHID.", prefix)
+
+    def test_a_continuation_without_summary_fails_and_changes_nothing(self):
+        agent = self.agent("antigravity", "agy-a")
+        with mock.patch.object(agy_control, "compact_conversation", return_value={"sessionId": None, "continue": True, "summary": ""}):
+            with self.assertRaises(ContractError):
+                self.compact(agent)
+        self.assertEqual(runtime.load_session(self.root, agent)["sessionId"], "agy-a")
+
+    def test_too_long_instructions_are_refused(self):
+        agent = self.agent("claude", "claude-a")
+        with self.assertRaises(ContractError):
+            self.compact(agent, "x" * (compaction.MAX_INSTRUCTIONS + 1))
 
     def test_a_session_without_a_conversation_has_nothing_to_compact(self):
         agent = self.agent(session_id=None)

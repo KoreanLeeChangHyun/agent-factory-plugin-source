@@ -77,6 +77,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _runtime.worktrees.command(sys.modules[__name__], args)
         if args.command == "goal":
             return _runtime.command_goal(args)
+        if args.command == "permission":
+            return _runtime.command_permission(args)
+        if args.command == "changes":
+            from execution.conversation import run_changes
+            _runtime.emit(run_changes.command(_runtime, args))
+            return 0
+        if args.command == "extensions":
+            from adapters.extensions import inventory as provider_extensions
+            _runtime.emit(provider_extensions.command(_runtime, args))
+            return 0
         if args.command == "intent":
             return _runtime.intents.command(_runtime, args)
         if args.command == "announce-tasks":
@@ -99,6 +109,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "compact-conversation":
             from execution.conversation import compaction
             return compaction.command(_runtime, args)
+        if args.command == "side-question":
+            from execution.conversation import side_questions
+            _runtime.emit(side_questions.ask(_runtime, args))
+            return 0
         if args.command == "delete-task":
             from tasks import history as task_history
             _runtime.emit(task_history.delete(sys.modules[__name__], args))

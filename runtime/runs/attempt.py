@@ -126,6 +126,16 @@ def run_codex_attempt(
     migration_guidance = provider_migration.guidance(session)
     if migration_guidance:
         prompt_parts = PromptParts(prompt_parts.fixed, prompt_parts.dynamic + migration_guidance)
+    if execution.get("taskMode", state.get("taskMode")) != "orchestrate":
+        # The composer's /Skill and @file input (design-main-chat 27), the same for every provider and for helpers.
+        from execution.context import input_references
+        prompt_parts = PromptParts(prompt_parts.fixed, prompt_parts.dynamic + input_references.context(
+            request, backend, project_root, working_directory))
+        if backend != "claude":
+            # The chat's output style for a provider without output styles (design-main-chat 31.2); Claude applies its own.
+            from execution.context import output_styles
+            prompt_parts = PromptParts(prompt_parts.fixed, prompt_parts.dynamic + output_styles.prompt_block(
+                execution.get("outputStyle"), project_root, working_directory))
     try:
         if "executionPolicy" not in session:
             raise ValueError("Legacy queued run lacks a verified permission snapshot; resubmit with current parent or explicit policy")

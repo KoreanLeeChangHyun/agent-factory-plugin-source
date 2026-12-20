@@ -48,6 +48,19 @@ def _item_failed(item: dict[str, Any], completed: bool) -> bool:
     return item.get("type") in {"mcp_tool_call", "webSearch", "web_search"} and item.get("error") is not None
 
 
+def _permission(kind: str, event: dict[str, Any]) -> list[dict[str, Any]]:
+    """Approval and plan cards of the chat's permission mode (design-main-chat 26.4)."""
+    if kind == "permission.requested":
+        request = event.get("request")
+        return [{"type": "permissionRequest", "request": request}] if isinstance(request, dict) else []
+    if kind == "permission.resolved":
+        return [{"type": "permissionResolved", **{key: event.get(key) for key in ("id", "decision", "source", "message")
+                                                  if event.get(key) is not None}}]
+    if kind == "permission.mode":
+        return [{"type": "permissionMode", "mode": event.get("mode")}]
+    return []
+
+
 def normalize(event: Any, found_images=None) -> list[dict[str, Any]]:
     """Display events of one provider event line (without `seq`); unknown or empty events give none.
 
@@ -85,6 +98,8 @@ def normalize(event: Any, found_images=None) -> list[dict[str, Any]]:
         return [{"type": "goal", "goal": None, "error": message if isinstance(message, str) else None}]
     if kind == "interview.question":
         return [{"type": "interviewQuestion", "question": event.get("question")}]
+    if isinstance(kind, str) and kind.startswith("permission."):
+        return _permission(kind, event)
     if kind == "plan.progress":
         return [{"type": "plan", **{key: value for key, value in event.items() if key != "type"}}]
     if kind == "provider.context":

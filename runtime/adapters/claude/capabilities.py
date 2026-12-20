@@ -81,7 +81,9 @@ def _probe(executable):
     supported = {"model": available, "reasoning": available, "fast": fast, "goal": available,
                  "plan": available, "instructionDelivery": available, "images": available,
                  "taskModes": list(TASK_MODES) if available else [], "automaticRequestHash": True,
-                 "worktrees": available, "workSubagents": ALLOWED_TYPE, "thinkingDisplay": thinking_display}
+                 "worktrees": available, "workSubagents": ALLOWED_TYPE, "thinkingDisplay": thinking_display,
+                 # `--include-hook-events` streams each hook run (design-main-chat 30.1); listed in `--help` where supported.
+                 "hookEvents": available and "--include-hook-events" in (result.stdout or "")}
     return {"schemaVersion": "0.1.0", "kind": "execution-capabilities", "backend": "claude-print",
             "submit": supported, "send": dict(supported), "diagnostic": diagnostic}
 

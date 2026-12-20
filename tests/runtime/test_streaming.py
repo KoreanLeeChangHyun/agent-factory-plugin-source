@@ -189,7 +189,9 @@ class CodexStreamingTests(unittest.TestCase):
             bridge.run("Main role")
             events = [json.loads(line) for line in output.getvalue().splitlines()]
         self.assertEqual([event for event in events if event["type"] == "plan.progress"],
-                         [{"type": "plan.progress", "completed": 1, "total": 3, "current": "Edit panel"}])
+                         [{"type": "plan.progress", "completed": 1, "total": 3, "current": "Edit panel",
+                           "items": [{"text": "Read code", "status": "completed"}, {"text": "Edit panel", "status": "in_progress"},
+                                     {"text": "Run checks", "status": "pending"}]}])
 
     def test_plain_commentary_stream_remains_compatible(self):
         from adapters.codex.events import agent_message_stream, commentary_text

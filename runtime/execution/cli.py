@@ -100,6 +100,9 @@ def add_request_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--agent-permissions", help="Captured Human-selected role permission overrides as JSON")
     parser.add_argument("--agent-models", help="Captured Human-selected role model settings as JSON; a role may list candidates for Main to choose from")
     parser.add_argument("--work-isolation", choices=("on", "off"), help="Captured Human-selected Work isolation toggle; on requires AI-chosen task Work Units for delegated Work")
+    parser.add_argument("--permission-mode", choices=("default", "acceptEdits", "plan", "auto", "bypassPermissions"),
+                        help="Captured Human-selected Claude Code permission mode of the chat; managed child runs inherit their parent's")
+    parser.add_argument("--output-style", help="The chat's Claude Code output style (default, Explanatory, a custom style); managed child runs inherit their parent's")
     parser.add_argument("--fast", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--goal-mode", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--goal-objective", help="Native persisted nonempty objective; omitted on send preserves the existing objective")
@@ -238,6 +241,26 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
     migrate_parser.add_argument("--reasoning-effort", help="Reasoning effort for the new provider session")
     migrate_parser.add_argument("--authorization-reference", required=True, help="Source of the Human decision, e.g. message:<id>")
 
+    permission_parser = commands.add_parser("permission", help="Record the Human's answer to a run's open permission request")
+    add_project_argument(permission_parser)
+    permission_parser.add_argument("--agent", required=True)
+    permission_parser.add_argument("--run-id", required=True)
+    permission_parser.add_argument("--request-id", required=True)
+    permission_parser.add_argument("--decision", required=True,
+                                   choices=("allow", "deny", "always", "acceptEdits", "default", "keepPlanning", "answer", "decline"))
+    permission_parser.add_argument("--message", help="Reason for a denial or the plan change the Human asks for")
+    permission_parser.add_argument("--answers", help="JSON object of a question request's answers: question id to a list of answers")
+
+    changes_parser = commands.add_parser("changes", help="Files one run changed, from its checkpoints, or one file's content before or after the run")
+    add_project_argument(changes_parser)
+    changes_parser.add_argument("--agent", required=True)
+    changes_parser.add_argument("--run-id", required=True)
+    changes_parser.add_argument("--path", help="Repository path of one changed file; with --side returns its content")
+    changes_parser.add_argument("--side", choices=("before", "after"), help="The file's content before the run or after it (now, while it runs)")
+
+    from execution.providers import extensions as provider_extensions
+    provider_extensions.add_parser(commands, add_project_argument)
+
     goal_parser = commands.add_parser("goal")
     add_project_argument(goal_parser)
     goal_parser.add_argument("--agent", required=True)
@@ -285,6 +308,14 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
     )
     add_project_argument(compact_parser)
     compact_parser.add_argument("--agent", required=True)
+    compact_parser.add_argument("--instructions", help="Optional summary focus, as `/compact [instructions]` (providers that take it)")
+
+    side_parser = commands.add_parser("side-question", help="Answer a side question (/btw) or a one-line recap (/recap) from the conversation "
+                                      "so far, without tools and without adding to the conversation; works while a run is active")
+    add_project_argument(side_parser)
+    side_parser.add_argument("--agent", required=True)
+    side_parser.add_argument("--question", help="The side question; omitted with --recap")
+    side_parser.add_argument("--recap", action="store_true", help="A one-line summary of the session (at most 400 characters)")
 
     delete_parser = commands.add_parser("delete-task", help="Physically delete one ended task's private runtime history")
     add_project_argument(delete_parser)
