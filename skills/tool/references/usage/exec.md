@@ -86,6 +86,9 @@ Read the selected command's linked options before running it.
 ## `side-question`: Answer a side question (/btw) or a one-line recap (/recap) from the conversation so far, without tools and without adding to the conversation; works while a run is active
 - [Options](exec-side-question.md)
 
+## `conversation-usage`: One conversation's reported tokens and cost by answer, by helper and in total, as `/cost` shows them (design-main-chat 32.4)
+- [Options](exec-conversation-usage.md)
+
 ## `delete-task`: Physically delete one ended task's private runtime history
 - [Options](exec-delete-task.md)
 

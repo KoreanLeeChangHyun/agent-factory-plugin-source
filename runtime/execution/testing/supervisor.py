@@ -541,12 +541,21 @@ def handler(session):
     return Handler
 
 
+class SupervisorServer(ThreadingHTTPServer):
+    """Handler threads are joined on close, so a reply in flight (the `finish` report) is written before the process ends.
+
+    `finish` shuts the server down from its own request; with daemon handler threads a busy machine could end the process
+    first and the caller read "Remote end closed connection without response" (2026-12-21, parallel test run).
+    """
+    daemon_threads = False
+
+
 def serve(target):
     paths.inspect(target)
     session = Session(target)
     session.state["supervisor"] = process_identity(os.getpid())
     session.save()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(session))
+    server = SupervisorServer(("127.0.0.1", 0), handler(session))
     session.server = server
     write(target / "connection.json", {"url": f"http://127.0.0.1:{server.server_port}", "token": session.token})
     try:

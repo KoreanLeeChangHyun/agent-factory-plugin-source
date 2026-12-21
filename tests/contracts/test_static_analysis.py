@@ -20,7 +20,7 @@ import finding_ratchet as ratchet  # noqa: E402
 BASELINE = Path(__file__).with_name("static_analysis.baseline.json")
 NOTE = ("Ruff findings per file and rule under ruff-ratchet.toml (2026-12-08). Counts may only fall: "
         "python3 tests/contracts/test_static_analysis.py --update. See docs/skills/rule-plugin-development.")
-RUFF = "ruff>=0.16,<0.17"
+RUFF = "ruff>=0.17,<0.18"
 
 
 def ruff() -> list[dict]:

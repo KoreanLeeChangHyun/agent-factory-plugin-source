@@ -5,7 +5,7 @@ Rules for when and why to run it stay in the owning Skill listed in [SKILL.md](.
 
 Every subcommand with options also accepts: `--project-root PROJECT_ROOT`, `--runtime-home RUNTIME_HOME`, `--project-id PROJECT_ID`.
 
-## `peers`: List your room's members with status; a conductor also sees the other conductors
+## `peers`: List your room's members with status; an owner also sees the other owners
 - `--agent AGENT`: Whose team to list; defaults to the calling agent run
 
 ## `send`: Send a message to another agent of this project
@@ -16,11 +16,11 @@ One of: `--message` | `--message-file`
 - `--reply-to REPLY_TO`: Message id this answers
 - `--actor {human}`: Required outside an agent run; an agent run never sends as the Human
 
-## `post`: Post to your room (or a conductor to the project room or its chat's owners' room): every member receives it, and members named with @agent-id receive the full text
+## `post`: Post to your room (or an owner to the project room): every member receives it, and members named with @agent-id receive the full text
 One of: `--message` | `--message-file`
 - `--message MESSAGE`: Post text
 - `--message-file MESSAGE_FILE`: UTF-8 file holding the post text
-- `--room ROOM`: project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run posts to its own room
+- `--room ROOM`: project for the project room (owners); otherwise a run posts to its own room
 - `--actor {human}`: Required outside an agent run
 
 ## `reserve`: Owner: reserve one later start of yourself, to check back on work the user already gave you (one-time; at most 3 pending, 1 minute to 24 hours ahead)
@@ -30,76 +30,61 @@ One of: `--in` | `--at`
 - `--at AT`: ISO 8601 time, such as 2026-11-11T15:30:00+09:00
 - `--importance {high,normal,low}`: How closely the chat watches the time: high every 5 seconds, normal every 10, low every 30
 
-## `reservations`: List pending reservations of your conductor chat's owners
-- `--room ROOM`: Outside an agent run: the chat's owners' room
+## `reservations`: List your pending reservations
+- `--room ROOM`: Outside an agent run: the owner's reservation room, owners-<agent id>
 - `--all`: Also fired, skipped and cancelled ones
 
 ## `unreserve`: Cancel a pending reservation: an owner its own, the Human any
 Required: `--id ID`
-- `--room ROOM`: Outside an agent run: the chat's owners' room
+- `--room ROOM`: Outside an agent run: the owner's reservation room, owners-<agent id>
 - `--actor {human}`: Required outside an agent run
 
 ## `reservation-done`: The chat only: record a reservation it started or let go
 Required: `--room ROOM`, `--id ID`, `--status {fired,skipped}`
 - `--actor {human}`: Required: only the Human's chat records this
 
-## `numbers`: Human only: record the owner numbers a conductor chat shows (A01, A02 …) so its owners can call each other by them
-Required: `--room ROOM`
-- `--set A01=AGENT_ID`: Every owner's number, replacing earlier ones
-- `--actor {human}`: Required: only the Human's chat records numbers
+## `owners`: Show the owner set a removed conductor recorded: per conductor chat its owners' numbers, labels and closed owners (read-only)
 
-## `owners`: Show the owner set: per conductor chat its owners' numbers, labels, closed and hidden owners, the project's display limit and the allowed actions
-
-## `owner-add`: Human only: number a new owner session of a chat (<primary>-c<N>) before its first message
-Required: `--room ROOM`, `--agent AGENT`
-- `--actor {human}`: Required: only the Human's chat changes the owner set
-
-## `owner-close`: Human only: close a numbered owner session; the chat's primary session stays open
-Required: `--room ROOM`, `--agent AGENT`
-- `--actor {human}`: Required: only the Human's chat changes the owner set
-
-## `owner-open`: Human only: reopen a closed owner session
-Required: `--room ROOM`, `--agent AGENT`
-- `--actor {human}`: Required: only the Human's chat changes the owner set
-
-## `owner-label`: Human only: name the area an owner session is responsible for; an empty label removes it
-Required: `--room ROOM`, `--agent AGENT`, `--label LABEL`
-- `--actor {human}`: Required: only the Human's chat changes the owner set
-
-## `owner-limit`: Human only: the project's owner display limit; open owners past it are hidden and receive no room copies
-Required: `--count COUNT`
-- `--actor {human}`: Required: only the Human's chat changes the owner set
+## `mention`: Human only: the @이름 mention written in one owner's chat to another owner; kept in both owners' direct conversation and queued as the named owner's next input
+Required: `--agent AGENT`, `--to TO`
+One of: `--message` | `--message-file`
+- `--message MESSAGE`: Mention text
+- `--message-file MESSAGE_FILE`: UTF-8 file holding the mention text
+- `--message-id MESSAGE_ID`: The mention's message id (msg-…); the same id records and queues it once
+- `--attachments-json ATTACHMENTS_JSON`: JSON list of attachments, as for conductor_queue.py enqueue
+- `--execution-json EXECUTION_JSON`: JSON object of execution options, as for conductor_queue.py enqueue
+- `--actor {human}`: Required: only the Human mentions
 
 ## `rooms`: Human only: list the project's rooms with entry counts
 
 ## `room`: Read a room: posts, claims, change notices and the direct messages kept there
-- `--room ROOM`: project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run reads its own room
+- `--room ROOM`: project for the project room (owners); otherwise a run reads its own room. The Human names any room, an old owners' room (owners-<agent id>) included
 - `--limit LIMIT`: Newest entries to show; 0 shows all
 
-## `dms`: List the one-to-one conversations of a Main session with Main sessions of other chats (singles), the newest first
+## `dms`: List an owner's one-to-one conversations with other owners, the newest first
 - `--agent AGENT`: Outside an agent run: whose conversations; a run lists its own
 
-## `dm`: Read the one-to-one conversation with a Main session of another chat; write to it with send --to
+## `dm`: Read the one-to-one conversation with another owner; write to it with send --to
 Required: `--with AGENT_ID`
 - `--agent AGENT`: Outside an agent run: whose side of the conversation; a run reads its own
 - `--limit LIMIT`: Newest entries to show; 0 shows all
 
-## `claim`: Conductor: claim files or directories your performers are about to change; an overlap with another conductor's claim is reported to both at once
+## `claim`: Owner: claim files or directories you or your helpers are about to change; an overlap with another owner's claim is reported to both at once
 Required: `--paths PATHS`, `--intent INTENT`
 
-## `release`: Conductor: release your claims when that work is done
+## `release`: Owner: release your claims when that work is done
 One of: `--claim` | `--all`
 - `--claim CLAIM`: Claim id to release (repeat for several)
 - `--all`: Release every claim you hold
 - `--actor {human}`: Required outside an agent run
 
-## `change`: Conductor: announce a finished change other conductors may depend on (an interface, message format or shared file)
+## `change`: Owner: announce a finished change other owners may depend on (an interface, message format or shared file)
 Required: `--paths PATHS`
 One of: `--message` | `--message-file`
 - `--message MESSAGE`: What changed and what others must adapt
 - `--message-file MESSAGE_FILE`: UTF-8 file holding the notice
 
-## `status`: Conductor: the project status board, per working conductor its working performers and claims
+## `status`: Owner: the project status board, per working owner its working helpers and claims
 
 ## `inbox`: Read messages addressed to the calling agent; shown messages count as delivered
 - `--agent AGENT`: Outside an agent run: whose inbox to view (read-only)

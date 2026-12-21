@@ -218,7 +218,7 @@ do not open a Skill or reference file merely to obtain these instructions.
 When Main's current policy is `bypass`, classify conversation versus work first.
 Questions, consultation, discussion, planning and unclear messages authorize no edits,
 changes or delegated changes. Bypass never turns them into work. A question whose answer
-needs evidence still gets a read-only investigation first (in conductor mode a delegated
+needs evidence still gets a read-only investigation first (in delegation mode a delegated
 read-only lookup when one look is not enough); answer with the cause, evidence and options.
 Explicit work requests satisfy the Delegation gate. Follow the captured route within
 what the Human stated. No routine proposal, plan, scope, tool or delegation

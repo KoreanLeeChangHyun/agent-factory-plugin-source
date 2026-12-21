@@ -1,9 +1,9 @@
 """The queue ledger: every chat input waits here until a run takes it (refactoring unit P10: K1, K2, K5, K11, K31, O3).
 
 The rules lived in the extension host's memory (`PrimaryQueue`, `batchBoundary`, `takeQueuedSend`, the start-failure
-judgement and the request ledger). They are kept here, in the conductor queue's SQLite file, so every window, the CLI
-and the conductor read one record. A single chat without a conductor uses the same store through this direct path:
-one row per input, addressed to the agent whose run will carry it.
+judgement and the request ledger). They are kept here, in the project's queue SQLite file (`conductor-queue.sqlite3`,
+the name older records use), so every window and the CLI read one record: one row per input, addressed to the owner or
+helper whose run will carry it.
 
 An input's life:
 
@@ -43,10 +43,13 @@ from typing import Any, Callable, Iterable, Mapping
 from contracts import actions as contract
 from contracts import status as run_status
 from runs import actions as run_actions
+from storage import paths as runtime_paths
 from storage import screen_changes
 from storage.errors import ContractError
 from storage.files import AGENT_ID
 
+# The ledger file; the name is kept from the removed conductor queue so existing ledgers keep their inputs.
+FILE_NAME = "conductor-queue.sqlite3"
 DISPATCH_PREFIX = "dispatch-queue-"
 STATUSES = ("queued", "dispatching", "started", "failed", "withdrawn")
 # Inputs a screen lists: still waiting, or failed and not dismissed.
@@ -93,8 +96,12 @@ def retry_delay(offers: int) -> float:
 
 
 def database_path(project_root, *, runtime_home=None, project_id=None) -> Path:
-    from conductor.queue.store import database_path as path
-    return path(project_root, runtime_home=runtime_home, project_id=project_id)
+    """The project's queue file. Its name is kept from the removed conductor queue, so existing ledgers stay in use."""
+    binding = runtime_paths.resolve(project_root, home=runtime_home, project_id=project_id)
+    runtime_paths.require_ready(binding)
+    if not binding["registered"]:
+        raise ContractError("project_uninitialized", "Initialize the managed project first")
+    return Path(binding["runtimeRoot"]) / FILE_NAME
 
 
 # Batches
@@ -238,7 +245,7 @@ def reconciled(rows: list[dict[str, Any]], states: Iterable[Mapping[str, Any]]) 
 
 
 class Ledger:
-    """The `sends` table of one project's conductor queue file."""
+    """The `sends` table of one project's queue file."""
 
     def __init__(self, path, *, clock=time.time, read_only: bool = False):
         self.path = Path(path)
@@ -377,26 +384,6 @@ class Ledger:
         self.changed(agent_id)
         return entry(row)
 
-    def retarget(self, agent_id: str, item_id: str, to_agent: str) -> dict[str, Any]:
-        """Move a still-queued input to another owner of its chat (unit P14 routing: its owner was hidden, closed or
-        busy). The routing the input carries names its new owner; the move is recorded on the row, never a copy."""
-        require_agent(agent_id)
-        require_agent(to_agent)
-        with self.tx() as c:
-            row = c.execute("SELECT * FROM sends WHERE agent_id=? AND id=?", (agent_id, item_id)).fetchone()
-            if row is None or row["status"] != "queued":
-                raise ContractError("queue_item_missing", "no queued input with this id waits for the agent")
-            payload = json.loads(row["payload"])
-            options = dict(payload.get("execution") or {})
-            options["routing"] = {**dict(options.get("routing") or {}), "agentId": to_agent}
-            payload["execution"] = options
-            c.execute("UPDATE sends SET agent_id=?, payload=?, updated_at=?, revision=revision+1 WHERE id=?",
-                      (to_agent, canonical(payload), self.clock(), item_id))
-            row = c.execute("SELECT * FROM sends WHERE id=?", (item_id,)).fetchone()
-        self.changed(agent_id)
-        self.changed(to_agent)
-        return entry(row)
-
     def take(self, agent_id: str, agent: run_actions.Agent, *, answer: bool = False) -> dict[str, Any]:
         """Freeze the batch that may leave now under one dispatch id, or say why the inputs wait."""
         require_agent(agent_id)
@@ -488,7 +475,7 @@ def require_agent(agent_id: str) -> None:
 
 def reader(runtime_root: Path) -> Ledger | None:
     """A read-only ledger when the project's queue file exists and holds the table, else None."""
-    path = Path(runtime_root) / "conductor-queue.sqlite3"
+    path = Path(runtime_root) / FILE_NAME
     if not path.is_file():
         return None
     ledger = Ledger(path, read_only=True)

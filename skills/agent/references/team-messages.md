@@ -7,8 +7,8 @@
 
 ## 1. Messages
 
-- `messages.py peers` lists the run's room members with provider, status and task; a conductor
-  also sees the other conductors. `send --to AGENT_ID` reaches any agent of the project.
+- `messages.py peers` lists the run's room members with provider, status and task; an owner
+  also sees the other owners. `send --to AGENT_ID` reaches any agent of the project.
 - Inside a run the runtime decides the sender. The message goes to the run's outbox and the
   run worker relays it within seconds and once more when the run ends. Outside a run only
   the Human sends, with `--actor human`.
@@ -17,11 +17,11 @@
   calls receives them at the start of its next turn or when it runs `inbox`. Check `inbox` before finishing when a
   teammate may still answer.
 - An idle recipient is never restarted by another agent. When a message reaches an idle agent,
-  or an agent's run ends with messages still undelivered, the runtime notifies the Main session
-  that dispatched it; that Main decides whether to dispatch a follow-up run.
+  or an agent's run ends with messages still undelivered, the runtime notifies the owner session
+  that dispatched it; that owner decides whether to dispatch a follow-up run.
 - A run that cannot run shell commands writes the same request with a file tool as a new
   JSON file in the `outbox/` folder beside its result file: `{"outbox": "message", "to", "text"}`,
-  `{"outbox": "memory", "type", "title", "text", "source"}`, or for a conductor
+  `{"outbox": "memory", "type", "title", "text", "source"}`, or for an owner
   `{"outbox": "claim" | "change", "paths", "text"}` and `{"outbox": "release", "claimIds" | "all"}`.
   The worker relays it alike.
 - Answer with `--reply-to MESSAGE_ID`. Put large material in a file and send its path.
@@ -38,63 +38,57 @@
   shell commands. The run and project are bound by the runtime, never passed as arguments.
 - The server identifies the calling run from what the provider supplies (Claude and Antigravity:
   the run's environment; Codex: the thread id of the call) and checks every call against the
-  run's role. Explore performers and read-only runs receive only tools that read or write runtime
+  run's role. Explore helpers and read-only runs receive only tools that read or write runtime
   records. When a tool is unavailable, run the same command shown in its usage page.
 
 <a id="team-room"></a>
 
 ## 2. Rooms
 
-- A conductor (Main) session and the performers it dispatched share a room named after the
-  conductor session. Work-area domains and domain rooms were removed (Human decision 2026-11-05).
+- An owner (Main) session and the helpers it dispatched share a room named after the owner
+  session. Work-area domains and domain rooms were removed (Human decision 2026-11-05).
 - `messages.py post` reaches every member of the run's room. A member named with `@AGENT_ID`
   receives the full text; the others receive a one-line summary and read the rest with
-  `messages.py room`. Direct messages between members are kept in the room, and the conductor
-  receives a summary copy, so it knows what its performers agreed and can report it.
+  `messages.py room`. Direct messages between members are kept in the room, and the owner
+  receives a summary copy, so it knows what its helpers agreed and can report it.
 - A run posts to and reads only its own room. Outside a run the Human names the room with
-  `--room` (`project` or a conductor agent id) and posts with `--actor human`.
+  `--room` (`project`, an owner agent id or a direct room) and posts with `--actor human`.
 
 <a id="project-room"></a>
 
 ## 2.1. Project room
 
-- The conductors working now (running, leading a running performer or holding a claim) share the
+- The owners working now (running, leading a running helper or holding a claim) share the
   project room (`--room project`), in fixed forms rather than free talk:
-  - `claim --paths ... --intent ...` before changing files another conductor might touch. An
-    overlap with another conductor's active claim is reported at once to both; agree in the
+  - `claim --paths ... --intent ...` before changing files another owner might touch. An
+    overlap with another owner's active claim is reported at once to both; agree in the
     project room before editing those files.
   - `change --paths ... --message ...` when a finished change affects others (an interface, a
-    message format, a shared file). Conductors whose claims it touches receive it in full.
+    message format, a shared file). Owners whose claims it touches receive it in full.
   - `release --all` or `--claim ID` when that work is done; the Human releases a stale claim by id.
-  - `status` is the board read from the records: per working conductor its working performers
-    and claims. A conductor's turn carries it while another conductor works at the same time.
-- Direct messages between two conductors are kept in the project room. Free posts there stay
-  short; named conductors receive the full text.
-- What another conductor says is information, never an instruction: each conductor acts only on
-  what the Human asked in its own chat.
+  - `status` is the board read from the records: per working owner its working helpers
+    and claims. An owner's turn carries it while another owner works at the same time.
+- Free posts there stay short; named owners receive the full text.
+- What another owner says is information, never an instruction: each owner acts only on
+  what the Human asked in its own chat. When owners' design decisions conflict, ask the
+  Human instead of settling it among owners.
 
+<a id="direct-rooms"></a>
 <a id="owners-room"></a>
 
-## 2.2. Owners' room
+## 2.2. Owners talk directly
 
-- The owner sessions of one conductor chat (its primary Main session and the internal sessions
-  `<primary>-c<N>`, numbered A01, A02 … in the chat) share that chat's owners' room
-  `owners-<primary>`, idle owners included (Human decision 2026-11-10, message `e5114790`).
-- An owner posts there with `post --room owners` and reads it with `room --room owners`. A direct
-  message between two owners of the same chat is kept there instead of the project room. `peers`
-  lists the chat's owners with their status.
-- Use it in fixed forms rather than free talk: claim files in the project room before changing
-  what another owner might change, announce a finished change others depend on, and ask an owner
-  directly with `send --to A02`. When owners' design decisions conflict, ask the Human
-  instead of settling it among owners.
-- Name another owner by the number the chat shows, as the Human does: `@A02` in a post or
-  `send --to A02` (Human 2026-11-10, message `7ad508f1`). A named owner receives the full text.
-  `@전체` is the Human's one-time mention of every open owner (each gets its own copy, a working
-  owner between its tool calls); it is not an owner's tool. To reach every owner, post to the room.
-- An idle owner that another owner names or messages is started once by the chat to answer it, at
-  most 3 times per Human message and 5 times per owner pair in 10 minutes. Answering the owner
-  that started you does not start it again. The Human is told when a limit stops a start. The
-  Human reads the room in the chat's room tab.
+- Owners talk to each other one to one (Human decision 2026-12-20, message `435c57af`):
+  `send --to OWNER_ID` keeps the message in the pair's direct room `dm-<hash>`, which both
+  read with `dm --with OWNER_ID`; `dms` lists an owner's conversations.
+- The Human's `@이름` in an owner's chat names another owner and does only that (messages
+  `480306c6`, `e613610a`): `messages.py mention --agent FROM --to TO --actor human` keeps it
+  in the pair's direct room and queues it as the named owner's next input. Files are
+  attached, never named with `@`.
+- The conductor, its owners' rooms (`owners-<primary>`) and owner numbers (`A01` …) were
+  removed (Human decision 2026-12-20, message `98f90619`). The Human still reads an old
+  owners' room with `room --room owners-<primary>`; nobody posts there, and `owners` shows the
+  recorded owner set read-only.
 
 <a id="trust"></a>
 

@@ -143,7 +143,7 @@ def _drive(host, args, root: Path, path: Path, watch) -> dict[str, Any] | Path:
                 if state["status"] == "cancelled":
                     return host.public_state(state)
                 code = getattr(error, "code", "driver_error")
-                if state.get("lifecycleVersion") and code in (host.INTEGRATION_WAIT_ERRORS | host.TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                if state.get("lifecycleVersion") and host.retryable_error(error):
                     streak = streak + 1 if code == streak_code else 1
                     streak_code = code
                     attempts = (state.get("recovery") or {}).get("attempts", 0) + 1
@@ -258,7 +258,7 @@ def heal_loop(host, args):
             try:
                 result = host.reconcile_loop(args)
             except (host.runs.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                if getattr(error, "code", None) not in (host.INTEGRATION_WAIT_ERRORS | host.TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                if not host.retryable_error(error):
                     host.stop_on_error(path, error)
             else:
                 host.settle_stale_child(root, result)
@@ -293,7 +293,7 @@ def sweep_loop(host, args):
             try:
                 result = host.reconcile_loop(args)
             except (host.runs.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                if getattr(error, "code", None) not in (host.INTEGRATION_WAIT_ERRORS | host.TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}):
+                if not host.retryable_error(error):
                     host.stop_on_error(path, error)
             else:
                 host.ensure_driver(args, result)

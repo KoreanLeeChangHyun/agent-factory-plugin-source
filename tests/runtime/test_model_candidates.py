@@ -1,5 +1,5 @@
 import runtime_test_home  # noqa: F401 - imported for its side effect: isolates the runtime home
-import domain_fixtures  # Workers are placed in a domain before dispatch.
+import project_fixtures  # The loop fixtures dispatch into a registered project.
 import json
 import os
 import tempfile
@@ -71,7 +71,7 @@ class CandidateLoopTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.binding = self.runtime.runtime_paths.resolve(self.root, create=True)
-        domain_fixtures.place_workers(self.root, ("worker-choice", "worker-reasonless", "worker-default", "worker-named", "worker-legacy"))
+        project_fixtures.register(self.root)
         self.parent_path = self.runtime.agent_directory(self.root, "main-models", create=True) / "runs" / "run-main" / "state.json"
         env = mock.patch.dict(os.environ, {"AGENT_FACTORY_PARENT_STATE": str(self.parent_path)})
         env.start()

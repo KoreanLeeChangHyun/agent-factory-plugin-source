@@ -234,5 +234,37 @@ class StartSetupTests(unittest.TestCase):
         self.assertEqual(self.decide("not a manifest"), (None, False, False))
 
 
+class SupervisorServerTests(unittest.TestCase):
+    def test_a_reply_in_flight_is_written_before_the_server_process_ends(self):
+        # `finish` shuts the supervisor down from its own request and replies after. The child below does the same with
+        # a delayed reply and ends as soon as serve_forever returns; the reply must still arrive (2026-12-21).
+        child = """
+import sys, threading, time
+from http.server import BaseHTTPRequestHandler
+from execution.testing.supervisor import SupervisorServer
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        threading.Thread(target=self.server.shutdown, daemon=True).start()
+        time.sleep(0.5)
+        self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+    def log_message(self, *args):
+        pass
+server = SupervisorServer(("127.0.0.1", 0), Handler)
+print(server.server_port, flush=True)
+try:
+    server.serve_forever(poll_interval=0.05)
+finally:
+    server.server_close()
+"""
+        runtime = Path(__file__).resolve().parents[2] / "runtime"
+        process = subprocess.Popen([sys.executable, "-c", child], stdout=subprocess.PIPE, text=True,
+                                   env={**os.environ, "PYTHONPATH": str(runtime) + os.pathsep + os.environ.get("PYTHONPATH", "")})
+        self.addCleanup(process.kill)
+        port = int(process.stdout.readline())
+        with urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
+            self.assertEqual(response.read(), b"ok")
+        self.assertEqual(process.wait(timeout=10), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

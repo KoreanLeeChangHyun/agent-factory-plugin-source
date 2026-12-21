@@ -15,7 +15,7 @@ from execution import worktrees
 from storage.errors import ContractError
 
 
-def plan(root, value, selected_unit=None, isolation=False):
+def plan(root, value, selected_unit=None, isolation=False, checks_required=True):
     if not isinstance(value, dict) or value.get("mode") not in {"code", "shared", "read-only"}:
         raise ContractError("task_workspace_invalid", "Select code, shared or read-only task workspace mode")
     if isolation and value["mode"] == "shared":
@@ -49,7 +49,9 @@ def plan(root, value, selected_unit=None, isolation=False):
             raise ContractError("task_target_required", "Select an existing integration branch")
         worktrees.git(path, "rev-parse", "--verify", "refs/heads/" + target)
         checks = item.get("checks")
-        if (not isinstance(checks, list) or not checks or
+        if not checks_required and checks is None:
+            checks = []  # The Human merges after reviewing the diff (workspace_review.py); no runtime check gates it.
+        elif (not isinstance(checks, list) or not checks or
                 any(not isinstance(argv, list) or not argv or any(not isinstance(a, str) or not a or "\0" in a for a in argv) for argv in checks)):
             raise ContractError("task_checks_required", "Provide nonempty integration check argv arrays for each repository")
         repositories.append({"repositoryRoot": str(path), "relativePath": str(path.relative_to(root)),
@@ -63,7 +65,8 @@ def reopen(state, task):
     if not value:
         return
     units = value.get("repositories", [])
-    merged = [unit for unit in units if unit.get("phase") == "merged"]
+    # A discarded helper worktree (workspace_review.py) is closed like a merged one: a correction gets a new unit.
+    merged = [unit for unit in units if unit.get("phase") in ("merged", "discarded")]
     if merged and len(merged) != len(units):
         raise ContractError("revision_integration_incomplete", "Finish the recorded partial integration before reopening; all Work Units are preserved")
     if not merged:

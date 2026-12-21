@@ -129,13 +129,18 @@ def refresh(project_root, *, agents: Iterable[str] | None = None, force: bool = 
         for agent_id in chosen:
             if not AGENT_ID.fullmatch(agent_id) or not (location.agents_root / agent_id).is_dir():
                 raise ContractError("agent_not_found", f"agent was not found: {agent_id}")
+    # Staleness needs only each snapshot's header, kept per file identity (`store.SnapshotHeaders`): the 10 MB task
+    # list is not parsed again while it is unchanged.
+    headers = store.SnapshotHeaders(location)
     due_agents = [agent_id for agent_id in chosen
                   if contract.relative_path("agent", agent_id) not in fresh_paths
-                  and (force or store.stale(store.read(location.path("agent", agent_id))))]
-    written = publish(project_root, agents=due_agents,
-                      include_project="project.json" not in fresh_paths and (force or store.stale(store.read(location.path("project")))),
-                      include_catalog=force or store.stale(store.read(location.path("catalog"))),
-                      include_tasks="tasks.json" not in fresh_paths and (force or tasks.stale(location)))
+                  and (force or store.stale(headers.read(location.path("agent", agent_id))))]
+    include_project = "project.json" not in fresh_paths and (force or store.stale(headers.read(location.path("project"))))
+    include_catalog = force or store.stale(headers.read(location.path("catalog")))
+    include_tasks = "tasks.json" not in fresh_paths and (force or tasks.stale(location, headers=headers))
+    headers.save()
+    written = publish(project_root, agents=due_agents, include_project=include_project,
+                      include_catalog=include_catalog, include_tasks=include_tasks)
     return {"schemaVersion": 1, "kind": "screen-refresh", "screenRoot": str(location.screen_root),
             "written": published + written, "checkedAgents": len(chosen)}
 

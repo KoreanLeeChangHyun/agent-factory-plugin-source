@@ -78,14 +78,14 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
                        help="auto gives Work one repair turn for an allowlisted receipt failure; manual stops for recover-receipt")
     start.add_argument("--retry-of", metavar="WORK_AGENT/LOOP_ID",
                        help="This Main's failed loop whose task this loop takes over; the chat then shows that failure as handed over")
-    for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart"):
+    for name in ("status", "heal", "sweep", "reconcile", "recover-receipt", "skip", "drive", "close", "stop-task", "refresh-progress", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart", "workspace"):
         command = commands.add_parser(name)
         _host.runs.add_project_argument(command)
         if name in {"heal", "sweep", "reconcile", "recover-receipt", "drive", "extend-revisions"}:
             _host.runs.execution_policy.add_policy_arguments(command)
         command.add_argument("--work-agent", required=True)
         command.add_argument("--loop-id", required=True)
-        if name in {"skip", "close", "stop-task", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart"}:
+        if name in {"skip", "close", "stop-task", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "review", "handoff", "restart", "workspace"}:
             command.add_argument("--actor", choices=_host.runs.ACTORS, required=True)
             command.add_argument("--authorization-reference", required=True)
             command.add_argument("--decision-evidence", required=True)
@@ -115,6 +115,10 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
             command.add_argument("--decision", choices=_host.DRAFT_REVIEW_DECISIONS, required=True,
                                  help="Optional Human decision on a legacy pending Scribe draft review; records only, never commits or reverts files")
             command.add_argument("--note", help="The Human's requested changes or reason")
+        if name == "workspace":
+            command.add_argument("--action", choices=("merge", "discard"), required=True,
+                                 help="The Human merges an owner's isolated helper worktree into its target branch (a conflict "
+                                      "stops with the files listed) or discards the worktree and its runtime-made branch")
         if name == "handoff":
             command.add_argument("--to-agent", required=True, help="New Work session that takes over the current and remaining tasks")
             command.add_argument("--to-model", required=True, help="Exact model of the new session; its provider must differ or the model must change")

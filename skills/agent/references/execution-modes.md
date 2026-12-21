@@ -7,8 +7,8 @@
 ### 1.1. Role routing and briefs
 
 - Conversation and Human Interview always remain Main.
-- The Human chooses between conductor mode (`orchestrate`) and direct mode (`direct`). In
-  conductor mode Main keeps conversation, planning, Interview, requirement shaping,
+- The Human chooses between delegation mode (`orchestrate`) and direct mode (`direct`). In
+  delegation mode Main keeps conversation, planning, Interview, requirement shaping,
   routing, reporting, commits and known-location lookups ([lookup
   boundary](#lookup-boundary)). It delegates every project change and broader research to
   Work, sizing the Work model light (bounded, already-decided change) or heavy
@@ -58,7 +58,7 @@
   task-list/task-ID binding, not prose path inference. Long-term work contracts remain the
   Human-selected multi-task procedure between the Human and Main (Convention's [work
   contracts](../../convention/references/work-contracts.md#scope)).
-- Conductor mode is enforced per provider by tool permissions, not model choice. Main may
+- Delegation mode is enforced per provider by tool permissions, not model choice. Main may
   read, write inside its own run directory, run `python3 <plugin-root>/scripts/*` of an
   installed Agent Factory copy and read-only Git (`status`, `diff`, `log`, `show`); it
   cannot edit implementation. It may perform an approved ordinary local commit through
@@ -97,7 +97,7 @@
 
 | Mode | Implementation | Completion |
 | --- | --- | --- |
-| `orchestrate` (conductor mode, new Main input default) | Main routes; managed Work for changes and research | Completed Work Goal and receipt with own checks; separate Verification only on explicit Human request |
+| `orchestrate` (delegation mode, new Main input default) | Main routes; managed Work for changes and research | Completed Work Goal and receipt with own checks; separate Verification only on explicit Human request |
 | `direct` (direct mode) | Main directly; optional parallel helpers | Appropriate Main checks, including Main's checks of helper results |
 | `work` | Managed Work | Completed Work Goal and receipt with own checks; separate Verification not requested |
 | `plan` | Actual Work Plan collaboration mode only | Return plan; no execution or Verification |

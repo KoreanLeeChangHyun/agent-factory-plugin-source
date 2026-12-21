@@ -684,9 +684,10 @@ def read_live(location: store.Location) -> dict[str, Any] | None:
     return found if found and found.get("kind") == LIVE_KIND else None
 
 
-def stale(location: store.Location, now=None) -> bool:
-    """`store.stale` of the task list as a reader sees it: its freshness is the live file's while that names it."""
-    shown = store.read(location.path("tasks"))
+def stale(location: store.Location, now=None, headers: store.SnapshotHeaders | None = None) -> bool:
+    """`store.stale` of the task list as a reader sees it: its freshness is the live file's while that names it.
+    With `headers` only the list's header fields are read (`store.SnapshotHeaders`); they decide alone."""
+    shown = headers.read(location.path("tasks")) if headers is not None else store.read(location.path("tasks"))
     if shown is None or contract.compatibility(shown) != "current" or contract.missing_features(shown):
         return True
     return store.stale(merged(shown, read_live(location)), now)

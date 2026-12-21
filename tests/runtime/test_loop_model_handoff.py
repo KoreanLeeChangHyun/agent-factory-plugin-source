@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import runtime_test_home  # noqa: F401  Isolate all runtime subprocesses from the real home.
-import domain_fixtures  # Workers are placed in a domain before dispatch.
+import project_fixtures  # The loop fixtures dispatch into a registered project.
 
 import hashlib
 import json
@@ -56,7 +56,7 @@ class LoopModelAndHandoffTests(unittest.TestCase):
         patch = mock.patch.object(self.agent_loop, "AgentRuntime", return_value=self.runtime)
         patch.start()
         self.addCleanup(patch.stop)
-        domain_fixtures.place_workers(self.root)
+        project_fixtures.register(self.root)
 
     def start(self, task_type=None, extra=(), catalog=None):
         from test_task_binding import TaskBindingTests

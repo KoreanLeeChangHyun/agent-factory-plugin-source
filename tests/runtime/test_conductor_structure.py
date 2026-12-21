@@ -1,108 +1,60 @@
-"""The conductor package's split (refactoring unit P4).
+"""The conductor removal (사용자님 2026-12-20, message 98f90619): no conductor routing code remains.
 
-`conductor.queue.Store` and `conductor.performers.Performers` are composed of mixins in their own modules, and the
-runtime drivers live in their own modules; each is a package (`queue/`, `performers/`, `runtime/`) whose `__init__`
-keeps every name the original module defined. Conductor services
-read run records through one shared runs host (`conductor.runs_host`), never by importing scripts/exec.py.
+The `conductor` package keeps its name for the owner–helper coordination it still holds (rooms, direct messages,
+claims, reservations, the queue ledger, Work Unit rules, the team roster and the outbox relay). The conductor's own
+modules — its queue store and drivers, routing, designation, owner transitions, role pools and performers' employment —
+are gone, and so are the CLI commands that reached them.
 """
 from __future__ import annotations
 
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parents[2]
+REMOVED_MODULES = ("backend", "pool", "roles", "responsibility", "workflows", "runs_host", "runtime", "routing",
+                   "owners/transition", "queue/store", "queue/routing", "queue/control", "queue/turns", "queue/consumers",
+                   "queue/domains", "queue/intents", "performers/common", "performers/employment",
+                   "performers/sessions", "performers/memory", "performers/handoff")
 
 
-def own_methods(cls):
-    return {name for name, value in vars(cls).items() if callable(value) or isinstance(value, staticmethod)}
+def subcommands(script: str) -> set[str]:
+    code = ("import sys; sys.path[:0] = [%r, %r]\n"
+            "import argparse, importlib\n"
+            "parser = importlib.import_module(%r).build_parser()\n"
+            "action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))\n"
+            "print(' '.join(sorted(action.choices)))") % (str(PLUGIN / "runtime"), str(PLUGIN / "scripts"), script)
+    return set(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split())
 
 
-class ConductorSplitTests(unittest.TestCase):
-    def assert_composed(self, composed, expected_parts):
-        parts = composed.__mro__[1:-1]
-        self.assertEqual([part.__name__ for part in parts], expected_parts)
-        seen = {}
-        for part in parts:
-            for name in own_methods(part):
-                # A method defined in two parts would be silently shadowed by the earlier one.
-                self.assertNotIn(name, seen, "%s is defined in %s and %s" % (name, seen.get(name), part.__name__))
-                seen[name] = part.__name__
+class ConductorRemovalTests(unittest.TestCase):
+    def test_no_conductor_routing_module_remains(self):
+        base = PLUGIN / "runtime" / "conductor"
+        for name in REMOVED_MODULES:
+            self.assertFalse((base / (name + ".py")).exists(), name)
+            self.assertFalse((base / name).is_dir(), name)
+        self.assertFalse((PLUGIN / "scripts" / "conductor.py").exists())
 
-    def test_store_and_performers_are_composed_without_shadowed_methods(self):
-        from conductor import queue, performers
-        self.assert_composed(queue.Store, ["Ledger", "Router", "Controls", "Turns", "Consumers"])
-        self.assert_composed(performers.Performers, ["Employment", "Sessions", "Knowledge", "Handoff"])
-        self.assertEqual(own_methods(queue.Store), set())  # the facade adds no behaviour
-        self.assertIn("__init__", own_methods(queue.Ledger))
-        self.assertIn("__init__", own_methods(performers.Performers))
-
-    def test_original_modules_keep_their_names(self):
-        from conductor import queue, performers, runtime
-        from conductor.queue import store as queue_store
-        from conductor.performers import common as performer_common
-        from conductor.runtime import conductors as runtime_conductors, executors as runtime_executors
-        for module, names in (
-                (queue, ["Store", "StaleOwner", "SimulatedCrash", "POISON_ATTEMPTS", "SUBSCRIPTIONS", "CLASSES",
-                         "DELEGATION_TERMINAL", "ATTEMPT_TERMINAL", "PERFORMER_ACTIONS", "ROUTES", "SCHEMA",
-                         "digest", "ident", "iso", "require", "database_path"]),
-                (performers, ["Performers", "SCHEMA", "POLICY", "NUMERIC", "FIXED", "MEMORY_KINDS", "terms",
-                              "_digest", "_ident", "_text", "_source", "_within"]),
-                (runtime, ["Runtime", "FakeConductor", "ManagedConductor", "parse_commands",
-                           "CONDUCTOR_INSTRUCTIONS", "HANGUL", "FakeExecutor", "ManagedExecutor"])):
-            for name in names:
-                self.assertTrue(hasattr(module, name), "%s.%s" % (module.__name__, name))
-            self.assertTrue(set(names) <= set(module.__all__))
-        # Re-exports are the same objects, so an identity or isinstance check behaves as before.
-        self.assertIs(queue.StaleOwner, queue_store.StaleOwner)
-        self.assertIs(performers.SCHEMA, performer_common.SCHEMA)
-        self.assertIs(runtime.ManagedConductor, runtime_conductors.ManagedConductor)
-        self.assertIs(runtime.ManagedExecutor, runtime_executors.ManagedExecutor)
-
-    def test_store_still_creates_its_ledger(self):
+    def test_the_queue_package_holds_only_the_ledger(self):
         from conductor import queue
-        with tempfile.TemporaryDirectory() as directory:
-            store = queue.Store(Path(directory) / "conductor-queue.sqlite3")
-            try:
-                tables = {row[0] for row in store.connection().execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            finally:
-                store.close()
-        self.assertTrue({"inputs", "events", "employments"} <= tables)
+        self.assertEqual(queue.__all__, ["database_path"])
+        self.assertFalse(hasattr(queue, "Store"))
 
+    def test_the_queue_cli_keeps_only_the_ledger_commands(self):
+        self.assertEqual(subcommands("conductor_queue"), {"enqueue", "withdraw", "promote", "queue", "take", "enqueue-take",
+                                                          "start-failed", "requests"})
 
-class ConductorRunsHostTests(unittest.TestCase):
-    def test_one_standalone_host_per_process(self):
-        from conductor import runs_host
-        with mock.patch.object(runs_host, "HOST", None):
-            first = runs_host.get()
-            self.assertIs(runs_host.get(), first)
-            self.assertIsNot(first, sys.modules.get("exec"))
-            self.assertEqual(first.SCRIPT_PATH, PLUGIN / "scripts" / "exec.py")
-            for name in ("find_run", "validate_receipt", "safe_read_bytes", "load_session", "heartbeat_stale", "AGENT_ID"):
-                self.assertTrue(hasattr(first, name), name)
+    def test_messages_cli_has_no_owner_numbers_or_owner_set_changes(self):
+        commands = subcommands("messages")
+        self.assertTrue({"numbers", "owner-add", "owner-close", "owner-open", "owner-label", "owner-limit"}.isdisjoint(commands))
+        self.assertTrue({"mention", "owners", "dm", "dms", "send", "post", "room", "reserve"} <= commands)
 
-    def test_conductor_services_read_runs_through_the_bound_host(self):
-        from conductor import runs_host
-        from conductor.backend import ManagedBackend
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "result.md").write_text("Bounded result")
-            raw = {"resultPath": str(root / "result.md"), "decisionKind": None, "decisionScope": None}
-            fake = SimpleNamespace(find_run=mock.Mock(return_value=raw), safe_read_bytes=lambda path, limit: path.read_bytes())
-            backend = ManagedBackend(SimpleNamespace(root=root, path=root / "conductor-queue.sqlite3"))
-            with mock.patch.object(runs_host, "HOST", fake):
-                value = backend.question({"agentId": "work-one", "runId": "run-one"})
-        fake.find_run.assert_called_once_with(root, "work-one", "run-one")
-        self.assertEqual(value["text"], "Bounded result")
-
-    def test_conductor_process_never_imports_exec(self):
+    def test_coordination_modules_never_import_exec(self):
         code = ("import sys; sys.path.insert(0, %r)\n"
-                "from conductor import backend, roles, workflows, work_units, queue, runtime, rooms, runs_host\n"
-                "runs_host.get()\n"
+                "from conductor import control_center, directs, records, reports, rooms, team, work_units, queue\n"
+                "from conductor.performers import outbox\n"
+                "from conductor.owners import reservations\n"
                 "print('exec' in sys.modules)") % str(PLUGIN / "runtime")
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), "False")

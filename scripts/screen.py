@@ -79,7 +79,7 @@ def build_parser():
     add_project_argument(found)
     found.add_argument("--agent", action="append", default=[], help="A Main session to search, in order (repeatable)")
     found.add_argument("--message", action="append", default=[], help="A message reference ID (repeatable)")
-    found.add_argument("--report-parent", action="append", default=[], help="A conductor run an engine report continues (repeatable)")
+    found.add_argument("--report-parent", action="append", default=[], help="An owner run an engine report continues (repeatable)")
     logs = commands.add_parser("log-catalog", help="Print every run with its state, receipt, request and result "
                                                     "for the run-log screens (runtime/screen/run_logs.py)")
     add_project_argument(logs)

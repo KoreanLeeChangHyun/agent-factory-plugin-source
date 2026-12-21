@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 from adapters.plan_progress import first_line
-from execution.usage import context_observation
+from execution.usage import SessionCost, context_observation
 from execution.measurement import AttemptMeasurement, save as save_measurement
 from execution.handoff import observe_runtime
 from runs import trace
@@ -33,6 +33,18 @@ def cancel_requested(runtime, state_path: Path, cancel_event: threading.Event, r
     with contextlib.suppress(runtime.ContractError):
         return bool((reader.read() if reader is not None else runtime.safe_read_json(state_path)).get("cancelRequested"))
     return False
+
+
+def record_session_cost(runtime, path: Path, record) -> None:
+    """Keep the provider session's last reported cost on the session it belongs to, for its next run's share."""
+    if not record:
+        return
+
+    def save(value):
+        if value.get("sessionId") == record["sessionId"]:
+            value["providerCost"] = record
+    with contextlib.suppress(Exception):
+        runtime.update_json(path, path.parent / ".session-state.lock", save)
 
 
 def run_codex_attempt(
@@ -294,7 +306,12 @@ def run_codex_attempt(
     stream_started_ns = time.perf_counter_ns()
     first_event = True
     item_started_ns = {}
-    usage = runtime.UsageAccumulator()
+    # The session's last reported cost is the baseline of this run's share (design-main-chat 32.3).
+    cost_session_path = runtime.session_file(project_root, str(state["agentId"]))
+    cost_baseline = None
+    with contextlib.suppress(Exception):
+        cost_baseline = (runtime.safe_read_json(cost_session_path) or {}).get("providerCost")
+    usage = runtime.UsageAccumulator(SessionCost(cost_baseline, new_session=existing_session is None))
     try:
         runtime.update_json(state_path, state_path.parent / ".state.lock",
                     lambda value: runtime.record_attempt(value, attempt, usage.snapshot()))
@@ -425,6 +442,8 @@ def run_codex_attempt(
                 runtime.update_json(state_path, state_path.parent / ".state.lock",
                             lambda value: runtime.record_attempt(value, attempt, usage.snapshot()))
                 trace.record(state, "usage.observed", attempt=attempt, usage=usage.snapshot())
+                if event.get("type") == "provider.cost":
+                    record_session_cost(runtime, cost_session_path, usage.cost.record())
             context_usage = context_observation(event, provider=state.get("provider", "codex"),
                                                 observed_at=runtime.now(),
                                                 provider_version=state.get("providerVersion"))

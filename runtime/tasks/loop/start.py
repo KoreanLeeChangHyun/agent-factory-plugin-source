@@ -149,7 +149,10 @@ def accept_loop(host, args: argparse.Namespace) -> dict[str, Any]:
     parent = host.runs.managed_parent_identity(root)
     if parent:
         selected = host.runs.load_session(root, parent["agentId"]).get("worktree")
-    captured = workspaces.plan(root, declared, selected, args.work_isolation_enabled) if declared is not None else None
+    from tasks import workspace_review
+    # An owner's isolated helper waits for the Human's merge, so its plan needs no integration checks.
+    args.work_review = workspace_review.human_review(host.runs, root, args.work_isolation_enabled, len((document or {}).get("tasks", [])) or 1)
+    captured = workspaces.plan(root, declared, selected, args.work_isolation_enabled, checks_required=not args.work_review) if declared is not None else None
     if captured is not None:
         args.captured_workspace_plan = captured
     if captured is not None and captured["mode"] != "code" and acceptance_id is None:
@@ -255,7 +258,11 @@ def _start_loop_captured(host, args: argparse.Namespace) -> dict[str, Any]:
     tasks = task_document["tasks"]
     selected_unit = host.runs.load_session(root, parent["agentId"]).get("worktree") if parent else None
     isolation = getattr(args, "work_isolation_enabled", False)
-    workspace_plans = {task["id"]: workspaces.plan(root, task["workspace"], selected_unit, isolation) for task in tasks if "workspace" in task}
+    from tasks import workspace_review
+    review = getattr(args, "work_review", None)
+    if review is None:
+        review = workspace_review.human_review(host.runs, root, isolation, len(tasks))
+    workspace_plans = {task["id"]: workspaces.plan(root, task["workspace"], selected_unit, isolation, checks_required=not review) for task in tasks if "workspace" in task}
     workspace_plan = workspace_plans.get(args.task_id, workspace_plan)
     if isolation and any(task["id"] not in workspace_plans for task in tasks) and not getattr(args, "captured_workspace_plan", None):
         raise host.runs.ContractError("task_workspace_required", "Work isolation is on; every task requires a code or read-only workspace plan")
@@ -392,6 +399,8 @@ def _start_loop_captured(host, args: argparse.Namespace) -> dict[str, Any]:
                       **({"workspacePlans": workspace_plans} if workspace_plans else {}),
                       # Present only when the Human turned Work isolation on; integration then never waits for a Human.
                       **({"workIsolation": True} if isolation else {}),
+                      # An owner's isolated helper waits for the Human's merge or discard (workspace_review.py).
+                      **({"workReview": "human"} if review else {}),
                       "agentModels": {role: {key: value for key, value in {"provider": getattr(args, role + "_provider", None), "model": getattr(args, role + "_model", None) or (work_model_override if role == "work" else None), "reasoningEffort": getattr(args, role + "_reasoning_effort", None), "fast": getattr(args, role + "_fast", None)}.items() if value is not None} for role in ("work", "verification")},
                       "executionPolicy": policy, "executionPolicyPath": str(policy_path), "agentPermissions": role_permissions,
                       # Loops persisted before these fields keep the unbounded, explicit-recovery graph.

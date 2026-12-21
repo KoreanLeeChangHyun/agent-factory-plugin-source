@@ -38,7 +38,7 @@ Required: `--agent AGENT`
 ## `find-runs`: Find the runs carrying message references or engine reports
 - `--agent AGENT`: A Main session to search, in order (repeatable)
 - `--message MESSAGE`: A message reference ID (repeatable)
-- `--report-parent REPORT_PARENT`: A conductor run an engine report continues (repeatable)
+- `--report-parent REPORT_PARENT`: An owner run an engine report continues (repeatable)
 
 ## `log-catalog`: Print every run with its state, receipt, request and result for the run-log screens (runtime/screen/run_logs.py)
 - `--analysis`: Add each run's read skills and documents

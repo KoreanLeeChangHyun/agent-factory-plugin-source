@@ -187,7 +187,6 @@ COMMANDS = {
         ("messages.py", "room", "--room", "main-one"),
         ("messages.py", "room", "--room", "project"),
         ("messages.py", "room"),
-        ("messages.py", "numbers", "--room", "owners-main-one", "--set", "A01=main-one", "--actor", "human"),
         ("messages.py", "reservations", "--room", "owners-main-one"),
         ("messages.py", "unreserve", "--id", "res-missing", "--room", "owners-main-one", "--actor", "human"),
         ("messages.py", "inbox", "--agent", "main-one", "--all"),
@@ -242,28 +241,12 @@ COMMANDS = {
         ("background.py", "helpers", "--agent", "main-one"),
         ("screen.py", "show", "--kind", "project"),
     ],
-    # Unit P13: the owner set of the conductor chats and the project snapshot's `owners`.
-    "P13 owners": [
-        ("messages.py", "owner-limit", "--count", "3", "--actor", "human"),
-        ("messages.py", "owner-add", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
-        ("messages.py", "owner-label", "--room", "owners-main-one", "--agent", "main-one", "--label", "x", "--actor", "human"),
-        ("messages.py", "owner-close", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
-        ("messages.py", "owner-open", "--room", "owners-main-one", "--agent", "main-one-c1", "--actor", "human"),
-        ("messages.py", "owner-close", "--room", "owners-main-one", "--agent", "main-one", "--actor", "human"),
+    # The conductor removal (사용자님 2026-12-20): the old owner set is read-only, the queue CLI keeps only the ledger,
+    # and the Human's @이름 mention names another owner.
+    "conductor removal": [
         ("messages.py", "owners"),
-        ("screen.py", "show", "--kind", "project"),
-    ],
-    # Unit P14: routing on the conductor queue, the routing log and the project's one conductor chat.
-    "P14 routing": [
+        ("messages.py", "mention", "--agent", "main-one", "--to", "main-one", "--message", "x", "--actor", "human"),
         ("conductor_queue.py", "designation"),
-        ("conductor_queue.py", "conductor-on", "--chat-id", "panel-one", "--agent", "main-one"),
-        ("conductor_queue.py", "conductor-on", "--chat-id", "panel-two"),
-        ("conductor_queue.py", "conductor-off"),
-        ("conductor_queue.py", "route", "--agent", "main-one", "--chat-id", "panel-one", "--enqueue", "--input-json",
-         '{{"text": "1번에 확인", "messageId": "m-p14", "dispatchId": "dispatch-m-p14"}}'),
-        ("conductor_queue.py", "route", "--agent", "main-one", "--input-json", '{{"text": "다음 일"}}',
-         "--router-answer-json", '{{"agentId": "main-invented", "continuation": false}}'),
-        ("conductor_queue.py", "reroute", "--agent", "main-one"),
         ("screen.py", "show", "--kind", "project"),
     ],
     # Unit P15: the Work Unit rules and the default-branch evidence as plugin commands.

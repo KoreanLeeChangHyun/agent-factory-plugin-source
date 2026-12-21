@@ -1,6 +1,6 @@
 # Rules held by a baseline ratchet (tests/contracts/test_static_analysis.py), on top of ruff.toml.
 # ruff.toml stays the zero-finding gate; these rules have recorded findings that may only fall.
-#   uv run --no-project --with "ruff>=0.16,<0.17" ruff check --no-cache --config ruff-ratchet.toml   lists them all
+#   uv run --no-project --with "ruff>=0.17,<0.18" ruff check --no-cache --config ruff-ratchet.toml   lists them all
 # Never run `--fix` with this file either (see ruff.toml).
 extend = "ruff.toml"
 

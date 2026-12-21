@@ -8,8 +8,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from native_fixtures import native_fixture, runtime
-from execution.usage import (UsageAccumulator, record_attempt, compare_orchestration,
-                             context_observation, fresh_context_percent)
+from execution.usage import (SessionCost, UsageAccumulator, record_attempt, compare_orchestration,
+                             context_observation, fresh_context_percent, sum_runs, dispatched_usage)
+from execution.conversation import usage_report
 
 
 def native_event(total, last, **extra):
@@ -128,6 +129,109 @@ class TokenUsageTests(unittest.TestCase):
         record_attempt(state, 3, UsageAccumulator().snapshot())
         self.assertIsNone(state["tokenUsage"]["inputTokens"])
         self.assertEqual(state["usageAttempts"]["1"]["inputTokens"], 100)
+
+    def test_session_cost_takes_the_run_share_of_the_session_total(self):
+        def cost(total, session="s1"):
+            return {"type": "provider.cost", "session_id": session, "sessionCostUsd": total, "costBasis": "list"}
+        # A session this attempt created starts at zero; later reports in the same process add their difference.
+        fresh = UsageAccumulator(SessionCost(new_session=True))
+        self.assertTrue(fresh.observe(cost(0.5)))
+        self.assertTrue(fresh.observe(cost(0.75)))
+        self.assertEqual(fresh.snapshot()["costUsd"], 0.75)
+        self.assertEqual(fresh.cost.record(), {"sessionId": "s1", "sessionCostUsd": 0.75})
+        # A resumed session subtracts the total its previous run left on the session file.
+        resumed = UsageAccumulator(SessionCost({"sessionId": "s1", "sessionCostUsd": 0.75}))
+        resumed.observe(cost(1.0))
+        self.assertEqual(resumed.snapshot()["costUsd"], 0.25)
+        # No baseline for a resumed session, another session's baseline, or a total that went down: unknown, not the total.
+        for baseline, total in ((None, 1.0), ({"sessionId": "other", "sessionCostUsd": 0.1}, 1.0),
+                                ({"sessionId": "s1", "sessionCostUsd": 2.0}, 1.0)):
+            unknown = UsageAccumulator(SessionCost(baseline))
+            self.assertTrue(unknown.observe(cost(total)))
+            self.assertIsNone(unknown.snapshot()["costUsd"])
+            self.assertEqual(unknown.snapshot()["costReports"], 1)
+        for malformed in (cost(-1), cost(True), cost("1"), cost(1, session=None)):
+            self.assertFalse(UsageAccumulator().observe(malformed))
+        # A provider without cost reports reports none: unknown, never zero.
+        silent = UsageAccumulator()
+        silent.observe({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 2}})
+        self.assertIsNone(silent.snapshot()["costUsd"])
+        self.assertEqual(silent.snapshot()["costReports"], 0)
+        self.assertIsNone(silent.snapshot()["cacheWriteInputTokens"])
+
+    def test_attempts_and_runs_sum_cost_and_cache_writes(self):
+        first = UsageAccumulator(SessionCost(new_session=True))
+        first.observe({"type": "turn.completed", "turn_id": "a", "usage": {"input_tokens": 100, "cached_input_tokens": 80,
+                       "output_tokens": 10, "cache_write_input_tokens": 15}})
+        first.observe({"type": "provider.cost", "session_id": "s", "sessionCostUsd": 0.2})
+        state = {}
+        record_attempt(state, 1, first.snapshot())
+        self.assertEqual(state["tokenUsage"]["costUsd"], 0.2)
+        self.assertEqual(state["tokenUsage"]["cacheWriteInputTokens"], 15)
+        # An attempt snapshot from before cost existed leaves the run's cost unknown.
+        record_attempt(state, 2, {key: value for key, value in first.snapshot().items() if key not in ("costUsd", "cacheWriteInputTokens")})
+        self.assertIsNone(state["tokenUsage"]["costUsd"])
+        claude = {"reports": 1, "inputTokens": 100, "cachedInputTokens": 80, "outputTokens": 10, "reasoningOutputTokens": None,
+                  "cacheWriteInputTokens": 15, "costUsd": 0.2, "costBasis": "list"}
+        codex = {"reports": 2, "inputTokens": 50, "cachedInputTokens": 0, "outputTokens": 5, "reasoningOutputTokens": 1,
+                 "cacheWriteInputTokens": None, "costUsd": None}
+        total = sum_runs([claude, codex, None, {"reports": 0}])
+        self.assertEqual((total["runs"], total["unreportedRuns"]), (2, 2))
+        self.assertEqual((total["inputTokens"], total["outputTokens"], total["cachedInputTokens"]), (150, 15, 80))
+        self.assertIsNone(total["reasoningOutputTokens"])
+        self.assertIsNone(total["cacheWriteInputTokens"])
+        self.assertEqual((total["costUsd"], total["costUnknownRuns"], total["costBasis"]), (0.2, 1, "list"))
+        self.assertIsNone(sum_runs([codex])["costUsd"])
+        self.assertIsNone(sum_runs([])["inputTokens"])
+        loop = {"dispatchHistory": [{"agentId": "w", "runId": "r1"}, {"agentId": "w", "runId": "r1"},
+                                    {"agentId": "v", "runId": "r2"}, {"agentId": "w", "runId": "gone"}]}
+        runs = {("w", "r1"): {"tokenUsage": claude}, ("v", "r2"): {"tokenUsage": codex}}
+        def find(agent, run):  # A deleted run's state file is missing, as `find_run` reads it.
+            if (agent, run) not in runs:
+                raise FileNotFoundError(run)
+            return runs[(agent, run)]
+        self.assertEqual(dispatched_usage(loop, find), [claude, codex, None])
+
+    def test_conversation_usage_reports_answers_helpers_and_total(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            agents = root / "agents"
+            def run(agent, run_id, conversation, usage, provider="claude"):
+                path = agents / agent / "runs" / run_id / "state.json"
+                path.parent.mkdir(parents=True)
+                state = {"agentId": agent, "runId": run_id, "conversationId": conversation, "statePath": str(path),
+                         "provider": provider, "tokenUsage": usage}
+                path.write_text(json.dumps(state))
+                return state
+            usage = {"reports": 1, "inputTokens": 100, "cachedInputTokens": 50, "outputTokens": 10, "reasoningOutputTokens": None,
+                     "cacheWriteInputTokens": 5, "costUsd": 0.1, "costReports": 1, "costBasis": "list"}
+            owner = run("main-a", "run-1", "c2", usage)
+            run("main-a", "run-0", "c1", usage)
+            helper = run("work-b", "run-2", None, {**usage, "costUsd": None, "cacheWriteInputTokens": None}, "codex")
+            loop = agents / "work-b" / "loops" / "loop-1" / "state.json"
+            loop.parent.mkdir(parents=True)
+            loop.write_text(json.dumps({"loopId": "loop-1", "parentStatePath": owner["statePath"],
+                                        "dispatchHistory": [{"agentId": "work-b", "runId": "run-2"}]}))
+            states = {(state["agentId"], state["runId"]): state for state in (owner, helper)}
+            fake = type("Runtime", (), {
+                "ContractError": runtime.ContractError, "AGENT_ID": runtime.AGENT_ID,
+                "resolve_project_root": staticmethod(lambda value: root),
+                "validate_id": staticmethod(runtime.validate_id),
+                "session_file": staticmethod(lambda _root, _agent: root / "session.json"),
+                "safe_read_json": staticmethod(lambda path: json.loads(Path(path).read_text())),
+                "iter_run_states": staticmethod(lambda _root, agent: [json.loads(path.read_text())
+                                                for path in sorted((agents / agent / "runs").glob("*/state.json"))]),
+                "agent_root": staticmethod(lambda _root, create=False: agents),
+                "find_run": staticmethod(lambda _root, agent, run_id: states[(agent, run_id)])})
+            (root / "session.json").write_text(json.dumps({"conversationId": "c2"}))
+            document = usage_report.report(fake, type("Args", (), {"project_root": str(root), "agent": "main-a", "conversation": None}))
+            self.assertEqual(list(document["answers"]), ["run-1"])
+            self.assertEqual(document["answers"]["run-1"]["costUsd"], 0.1)
+            self.assertEqual(document["answers"]["run-1"]["provider"], "claude")
+            self.assertEqual(document["helpers"]["work-b/loop-1"]["costUnknownRuns"], 1)
+            self.assertIsNone(document["helpers"]["work-b/loop-1"]["costUsd"])
+            self.assertEqual((document["total"]["inputTokens"], document["total"]["costUsd"], document["total"]["costUnknownRuns"]),
+                             (200, 0.1, 1))
 
     def test_native_bridge_forwards_current_turn_usage_only(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()) as output:

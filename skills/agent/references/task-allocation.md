@@ -96,7 +96,7 @@
   kept (`human-specified`, flagged if undetected). Only a single-task loop applies the recommendation;
   task lists record `recommended`. An existing Work session limits candidates to its provider.
 - When a provider's usage limit runs out, every role moves to another provider without asking (Human
-  decision 2026-10-18, message 73404444): new work and the conductor's own turns use the same role's model on
+  decision 2026-10-18, message 73404444): new work and the owner's own turns use the same role's model on
   a provider with quota left, and a loop stopped with failureClass `quota` continues with
   `loop.py handoff --actor main --trigger quota` to another provider. A correction for a finished
   session whose provider ran out starts a new brief on the switched model, its References naming the

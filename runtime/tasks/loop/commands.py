@@ -284,7 +284,14 @@ def status_loop(host, args: argparse.Namespace) -> dict[str, Any]:
     result = host.public_state(state, child)
     result["controlCenter"] = control_center.snapshot(
         state, lambda agent, run: host.runs.find_run(root, agent, run))
+    result["runUsage"] = loop_usage(host, root, state)
     return result
+
+
+def loop_usage(host, root: Path, state: dict[str, Any]) -> dict[str, Any]:
+    """The helper's tokens and cost: every run it dispatched, Work and Verification (design-main-chat 32.4)."""
+    from execution.usage import dispatched_usage, sum_runs
+    return sum_runs(dispatched_usage(state, lambda agent, run: host.runs.find_run(root, agent, run)))
 
 
 def status_many(host, args: argparse.Namespace) -> dict[str, Any]:
@@ -547,7 +554,7 @@ COMMAND_HANDLERS = {
     "close": "close_loop", "stop-task": "stop_task", "refresh-progress": "refresh_progress",
     "extend-revisions": "extend_revisions", "answer": "answer_decision", "steer": "steer_loop", "revise": "revise_loop",
     "retry-preparation": "retry_preparation", "review": "review_draft", "handoff": "handoff_loop",
-    "restart": "restart_loop", "status-many": "status_many",
+    "restart": "restart_loop", "status-many": "status_many", "workspace": "review_workspace",
 }
 
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import runtime_test_home  # Isolate all runtime subprocesses from the real home.
-import domain_fixtures  # Workers are placed in a domain before dispatch.
+import project_fixtures  # The loop fixtures dispatch into a registered project.
 
 import importlib.util
 import hashlib
@@ -220,7 +220,7 @@ class AgentLoopContractTests(unittest.TestCase):
         self.runtime_patch = mock.patch.object(self.agent_loop, "AgentRuntime", return_value=self.runtime)
         self.runtime_patch.start()
         self.addCleanup(self.runtime_patch.stop)
-        domain_fixtures.place_workers(self.root)
+        project_fixtures.register(self.root)
 
     def test_allocation_survives_brief_capture_revision_and_resume(self):
         from test_task_binding import TaskBindingTests
@@ -356,32 +356,6 @@ class AgentLoopContractTests(unittest.TestCase):
                     self.stop_task(started)
                     self.assertEqual(len(self.runtime.dispatches), before)
                     command.assert_called_once()
-
-    def test_worker_removal_waits_for_the_stop_and_keeps_the_stopped_records(self):
-        from conductor import domains
-        started = self.start()
-        runtime_root = Path(self.agent_exec.runtime_paths.resolve(self.root, create=True)["runtimeRoot"])
-        with self.assertRaises(self.agent_exec.ContractError) as running:
-            domains.remove_worker(runtime_root, "work-agent", "human", "control-center")
-        self.assertEqual(running.exception.code, "worker_running")
-        child = self.agent_exec.safe_read_json(Path(started["statePath"]))["currentChild"]
-        def cancel(arguments):
-            # The real runtime records the cancelled run state; the fake mirrors that on disk.
-            self.runtime.runs[(child["agentId"], child["runId"])]["status"] = "cancelled"
-            state_path = self.agent_exec.agent_root(self.root) / child["agentId"] / "runs" / child["runId"] / "state.json"
-            if state_path.exists():
-                self.agent_exec.atomic_write_json(state_path, {**self.agent_exec.safe_read_json(state_path), "status": "cancelled"})
-            return {"kind": "ack"}
-        with mock.patch.object(self.runtime, "call", create=True, side_effect=cancel):
-            self.assertEqual(self.stop_task(started)["status"], "cancelled")
-        before = len(self.runtime.dispatches)
-        self.assertEqual(self.reconcile(started)["status"], "cancelled", "A stopped task is not restarted")
-        self.assertEqual(len(self.runtime.dispatches), before)
-        removed = domains.remove_worker(runtime_root, "work-agent", "human", "control-center")
-        self.assertIn("work-agent", removed["domains"]["removedWorkers"])
-        state = self.agent_exec.safe_read_json(Path(started["statePath"]))
-        self.assertEqual(state["terminalReason"]["code"], "human-stopped-task", "The stop and its evidence stay recorded")
-        self.assertTrue(Path(started["statePath"]).exists())
 
     def test_stop_task_rejects_wrong_binding_multiple_tasks_and_uncertain_dispatch_without_mutation(self):
         started = self.start()
@@ -901,6 +875,28 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual(self.tasks.read_bytes(), original)
         self.assertNotEqual(first_run['runId'], second_run['runId'])
         self.assertEqual([call['operation'] for call in self.runtime.dispatches], ['submit', 'send'])
+
+    def test_helper_binds_the_permission_mode_and_style_it_inherits(self):
+        # 2026-12-20: exec gave helpers their single's permission mode, the intent did not, and every start failed.
+        self.runtime.lose_ack = True
+        with self.assertRaises(self.agent_exec.ContractError):
+            self.start(['--task-mode', 'work'])
+        directory = next((self.agent_exec.agent_root(self.root) / 'work-agent' / 'loops').iterdir())
+        state = self.agent_exec.safe_read_json(directory / 'state.json')
+        parent = self.root / 'parent-state.json'
+        parent.write_text(json.dumps({'executionOptions': {'permissionMode': 'plan'}}))
+        state['parentStatePath'] = str(parent)
+        self.agent_exec.atomic_write_json(directory / 'state.json', state)
+        pending = state['pendingDispatch']
+        run = self.runtime.status_dispatch(pending['agentId'], pending['dispatchId'])
+        run['dispatchTuple']['executionOptions'].update(permissionMode='bypassPermissions', outputStyle='Explanatory')
+        with self.assertRaises(self.agent_exec.ContractError) as error:
+            self.reconcile({'loopId': state['loopId']})
+        self.assertEqual(error.exception.code, 'dispatch_binding_invalid', 'A mode other than the parent mode is not the binding')
+        parent.write_text(json.dumps({'executionOptions': {'permissionMode': 'bypassPermissions', 'outputStyle': 'Explanatory'}}))
+        reconciled = self.reconcile({'loopId': state['loopId']})
+        self.assertEqual(reconciled['phase'], 'work-running')
+        self.assertEqual(len(self.runtime.dispatches), 1)
 
     def test_normalized_goal_text_is_rejected_even_when_request_hash_matches(self):
         content = '원문 요청\r\n다음 줄\r\n'.encode('utf-8')
@@ -3366,7 +3362,7 @@ class WorkspacePlanDispatchBindingTests(unittest.TestCase):
         git(self.root, "commit", "-m", "base")
         self.brief = self.root / "brief.md"
         self.brief.write_text("Goal: change file.txt\n\nScope: file.txt only\nDone: file changed\n", encoding="utf-8")
-        domain_fixtures.place_workers(self.root)
+        project_fixtures.register(self.root)
         agent_exec = self.agent_exec
 
         def bridge(runtime, arguments):

@@ -71,6 +71,9 @@ def describe(runtime, args: argparse.Namespace) -> dict[str, Any]:
     working = (session or {}).get("workingDirectory")
     capabilities.update(output_styles.capability(provider, runtime.resolve_project_root(args.project_root), Path(working) if working else None))
     capabilities["sideQuestions"] = {"supported": True, "mode": side_questions.mode(provider, session or {})}
+    # `review`: exec.py changes --hunks/--review keeps or takes back one run's change to a file or hunk, and loop.py
+    # workspace merges or discards an owner's isolated helper worktree (design-main-chat 29.6, 29.7); every provider.
+    capabilities["review"] = {"changes": True, "hunks": True, "helperWorktrees": True}
     if session is not None and session.get("sessionId"):
         # A started conversation keeps its provider; hosts can mark models on other providers.
         capabilities["send"] = {**capabilities["send"], "sessionProvider": session.get("provider", "codex")}

@@ -33,10 +33,10 @@ COMMANDS = [
     ("messages", "peers", EVERYONE, READ), ("messages", "room", EVERYONE, READ), ("messages", "inbox", EVERYONE, RECORDS),
     ("messages", "send", EVERYONE, RECORDS), ("messages", "post", EVERYONE, RECORDS),
     ("messages", "dms", (MAIN,), READ), ("messages", "dm", (MAIN,), READ),
-    # The project room's fixed forms belong to the conductors labeled with a domain.
+    # The project room's fixed forms belong to the owners (Main sessions).
     ("messages", "claim", (MAIN,), RECORDS), ("messages", "release", (MAIN,), RECORDS),
     ("messages", "change", (MAIN,), RECORDS), ("messages", "status", (MAIN,), READ),
-    # An owner's own one-time reservations (conductor/reservations.py).
+    # An owner's own one-time reservations (conductor/owners/reservations.py).
     ("messages", "reserve", (MAIN,), RECORDS), ("messages", "reservations", (MAIN,), READ),
     ("messages", "unreserve", (MAIN,), RECORDS),
     ("memory", "list", EVERYONE, READ), ("memory", "search", EVERYONE, READ), ("memory", "show", EVERYONE, READ),
@@ -59,7 +59,12 @@ COMMANDS = [
                    "inspect", "check", "reset", "review", "finish")],
     ("archify", "validate", EVERYONE, READ), ("archify", "render", PERFORMERS, PROJECT),
     ("archify", "preview", PERFORMERS, PROJECT),
-    # Conductor: request understanding, dispatch, revision, records and commits.
+    # Versioned artifacts the chat shows beside the conversation (design-main-chat 33).
+    ("artifact", "create", (MAIN, WORK), PROJECT), ("artifact", "update", (MAIN, WORK), PROJECT),
+    ("artifact", "list", EVERYONE, READ), ("artifact", "show", EVERYONE, READ),
+    ("artifact", "comment", (MAIN, WORK), RECORDS), ("artifact", "resolve", (MAIN, WORK), RECORDS),
+    ("artifact", "export", (MAIN, WORK), PROJECT),
+    # Owner: request understanding, dispatch, revision, records and commits.
     ("exec", "intent", (MAIN,), RECORDS), ("exec", "announce-tasks", (MAIN,), RECORDS), ("exec", "cancel", (MAIN,), PROJECT),
     *[("loop", name, (MAIN,), READ if name in ("status", "team-roster", "team-history") else PROJECT)
       for name in ("start", "status", "heal", "reconcile", "revise", "review", "skip", "answer", "steer", "retry-preparation",
@@ -165,7 +170,7 @@ def tool(script: str, command: str | None, roles, effect: str, tree: dict) -> di
     for group in groups:
         description += (" Give exactly one of: " if group["required"] else " Give at most one of: ") + ", ".join(group["keys"]) + "."
     if tuple(roles) == (MAIN,):
-        description += " Conductor (Main) only."
+        description += " Owner (Main) only."
     schema = {"type": "object", "properties": properties, "additionalProperties": False}
     if required:
         schema["required"] = sorted(set(required))

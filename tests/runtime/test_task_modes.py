@@ -182,9 +182,9 @@ class PlanWorkTests(TaskModeTests):
 
     def test_direct_route_treats_performer_messages_as_session_turns(self):
         instruction = route_instruction("direct", "main")
-        for expected in ("Single-session mode", "messages are turns, not task assignments",
+        for expected in ("Direct mode (the owner works in this session itself)", "messages are turns, not task assignments",
                          "a performer/session test needs only a brief acknowledgement",
-                         "Do not ask for a task assignment, performer profile or a switch to conductor mode"):
+                         "Do not ask for a task assignment, helper profile or a switch to delegation mode"):
             self.assertIn(expected, instruction)
 
     def test_direct_route_works_itself_with_optional_parallel_helpers(self):

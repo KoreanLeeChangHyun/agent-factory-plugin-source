@@ -55,7 +55,7 @@
     "--project-id"
    ],
    "command": "peers",
-   "description": "List your room's members with status; a conductor also sees the other conductors",
+   "description": "List your room's members with status; an owner also sees the other owners",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -113,7 +113,7 @@
       "type": "string"
      },
      "room": {
-      "description": "project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run reads its own room",
+      "description": "project for the project room (owners); otherwise a run reads its own room. The Human names any room, an old owners' room (owners-<agent id>) included",
       "type": "string"
      }
     },
@@ -259,7 +259,7 @@
       "type": "string"
      },
      "to": {
-      "description": "Recipient agent id (see peers); an owner may name another owner of its chat by number (A02)",
+      "description": "Recipient agent id (see peers): a member of your room or another owner",
       "type": "string"
      }
     },
@@ -310,7 +310,7 @@
     "--project-id"
    ],
    "command": "post",
-   "description": "Post to your room (or a conductor to the project room or its chat's owners' room): every member receives it, and members named with @agent-id receive the full text Give exactly one of: message, message_file.",
+   "description": "Post to your room (or an owner to the project room): every member receives it, and members named with @agent-id receive the full text Give exactly one of: message, message_file.",
    "effect": "records",
    "groups": [
     {
@@ -333,7 +333,7 @@
       "type": "string"
      },
      "room": {
-      "description": "project for the project room or owners for your conductor chat's owners' room (conductors); otherwise a run posts to its own room",
+      "description": "project for the project room (owners); otherwise a run posts to its own room",
       "type": "string"
      }
     },
@@ -365,7 +365,7 @@
     "--project-id"
    ],
    "command": "dms",
-   "description": "List the one-to-one conversations of a Main session with Main sessions of other chats (singles), the newest first Conductor (Main) only.",
+   "description": "List an owner's one-to-one conversations with other owners, the newest first Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -417,7 +417,7 @@
     "--project-id"
    ],
    "command": "dm",
-   "description": "Read the one-to-one conversation with a Main session of another chat; write to it with send --to Conductor (Main) only.",
+   "description": "Read the one-to-one conversation with another owner; write to it with send --to Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -472,14 +472,14 @@
     "--project-id"
    ],
    "command": "claim",
-   "description": "Conductor: claim files or directories your performers are about to change; an overlap with another conductor's claim is reported to both at once Conductor (Main) only.",
+   "description": "Owner: claim files or directories you or your helpers are about to change; an overlap with another owner's claim is reported to both at once Owner (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
      "intent": {
-      "description": "What your performers change there and why",
+      "description": "What you or your helpers change there and why",
       "type": "string"
      },
      "paths": {
@@ -527,7 +527,7 @@
     "--project-id"
    ],
    "command": "release",
-   "description": "Conductor: release your claims when that work is done Give exactly one of: claim, all. Conductor (Main) only.",
+   "description": "Owner: release your claims when that work is done Give exactly one of: claim, all. Owner (Main) only.",
    "effect": "records",
    "groups": [
     {
@@ -594,7 +594,7 @@
     "--project-id"
    ],
    "command": "change",
-   "description": "Conductor: announce a finished change other conductors may depend on (an interface, message format or shared file) Give exactly one of: message, message_file. Conductor (Main) only.",
+   "description": "Owner: announce a finished change other owners may depend on (an interface, message format or shared file) Give exactly one of: message, message_file. Owner (Main) only.",
    "effect": "records",
    "groups": [
     {
@@ -643,7 +643,7 @@
     "--project-id"
    ],
    "command": "status",
-   "description": "Conductor: the project status board, per working conductor its working performers and claims Conductor (Main) only.",
+   "description": "Owner: the project status board, per working owner its working helpers and claims Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -698,7 +698,7 @@
     "--project-id"
    ],
    "command": "reserve",
-   "description": "Owner: reserve one later start of yourself, to check back on work the user already gave you (one-time; at most 3 pending, 1 minute to 24 hours ahead) Give exactly one of: minutes, at. Conductor (Main) only.",
+   "description": "Owner: reserve one later start of yourself, to check back on work the user already gave you (one-time; at most 3 pending, 1 minute to 24 hours ahead) Give exactly one of: minutes, at. Owner (Main) only.",
    "effect": "records",
    "groups": [
     {
@@ -770,7 +770,7 @@
     "--project-id"
    ],
    "command": "reservations",
-   "description": "List pending reservations of your conductor chat's owners Conductor (Main) only.",
+   "description": "List your pending reservations Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -781,7 +781,7 @@
       "type": "boolean"
      },
      "room": {
-      "description": "Outside an agent run: the chat's owners' room",
+      "description": "Outside an agent run: the owner's reservation room, owners-<agent id>",
       "type": "string"
      }
     },
@@ -818,7 +818,7 @@
     "--project-id"
    ],
    "command": "unreserve",
-   "description": "Cancel a pending reservation: an owner its own, the Human any Conductor (Main) only.",
+   "description": "Cancel a pending reservation: an owner its own, the Human any Owner (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
@@ -829,7 +829,7 @@
       "type": "string"
      },
      "room": {
-      "description": "Outside an agent run: the chat's owners' room",
+      "description": "Outside an agent run: the owner's reservation room, owners-<agent id>",
       "type": "string"
      }
     },
@@ -2126,7 +2126,7 @@
       "type": "string"
      },
      "session_id": {
-      "description": "Agent ID of a conductor, Work or Verification session",
+      "description": "Agent ID of an owner (Main), Work or Verification session",
       "type": "string"
      },
      "state": {
@@ -2307,11 +2307,11 @@
       "type": "string"
      },
      "role": {
-      "description": "Session role (conductor, work, verification) or Work profile",
+      "description": "Session role (conductor for the owner, the name records keep; work; verification) or Work profile",
       "type": "string"
      },
      "session_id": {
-      "description": "Agent ID of a conductor, Work or Verification session",
+      "description": "Agent ID of an owner (Main), Work or Verification session",
       "type": "string"
      },
      "since": {
@@ -2420,7 +2420,7 @@
     "--project-id"
    ],
    "command": "supervise",
-   "description": "Judge unfinished loops (normal, delayed, stuck, decision-needed) and record due one-line reports Conductor (Main) only.",
+   "description": "Judge unfinished loops (normal, delayed, stuck, decision-needed) and record due one-line reports Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -3819,10 +3819,691 @@
    "script": "archify.py"
   },
   {
+   "arguments": [
+    {
+     "flag": "--title",
+     "key": "title",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--type",
+     "key": "type",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--domain",
+     "key": "domain",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--topic",
+     "key": "topic",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--ext",
+     "key": "ext",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--content",
+     "key": "content",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--content-file",
+     "key": "content_file",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--from-file",
+     "key": "from_file",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--note",
+     "key": "note",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "create",
+   "description": "Deliver a new artifact as v1; the chat opens it beside the conversation Give exactly one of: content, content_file, from_file.",
+   "effect": "project",
+   "groups": [
+    {
+     "keys": [
+      "content",
+      "content_file",
+      "from_file"
+     ],
+     "required": true
+    }
+   ],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "description": "The full UTF-8 text of this version (HTML, Markdown, SVG, CSV/JSON, code)",
+      "type": "string"
+     },
+     "content_file": {
+      "description": "A file whose bytes become this version (copied)",
+      "type": "string"
+     },
+     "domain": {
+      "description": "Artifact domain; defaults from the type (html→interactive, markdown→output, …)",
+      "enum": [
+       "output",
+       "media",
+       "diagram",
+       "data",
+       "model",
+       "software",
+       "interactive",
+       "evidence",
+       "release",
+       "other"
+      ],
+      "type": "string"
+     },
+     "ext": {
+      "description": "File extension, required for code (for example .py)",
+      "type": "string"
+     },
+     "from_file": {
+      "description": "An existing file to deliver; a flat docs/artifact file becomes v1 as it is, others are copied",
+      "type": "string"
+     },
+     "note": {
+      "description": "One line about this version",
+      "type": "string"
+     },
+     "title": {
+      "description": "Short title shown in the panel and the artifact list",
+      "type": "string"
+     },
+     "topic": {
+      "description": "File name stem; defaults to the title",
+      "type": "string"
+     },
+     "type": {
+      "description": "html, markdown, svg, image, diagram (Archify JSON), data (CSV/JSON table or chart spec), code or text; inferred from --from-file",
+      "enum": [
+       "html",
+       "markdown",
+       "svg",
+       "image",
+       "diagram",
+       "data",
+       "code",
+       "text"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_create",
+   "roles": [
+    "main",
+    "work"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--content",
+     "key": "content",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--content-file",
+     "key": "content_file",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--from-file",
+     "key": "from_file",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--note",
+     "key": "note",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--resolves",
+     "key": "resolves",
+     "kind": "array",
+     "negatable": false,
+     "repeat": true,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "update",
+   "description": "Add a new version of an artifact; earlier versions stay Give exactly one of: content, content_file, from_file.",
+   "effect": "project",
+   "groups": [
+    {
+     "keys": [
+      "content",
+      "content_file",
+      "from_file"
+     ],
+     "required": true
+    }
+   ],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "description": "The full UTF-8 text of this version (HTML, Markdown, SVG, CSV/JSON, code)",
+      "type": "string"
+     },
+     "content_file": {
+      "description": "A file whose bytes become this version (copied)",
+      "type": "string"
+     },
+     "from_file": {
+      "description": "An existing file to deliver; a flat docs/artifact file becomes v1 as it is, others are copied",
+      "type": "string"
+     },
+     "id": {
+      "description": "Artifact id (art-…)",
+      "type": "string"
+     },
+     "note": {
+      "description": "One line about what changed",
+      "type": "string"
+     },
+     "resolves": {
+      "description": "Comment id (cmt-…) this version answers; repeatable",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_update",
+   "roles": [
+    "main",
+    "work"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--query",
+     "key": "query",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--type",
+     "key": "type",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--domain",
+     "key": "domain",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--agent",
+     "key": "agent",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--records-only",
+     "key": "records_only",
+     "kind": "boolean",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--limit",
+     "key": "limit",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "list",
+   "description": "List the project's artifacts: records and plain docs/artifact files, newest first",
+   "effect": "read",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent": {
+      "description": "Only artifacts made in this agent's or owner's conversation",
+      "type": "string"
+     },
+     "domain": {
+      "enum": [
+       "output",
+       "media",
+       "diagram",
+       "data",
+       "model",
+       "software",
+       "interactive",
+       "evidence",
+       "release",
+       "other"
+      ],
+      "type": "string"
+     },
+     "limit": {
+      "description": "At most this many rows; `total` still counts every match",
+      "type": "string"
+     },
+     "query": {
+      "description": "Words that must all appear in the title, id or path",
+      "type": "string"
+     },
+     "records_only": {
+      "description": "Leave out docs/artifact files without a record",
+      "type": "boolean"
+     },
+     "type": {
+      "enum": [
+       "html",
+       "markdown",
+       "svg",
+       "image",
+       "diagram",
+       "data",
+       "code",
+       "text",
+       "file"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "artifact_list",
+   "roles": [
+    "main",
+    "work",
+    "explore",
+    "verification"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--version",
+     "key": "version",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--content",
+     "key": "content",
+     "kind": "boolean",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "show",
+   "description": "Read one artifact: record, chosen version and, for text types, its content",
+   "effect": "read",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "description": "Include the text of text-type versions",
+      "type": "boolean"
+     },
+     "id": {
+      "description": "Artifact id (art-…) or a plain file id (file:<domain>/<name>) from list",
+      "type": "string"
+     },
+     "version": {
+      "description": "Version number; the latest by default",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_show",
+   "roles": [
+    "main",
+    "work",
+    "explore",
+    "verification"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--version",
+     "key": "version",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--text",
+     "key": "text",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--excerpt",
+     "key": "excerpt",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--selector",
+     "key": "selector",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "comment",
+   "description": "Comment on part of a version; returns the request for the source conversation's owner",
+   "effect": "records",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "excerpt": {
+      "description": "The selected text or element the comment is about",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "selector": {
+      "description": "Where the excerpt is (line range or element path)",
+      "type": "string"
+     },
+     "text": {
+      "description": "What should change",
+      "type": "string"
+     },
+     "version": {
+      "description": "Version the comment is about; the latest by default",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "text"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_comment",
+   "roles": [
+    "main",
+    "work"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--comment",
+     "key": "comment",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--reopen",
+     "key": "reopen",
+     "kind": "boolean",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "resolve",
+   "description": "Mark a comment resolved (or open again)",
+   "effect": "records",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "comment": {
+      "description": "Comment id (cmt-…)",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "reopen": {
+      "description": "Open a resolved comment again",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "comment",
+     "id"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_resolve",
+   "roles": [
+    "main",
+    "work"
+   ],
+   "script": "artifact.py"
+  },
+  {
+   "arguments": [
+    {
+     "flag": "--id",
+     "key": "id",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--version",
+     "key": "version",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    },
+    {
+     "flag": "--output",
+     "key": "output",
+     "kind": "string",
+     "negatable": false,
+     "repeat": false,
+     "storeFalse": false
+    }
+   ],
+   "bound": [
+    "--project-root",
+    "--runtime-home",
+    "--project-id"
+   ],
+   "command": "export",
+   "description": "Copy one version to a new file; existing files are never replaced",
+   "effect": "project",
+   "groups": [],
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "output": {
+      "description": "New file path; inside docs/artifact it must be docs/artifact/<domain>/<name>",
+      "type": "string"
+     },
+     "version": {
+      "description": "Version number; the latest by default",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "output"
+    ],
+    "type": "object"
+   },
+   "name": "artifact_export",
+   "roles": [
+    "main",
+    "work"
+   ],
+   "script": "artifact.py"
+  },
+  {
    "arguments": [],
    "bound": [],
    "command": "intent",
-   "description": "Persist request understanding, linked questions and completion evidence Conductor (Main) only.",
+   "description": "Persist request understanding, linked questions and completion evidence Owner (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
@@ -3853,7 +4534,7 @@
     "--project-id"
    ],
    "command": "announce-tasks",
-   "description": "Prepare one Main-owned task list for presentation and dispatch Conductor (Main) only.",
+   "description": "Prepare one Main-owned task list for presentation and dispatch Owner (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
@@ -3899,7 +4580,7 @@
     "--project-id"
    ],
    "command": "cancel",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -4261,7 +4942,7 @@
     "--project-id"
    ],
    "command": "start",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -4526,7 +5207,7 @@
     "--project-id"
    ],
    "command": "status",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -4616,7 +5297,7 @@
     "--project-id"
    ],
    "command": "heal",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -4735,7 +5416,7 @@
     "--project-id"
    ],
    "command": "reconcile",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -4878,7 +5559,7 @@
     "--project-id"
    ],
    "command": "revise",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5013,7 +5694,7 @@
     "--project-id"
    ],
    "command": "review",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5117,7 +5798,7 @@
     "--project-id"
    ],
    "command": "skip",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5223,7 +5904,7 @@
     "--project-id"
    ],
    "command": "answer",
-   "description": "Give exactly one of: response_file, response_json. Conductor (Main) only.",
+   "description": "Give exactly one of: response_file, response_json. Owner (Main) only.",
    "effect": "project",
    "groups": [
     {
@@ -5361,7 +6042,7 @@
     "--project-id"
    ],
    "command": "steer",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5483,7 +6164,7 @@
     "--project-id"
    ],
    "command": "retry-preparation",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5625,7 +6306,7 @@
     "--project-id"
    ],
    "command": "handoff",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5751,7 +6432,7 @@
     "--project-id"
    ],
    "command": "close",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5857,7 +6538,7 @@
     "--project-id"
    ],
    "command": "stop-task",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -5931,7 +6612,7 @@
     "--project-id"
    ],
    "command": "refresh-progress",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -6053,7 +6734,7 @@
     "--project-id"
    ],
    "command": "extend-revisions",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -6192,7 +6873,7 @@
     "--project-id"
    ],
    "command": "recover-receipt",
-   "description": "Conductor (Main) only.",
+   "description": "Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {
@@ -6287,7 +6968,7 @@
     "--project-id"
    ],
    "command": "team-roster",
-   "description": "Workers with availability, current, queued, waiting and failed tasks Conductor (Main) only.",
+   "description": "Workers with availability, current, queued, waiting and failed tasks Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -6391,7 +7072,7 @@
     "--project-id"
    ],
    "command": "team-history",
-   "description": "One worker's tasks with every run's exact request, result and receipt Conductor (Main) only.",
+   "description": "One worker's tasks with every run's exact request, result and receipt Owner (Main) only.",
    "effect": "read",
    "groups": [],
    "inputSchema": {
@@ -6451,7 +7132,7 @@
    ],
    "bound": [],
    "command": null,
-   "description": "Append Main's sourced control/decision record to its bound contract execution record. Conductor (Main) only.",
+   "description": "Append Main's sourced control/decision record to its bound contract execution record. Owner (Main) only.",
    "effect": "records",
    "groups": [],
    "inputSchema": {
@@ -6502,7 +7183,7 @@
    ],
    "bound": [],
    "command": null,
-   "description": "Check or perform a Main-owned evidence-bound ordinary local commit. Conductor (Main) only.",
+   "description": "Check or perform a Main-owned evidence-bound ordinary local commit. Owner (Main) only.",
    "effect": "project",
    "groups": [],
    "inputSchema": {

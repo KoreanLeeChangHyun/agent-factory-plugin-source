@@ -1,6 +1,8 @@
-"""Conductor rooms and the working conductors' project room: membership, claims, change notices and status.
+"""Owner rooms, the working owners' project room and the owners' direct rooms: membership, claims, change notices,
+status, direct messages and the Human's `@이름` mentions.
 
-Work-area domains, domain rooms and the common agent were removed (Human decision 2026-11-05, message 67c80d43).
+Work-area domains, domain rooms and the common agent were removed (Human decision 2026-11-05, message 67c80d43); the
+conductor, its owners' rooms and owner numbers were removed (사용자님 2026-12-20, message 98f90619).
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 import messages as messages_cli
-from conductor import rooms
+from conductor import owners, rooms
 from conductor.performers import outbox as outbox_relay
 from execution import team_context
 from execution.prompts import PromptParts
@@ -27,7 +29,7 @@ from storage.errors import ContractError
 
 class Runtime:
     runtime_paths = runtime_paths
-    # The runs host serves the conductor layer to execution (unit P5).
+    # The runs host serves the coordination layer (package `conductor`) to execution (unit P5).
     conductor_rooms = rooms
     performer_outbox = outbox_relay
 
@@ -41,7 +43,7 @@ class TeamRoomTests(unittest.TestCase):
         self.runtime_root, self.agents = Path(binding["runtimeRoot"]), Path(binding["agentsRoot"])
         self.main_ui = self.agent("main-ui", "main", "codex")
         self.main_plugin = self.agent("main-plugin", "main", "claude")
-        # A finished conductor with no running performer and no claim is not working now.
+        # A finished owner with no running helper and no claim is not working now.
         self.main_old = self.agent("main-old", "main", "claude", status="completed")
         self.work_ui = self.agent("work-ui", "work", "codex", parent="main-ui")
         self.work_ui2 = self.agent("work-ui2", "work", "claude", parent="main-ui", status="completed")
@@ -74,7 +76,7 @@ class TeamRoomTests(unittest.TestCase):
     def inbox(self, agent_id):
         return team_messages.read_messages(self.runtime_root, agent_id)
 
-    def test_a_conductor_room_holds_the_conductor_and_the_performers_it_dispatched(self):
+    def test_an_owner_room_holds_the_owner_and_the_helpers_it_dispatched(self):
         self.assertEqual(rooms.team_of(self.agents, "work-ui"), "main-ui")
         self.assertEqual(rooms.team_of(self.agents, "main-ui"), "main-ui")
         self.assertEqual(rooms.members(self.agents, "main-ui"), ["main-ui", "work-ui", "work-ui2"])
@@ -83,74 +85,67 @@ class TeamRoomTests(unittest.TestCase):
         self.cli("post", "--message", "UI 필드 확정 @work-ui2", state=self.work_ui)
         [outcome] = self.relay(self.work_ui)
         self.assertEqual((outcome["room"], sorted(outcome["delivered"]), outcome["mentions"]), ("main-ui", ["main-ui", "work-ui2"], ["work-ui2"]))
-        # A direct message between performers stays in the conductor's room; the conductor receives a summary copy.
+        # A direct message between helpers stays in the owner's room; the owner receives a summary copy.
         self.cli("send", "--to", "work-ui2", "--message", "id, title, done", state=self.work_ui)
         self.relay(self.work_ui)
         entries = self.cli("room", "--room", "main-ui")["entries"]
         self.assertEqual([entry["kind"] for entry in entries], ["room-post", "room-direct"])
         self.assertTrue(any(value.get("cc") and value["ccTo"] == "work-ui2" for value in self.inbox("main-ui")))
 
-    def test_a_conductor_chat_owners_room_holds_every_owner_session_idle_ones_included(self):
-        # Human decision 2026-11-10 (message e5114790): the owners of one conductor chat share a room.
-        lane = self.agent("main-ui-c1", "main", "claude")
-        idle = self.agent("main-ui-c2", "main", "codex", status="completed")
-        self.agent("work-lane", "work", "codex", parent="main-ui-c1")
-        room = rooms.owners_room("main-ui-c2")
-        self.assertEqual((room, rooms.kind(room), rooms.primary_of("main-ui-c2")), ("owners-main-ui", "owners", "main-ui"))
-        self.assertEqual(rooms.members(self.agents, room), ["main-ui", "main-ui-c1", "main-ui-c2"])
-        self.assertIsNone(rooms.lead(self.agents, room))
-        peers = self.cli("peers", state=lane)
-        self.assertEqual((peers["ownersRoom"], [item["agentId"] for item in peers["owners"]]), (room, ["main-ui", "main-ui-c1", "main-ui-c2"]))
-        self.assertEqual({item["agentId"]: item["status"] for item in peers["owners"]}["main-ui-c2"], "idle")
-        # An owner posts with --room owners; every other owner, the idle one too, receives it, never the performers.
-        posted = self.cli("post", "--room", "owners", "--message", "chat.js 세션 탭 부분 수정 중 @main-ui-c2", state=lane)
-        self.assertEqual((posted["room"], posted["status"]), (room, "outbox"))
-        [outcome] = self.relay(lane)
-        self.assertEqual((outcome["room"], sorted(outcome["delivered"]), outcome["mentions"]), (room, ["main-ui", "main-ui-c2"], ["main-ui-c2"]))
-        self.assertEqual(self.inbox("work-lane"), [])
-        # A direct message between two owners of the chat is kept in the owners' room, not the project room.
-        self.cli("send", "--to", "main-ui-c2", "--message", "A03, 저장 형식 바꾸셨나요?", state=lane)
-        self.relay(lane)
-        entries = self.cli("room", "--room", room)["entries"]
-        self.assertEqual([entry["kind"] for entry in entries], ["room-post", "room-direct"])
-        self.assertEqual(self.cli("room", "--room", "owners", state=idle)["room"], room)
-        self.assertFalse(rooms.directory(self.runtime_root, rooms.PROJECT).is_dir())
-        # Another chat's owner and a performer cannot use this room; the Human names it.
-        denied = self.cli("post", "--room", room, "--message", "x", state=self.main_plugin)
-        self.assertEqual(denied["error"]["code"], "room_denied")
-        self.assertEqual(self.cli("post", "--room", "owners", "--message", "x", state=self.work_ui)["error"]["code"], "conductor_required")
-        human = self.cli("post", "--room", room, "--actor", "human", "--message", "A02는 문서만 맡아 주세요")
-        self.assertEqual((human["status"], sorted(human["delivered"])), ("posted", ["main-ui", "main-ui-c1", "main-ui-c2"]))
-        listed = self.cli("rooms")["rooms"]
-        self.assertEqual([(item["room"], item["kind"]) for item in listed][:1], [(room, "owners")])
-
-    def test_owners_call_each_other_by_the_numbers_the_chat_shows(self):
-        # Human 2026-11-10 (message 7ad508f1): an owner names another owner as the user does, "@A03".
-        lane = self.agent("main-ui-c1", "main", "claude")
-        self.agent("main-ui-c2", "main", "codex", status="completed")
-        room = rooms.owners_room("main-ui")
-        # Only the Human's chat records the numbers; an owner run cannot.
-        self.assertEqual(self.cli("numbers", "--room", room, "--set", "A01=main-ui", state=lane)["error"]["code"], "team_actor_required")
-        self.assertEqual(self.cli("numbers", "--room", room, "--actor", "human", "--set", "A09=work-ui")["error"]["code"], "owner_number_unknown")
-        recorded = self.cli("numbers", "--room", room, "--actor", "human", "--set", "A01=main-ui", "A02=main-ui-c1", "A03=main-ui-c2")
-        self.assertEqual(recorded["numbers"], {"A01": "main-ui", "A02": "main-ui-c1", "A03": "main-ui-c2"})
-        self.assertEqual(rooms.mentioned(self.runtime_root, room, "@A03 확인, @2 도, me@A01 아님", rooms.members(self.agents, room)), ["main-ui-c1", "main-ui-c2"])
-        self.cli("post", "--room", "owners", "--message", "@A03 저장 형식 확인해 주세요", state=lane)
-        [outcome] = self.relay(lane)
-        self.assertEqual(outcome["mentions"], ["main-ui-c2"])
-        # A 1:1 message may name its recipient by number; the room keeps it as a direct message to that owner.
-        self.cli("send", "--to", "A03", "--message", "끝나면 @A01 에게도 알려 주세요", state=lane)
-        self.relay(lane)
-        direct = [entry for entry in self.cli("room", "--room", room)["entries"] if entry["kind"] == "room-direct"]
-        self.assertEqual([(entry["to"], entry.get("mentions")) for entry in direct], [("main-ui-c2", ["main-ui"])])
-        # The numbers file is not a room entry.
-        self.assertTrue(all(entry["id"].startswith("msg-") for entry in self.cli("room", "--room", room)["entries"]))
+    def test_the_human_mentions_another_owner_from_an_owners_chat(self):
+        # 사용자님 2026-12-20 (messages 480306c6, e613610a): `@이름` in an owner's composer names that owner and does only
+        # that. The mention is kept in both owners' direct conversation and waits as the named owner's next input.
+        from conductor.queue import sends
+        mention_id = "msg-20261220T010203000000Z-0a1b2c3d"
+        sent = self.cli("mention", "--agent", "main-ui", "--to", "main-plugin", "--message", "프로토콜 변경 먼저 해 주세요",
+                        "--message-id", mention_id, "--actor", "human")
+        room = rooms.direct_room("main-ui", "main-plugin")
+        self.assertEqual((sent["command"], sent["id"], sent["room"], sent["from"], sent["to"], sent["status"]),
+                         ("mention", mention_id, room, "main-ui", "main-plugin", "queued"))
+        self.assertEqual((sent["queued"]["id"], sent["queued"]["messageId"], sent["queued"]["status"]),
+                         ("dispatch-mention-" + mention_id, mention_id, "queued"))
+        # Both owners read it in their direct conversation; the Human's chat lists it from either side.
+        mine, theirs = self.cli("dm", "--with", "main-plugin", state=self.main_ui), self.cli("dm", "--with", "main-ui", state=self.main_plugin)
+        self.assertEqual(mine["entries"], theirs["entries"])
+        [entry] = mine["entries"]
+        self.assertEqual((entry["kind"], entry["from"], entry["chat"], entry["to"], entry["text"]),
+                         ("room-mention", {"actor": "human"}, "main-ui", "main-plugin", "프로토콜 변경 먼저 해 주세요"))
+        self.assertEqual(mine["members"], ["main-plugin", "main-ui"])
+        self.assertEqual([(item["with"], item["lastFrom"]) for item in self.cli("dms", "--agent", "main-plugin")["conversations"]],
+                         [("main-ui", "human")])
+        # It waits on the named owner's queue ledger, not in a team inbox.
+        queue = sends.Ledger(self.runtime_root / sends.FILE_NAME)
+        self.addCleanup(queue.close)
+        from runs import actions
+        self.assertEqual([item["text"] for item in queue.view("main-plugin", actions.load(self.agents, "main-plugin"))["items"]],
+                         ["프로토콜 변경 먼저 해 주세요"])
+        self.assertEqual(self.inbox("main-plugin"), [])
+        # The same id records and queues it once.
+        again = self.cli("mention", "--agent", "main-ui", "--to", "main-plugin", "--message", "프로토콜 변경 먼저 해 주세요",
+                         "--message-id", mention_id, "--actor", "human")
+        self.assertTrue(again["queued"]["deduplicated"])
+        self.assertEqual(len(self.cli("dm", "--agent", "main-ui", "--with", "main-plugin")["entries"]), 1)
+        # Only the Human mentions, between two different owners; a helper is not an owner.
+        self.assertEqual(self.cli("mention", "--agent", "main-ui", "--to", "main-plugin", "--message", "x",
+                                  state=self.main_ui)["error"]["code"], "team_actor_invalid")
+        self.assertEqual(self.cli("mention", "--agent", "main-ui", "--to", "main-plugin", "--message", "x")["error"]["code"],
+                         "team_actor_required")
+        self.assertEqual(self.cli("mention", "--agent", "main-ui", "--to", "work-plugin", "--message", "x",
+                                  "--actor", "human")["error"]["code"], "owner_required")
+        self.assertEqual(self.cli("mention", "--agent", "main-ui", "--to", "main-ui", "--message", "x",
+                                  "--actor", "human")["error"]["code"], "message_recipient_unknown")
+        self.assertEqual(self.cli("mention", "--agent", "main-ui", "--to", "main-missing", "--message", "x",
+                                  "--actor", "human")["error"]["code"], "message_recipient_unknown")
+        # An owner sees every other owner, idle ones included, to address one by name.
+        peers = self.cli("peers", state=self.main_ui)
+        self.assertEqual([item["agentId"] for item in peers["owners"]], ["main-old", "main-plugin"])
+        self.assertNotIn("owners", self.cli("peers", state=self.work_ui))
 
     def test_an_owner_reserves_its_own_later_start_within_a_hard_maximum(self):
         # Human 2026-11-10 (messages bb9c0aa1, 9621b2e8): one-time reservations only, with a hard maximum.
         from conductor import reservations
         lane = self.agent("main-ui-c1", "main", "claude")
-        room = rooms.owners_room("main-ui")
+        room = owners.owners_room("main-ui")
         for minutes, importance in ((5, "high"), (10, "normal"), (15, "low")):
             reserved = self.cli("reserve", "--in", str(minutes), "--note", f"{minutes}분 뒤 빌드 확인", "--importance", importance, state=lane)
             self.assertEqual(reserved["status"], "outbox")
@@ -191,16 +186,13 @@ class TeamRoomTests(unittest.TestCase):
         # Reservations are not room entries.
         self.assertEqual(self.cli("room", "--room", room)["entries"], [])
 
-    def test_the_project_room_holds_only_the_conductors_working_now(self):
+    def test_the_project_room_holds_only_the_owners_working_now(self):
         self.assertEqual(rooms.members(self.agents, "project"), ["main-plugin", "main-ui"])
-        # A finished conductor whose performer still runs is working.
+        # A finished owner whose helper still runs is working.
         self.agent("work-old", "work", "codex", parent="main-old")
         self.assertEqual(rooms.members(self.agents, "project"), ["main-old", "main-plugin", "main-ui"])
-        peers = self.cli("peers", state=self.main_ui)
-        self.assertEqual(sorted(item["agentId"] for item in peers["conductors"]), ["main-old", "main-plugin"])
-        self.assertNotIn("conductors", self.cli("peers", state=self.work_ui))
 
-    def test_claims_that_overlap_are_reported_to_both_conductors(self):
+    def test_claims_that_overlap_are_reported_to_both_owners(self):
         claimed = self.cli("claim", "--paths", "extension/static/js/chat.js", "--intent", "채팅 화면 수정", state=self.main_ui)
         self.assertEqual((claimed["status"], claimed["overlaps"]), ("outbox", []))
         self.relay(self.main_ui)
@@ -208,16 +200,16 @@ class TeamRoomTests(unittest.TestCase):
         self.assertEqual([item["by"] for item in preview["overlaps"]], ["main-ui"], "the overlap shows before it is recorded")
         [outcome] = self.relay(self.main_plugin)
         self.assertIn("id", outcome["conflict"])
-        for conductor in ("main-ui", "main-plugin"):
-            [notice] = [value for value in self.inbox(conductor) if value.get("entryKind") == "conflict"]
-            self.assertTrue(notice["mentioned"], conductor)
+        for owner in ("main-ui", "main-plugin"):
+            [notice] = [value for value in self.inbox(owner) if value.get("entryKind") == "conflict"]
+            self.assertTrue(notice["mentioned"], owner)
             self.assertIn("Work claims overlap", notice["text"])
         entries = self.cli("room", "--room", "project")["entries"]
         self.assertEqual([entry["kind"] for entry in entries], ["claim", "claim", "conflict"])
         self.assertEqual(entries[2]["sessions"], ["main-plugin", "main-ui"])
         self.assertNotIn("domainId", entries[0])
 
-    def test_a_change_notice_reaches_in_full_the_conductors_whose_claims_it_touches(self):
+    def test_a_change_notice_reaches_in_full_the_owners_whose_claims_it_touches(self):
         self.agent("main-docs", "main", "codex")
         self.cli("claim", "--paths", "extension/src/protocol", "--intent", "프로토콜 화면 연결", state=self.main_ui)
         self.relay(self.main_ui)
@@ -228,35 +220,35 @@ class TeamRoomTests(unittest.TestCase):
         [docs] = [value for value in self.inbox("main-docs") if value.get("entryKind") == "change"]
         self.assertEqual((ui["mentioned"], docs["mentioned"]), (True, False))
         self.assertIn("Paths: extension/src/protocol/messages.ts", ui["text"])
-        self.assertIn("from conductor `main-plugin`", ui["text"])
+        self.assertIn("from owner `main-plugin`", ui["text"])
 
-    def test_claims_are_released_by_their_own_conductor_or_the_user(self):
+    def test_claims_are_released_by_their_own_owner_or_the_user(self):
         self.cli("claim", "--paths", "docs/a.md", "--intent", "문서", state=self.main_ui)
         [claimed] = self.relay(self.main_ui)
         self.cli("release", "--claim", claimed["id"], state=self.main_plugin)
         [denied] = self.relay(self.main_plugin)
         self.assertEqual((denied["status"], denied["code"]), ("rejected", "claim_release_denied"))
-        board = {item["conductor"]: item for item in self.cli("status", state=self.main_ui)["status"]}
+        board = {item["owner"]: item for item in self.cli("status", state=self.main_ui)["status"]}
         self.assertEqual([claim["id"] for claim in board["main-ui"]["claims"]], [claimed["id"]])
-        self.assertEqual((board["main-ui"]["performers"], board["main-ui"]["working"]), (2, ["work-ui"]))
+        self.assertEqual((board["main-ui"]["helpers"], board["main-ui"]["working"]), (2, ["work-ui"]))
         self.cli("release", "--all", state=self.main_ui)
         [released] = self.relay(self.main_ui)
         self.assertEqual(released["released"], [claimed["id"]])
-        self.assertEqual({item["conductor"]: item["claims"] for item in rooms.status(self.runtime_root, self.agents)}["main-ui"], [])
+        self.assertEqual({item["owner"]: item["claims"] for item in rooms.status(self.runtime_root, self.agents)}["main-ui"], [])
         # The user releases a stale claim by id.
         self.cli("claim", "--paths", "docs/b.md", "--intent", "문서", state=self.main_plugin)
         [stale] = self.relay(self.main_plugin)
         self.assertEqual(self.cli("release", "--claim", stale["id"], "--actor", "human")["released"], [stale["id"]])
 
-    def test_only_conductors_use_the_project_room(self):
-        self.assertEqual(self.cli("claim", "--paths", "a", "--intent", "x", state=self.work_ui)["error"]["code"], "conductor_required")
-        self.assertEqual(self.cli("room", "--room", "project", state=self.work_ui)["error"]["code"], "conductor_required")
+    def test_only_owners_use_the_project_room(self):
+        self.assertEqual(self.cli("claim", "--paths", "a", "--intent", "x", state=self.work_ui)["error"]["code"], "owner_required")
+        self.assertEqual(self.cli("room", "--room", "project", state=self.work_ui)["error"]["code"], "owner_required")
         self.assertEqual(self.cli("claim", "--paths", "../outside", "--intent", "x", state=self.main_ui)["error"]["code"], "claim_path_invalid")
         self.assertEqual(self.cli("claim", "--paths", "/etc/passwd", "--intent", "x", state=self.main_ui)["error"]["code"], "claim_path_invalid")
 
-    def test_singles_talk_one_to_one_in_their_pairs_direct_room(self):
-        # Human 2026-12-05 (message 54b69f92): Main sessions of different chats talk only one to one; the conversation is
-        # named by the two sessions alone, so it stays when either later becomes an owner or a single again (27b4de82).
+    def test_owners_talk_one_to_one_in_their_pairs_direct_room(self):
+        # Human 2026-12-05 (message 54b69f92) and 2026-12-20 (435c57af): owners talk to each other one to one; the
+        # conversation is named by the two sessions alone.
         room = rooms.direct_room("main-ui", "main-plugin")
         self.assertEqual((room, rooms.kind(room)), (rooms.direct_room("main-plugin", "main-ui"), "direct"))
         sent = self.cli("send", "--to", "main-plugin", "--message", "프로토콜 변경 순서 맞춰요 @main-old", state=self.main_ui)
@@ -268,7 +260,7 @@ class TeamRoomTests(unittest.TestCase):
         self.relay(self.main_plugin)
         # Nothing lands in a group room; both sides read the same conversation.
         self.assertFalse(rooms.directory(self.runtime_root, rooms.PROJECT).is_dir())
-        self.assertFalse(rooms.directory(self.runtime_root, rooms.owners_room("main-ui")).is_dir())
+        self.assertFalse(rooms.directory(self.runtime_root, "owners-main-ui").is_dir())
         mine, theirs = self.cli("dm", "--with", "main-plugin", state=self.main_ui), self.cli("dm", "--with", "main-ui", state=self.main_plugin)
         self.assertEqual((mine["room"], mine["roomKind"], mine["members"]), (room, "direct", ["main-plugin", "main-ui"]))
         self.assertEqual(mine["entries"], theirs["entries"])
@@ -291,16 +283,17 @@ class TeamRoomTests(unittest.TestCase):
         self.assertEqual(self.cli("room", "--room", room, state=self.main_old)["error"]["code"], "room_denied")
         self.assertEqual(self.cli("dms", "--agent", "main-ui", state=self.main_plugin)["error"]["code"], "room_denied")
         self.assertEqual(self.cli("dms")["error"]["code"], "team_agent_required")
-        # The conversation belongs to the pair, not to their roles: an owner's lane of another chat has its own.
+        # An old conductor chat's lane session is an owner of its own: it talks one to one too, never in an owners' room.
         lane = self.agent("main-plugin-c1", "main", "claude")
-        self.cli("send", "--to", "main-ui", "--message", "A02입니다", state=lane)
+        self.cli("send", "--to", "main-ui", "--message", "lane입니다", state=lane)
         self.relay(lane)
         self.assertEqual([item["with"] for item in self.cli("dms", "--agent", "main-ui")["conversations"]], ["main-plugin-c1", "main-plugin"])
-        self.cli("send", "--to", "main-plugin", "--message", "같은 채팅 담당자끼리", state=lane)
+        self.cli("send", "--to", "main-plugin", "--message", "예전 같은 채팅 담당자끼리", state=lane)
         self.relay(lane)
-        self.assertEqual(len(self.cli("room", "--room", rooms.owners_room("main-plugin"))["entries"]), 1)
+        self.assertEqual(len(self.cli("dm", "--agent", "main-plugin", "--with", "main-plugin-c1")["entries"]), 1)
+        self.assertFalse(rooms.directory(self.runtime_root, "owners-main-plugin").is_dir())
 
-    def test_the_user_lists_the_project_room_first_and_conductor_rooms(self):
+    def test_the_user_lists_the_project_room_first_and_owner_rooms(self):
         self.cli("post", "--message", "UI", state=self.work_ui)
         self.relay(self.work_ui)
         self.cli("post", "--room", "project", "--message", "전체 공유", state=self.main_plugin)
@@ -312,23 +305,23 @@ class TeamRoomTests(unittest.TestCase):
                          [("project", "project"), (rooms.direct_room("main-ui", "main-plugin"), "direct"), ("main-ui", "session")])
         self.assertEqual(listed[0]["lastFrom"], "main-plugin")
         project = self.cli("room", "--room", "project")
-        self.assertEqual([item["conductor"] for item in project["status"]], ["main-plugin", "main-ui"])
+        self.assertEqual([item["owner"] for item in project["status"]], ["main-plugin", "main-ui"])
 
-    def test_a_conductors_turn_carries_the_project_room_only_while_another_conductor_works(self):
+    def test_an_owners_turn_carries_the_project_room_only_while_another_owner_works(self):
         parts = team_context.prepare(Runtime, self.project, self.main_ui, 1, PromptParts("FIXED", "DYNAMIC"))
-        self.assertIn("Other conductors are working in this project now", parts.fixed)
+        self.assertIn("Other owners are working in this project now", parts.fixed)
         self.assertIn("<agent-factory-project-status>", parts.dynamic)
-        self.assertIn("- conductor `main-plugin` working, 1/1 performers working", parts.dynamic)
-        for removed in ("domain", "common agent"):
+        self.assertIn("- owner `main-plugin` working, 1/1 helpers working", parts.dynamic)
+        for removed in ("domain", "common agent", "conductor", "Conductor", "performer"):
             self.assertNotIn(removed, parts.fixed)
-        performer = team_context.prepare(Runtime, self.project, self.work_ui, 1, PromptParts("FIXED", "DYNAMIC"))
-        self.assertNotIn("Other conductors are working", performer.fixed)
-        self.assertNotIn("<agent-factory-project-status>", performer.dynamic)
-        # Alone, a conductor's turn carries no project room.
+        helper = team_context.prepare(Runtime, self.project, self.work_ui, 1, PromptParts("FIXED", "DYNAMIC"))
+        self.assertNotIn("Other owners are working", helper.fixed)
+        self.assertNotIn("<agent-factory-project-status>", helper.dynamic)
+        # Alone, an owner's turn carries no project room.
         self.agent("main-plugin", "main", "claude", status="completed")
         self.agent("work-plugin", "work", "codex", parent="main-plugin", status="completed")
         alone = team_context.prepare(Runtime, self.project, self.main_ui, 1, PromptParts("FIXED", "DYNAMIC"))
-        self.assertNotIn("Other conductors are working", alone.fixed)
+        self.assertNotIn("Other owners are working", alone.fixed)
         self.assertNotIn("<agent-factory-project-status>", alone.dynamic)
 
 

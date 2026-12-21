@@ -1,7 +1,7 @@
-"""The `project` snapshot: the project's conductors and workflows (K10).
+"""The `project` snapshot: the project's working owners and workflows (K10).
 
-Conductor state is read only through the conductor's public functions (`conductor.rooms.conductors`); P4 keeps
-them. Workflows are the loops' own state files, summarized with the loop judgement values.
+`conductors` keeps its field name (the screen contract and older readers use it) and lists the owner (Main) sessions
+working now (`conductor.rooms.working_owners`). Workflows are the loops' own state files, summarized with the loop judgement values.
 
 Each workflow carries its task's allowed actions (unit P9, K20): `canStop` and the `workerCommand` a Human instruction
 to its worker applies, computed by `tasks.loop.commands`, the functions `loop.py stop-task`, `steer` and `revise` check.
@@ -10,10 +10,9 @@ Unit P10 adds the optional `requests` (K31): every queue-ledger input whose requ
 actor that acts next, the reason and whether it stalled (`conductor.queue.sends.requests`).
 
 Unit P12 adds the optional `helpers` (K7: owner → helper → number, `tasks.helpers`) and `background` (the last
-outcome of each background job, `conductor.reports.snapshot`). Unit P13 adds the optional `owners` (K16, K18): the
-owner set of the conductor chats with the project's display limit, hidden owners and each owner's `canAddOwner`,
-`canClose` and `canRename` (`conductor.owners.view`). Unit P14 adds the optional `conductor` (K15): the project's one
-conductor chat, whether it is on and the demoted chats (`conductor.routing.designation.view`).
+outcome of each background job, `conductor.reports.snapshot`). The optional `owners` and `conductor` show the records
+of the removed conductor, read-only (사용자님 2026-12-20, message 98f90619; `conductor.records`): the owner set an old
+conductor chat recorded, and its designation, never on. Both carry `readOnly: true` and no actions.
 
 Unit 30 (마무리 플러그인) adds to each workflow what the extension read from the loop and its parent run to observe a
 workflow and to run a Human decision on it (`agent-client.ts` `refreshWorkflows`, `workflowDecision`, `answerWorkflow`),
@@ -47,9 +46,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from conductor import owners as owner_set, reports as background_reports, rooms
+from conductor import records as conductor_records, reports as background_reports, rooms
 from conductor.queue import sends as queue_sends
-from conductor.routing import designation as conductor_designation
 from contracts import screen as contract
 from screen import store
 from screen.tasks import MANAGED_ID, read_record
@@ -200,7 +198,7 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
             continue
         workflows.append(entry)
     link_retries(workflows)
-    conductors = rooms.conductors(location.agents_root)
+    conductors = rooms.working_owners(location.agents_root)
     body = {"conductors": conductors, "workflows": workflows, "orphanQuestions": orphan_questions(loops, workflows)}
     requests = queue_sends.requests(location.runtime_root, location.agents_root)
     if requests is not None:
@@ -211,10 +209,10 @@ def build(location: store.Location) -> tuple[dict[str, Any], bool]:
     background = background_reports.snapshot(location.runtime_root)
     if background is not None:
         body["background"] = background
-    owners = owner_set.view(location.runtime_root, location.agents_root)
+    owners = conductor_records.owners(location.runtime_root, location.agents_root)
     if owners is not None:
         body["owners"] = owners
-    designated = conductor_designation.view(location.runtime_root, location.agents_root)
+    designated = conductor_records.designation(location.runtime_root, location.agents_root)
     if designated is not None:
         body["conductor"] = designated
     return body, (any(item["judgement"]["active"] for item in workflows) or any(item.get("active") for item in conductors)

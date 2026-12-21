@@ -1,9 +1,11 @@
-"""One-to-one conversations between Main sessions of different chats (Human 2026-12-05, message 54b69f92).
+"""One-to-one conversations between owner sessions (사용자님 2026-12-05, message 54b69f92; 2026-12-20, 435c57af).
 
-Singles talk to each other only one to one. Their direct messages are the team messages `messages.py send` already
-records, kept in the pair's direct room (`conductor.rooms.direct_room`, `dm-<hash>`), which the two agent ids alone name:
-the conversation stays when either session later changes between single and owner (message 27b4de82). This module lists
-a session's conversations and reads one of them, for the session itself and for the Human's chat, which shows them.
+Owners talk to each other directly. Their direct messages are the team messages `messages.py send` already records,
+kept in the pair's direct room (`conductor.rooms.direct_room`, `dm-<hash>`), which the two agent ids alone name. The
+Human's `@이름` mention in an owner's composer (2026-12-20, messages 480306c6 and e613610a: `@이름` names an owner and
+does only that) is `mention`: it is kept in the same direct room, so both owners' conversations show it, and it waits
+on the named owner's queue ledger as that owner's next input. This module lists a session's conversations, reads one
+of them and records a mention.
 """
 from __future__ import annotations
 
@@ -11,9 +13,14 @@ from pathlib import Path
 from typing import Any
 
 from conductor import rooms
+from conductor.queue import sends as queue_sends
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import AGENT_ID, reject_symlink
+from system.containment import now
+
+# A mention's queue input; the rest of the id is the mention's message id, so a repeated call queues it once.
+MENTION_DISPATCH_PREFIX = "dispatch-mention-"
 
 
 def _agent(agents_root: Path, identity: dict[str, Any] | None, agent: str | None) -> str:
@@ -46,7 +53,7 @@ def conversations(runtime_root: Path, agent: str) -> list[dict[str, Any]]:
         last = newest[-1] if newest else {}
         found.append({"room": folder.name, "with": next(name for name in pair if name != agent),
                       "entries": len(rooms.entry_paths(folder)),
-                      "lastAt": last.get("createdAt"), "lastFrom": (last.get("from") or {}).get("agentId"),
+                      "lastAt": last.get("createdAt"), "lastFrom": (last.get("from") or {}).get("agentId") or (last.get("from") or {}).get("actor"),
                       "lastText": " ".join(str(last.get("text") or "").split())[:rooms.ROOM_PREVIEW_CHARS]})
     return sorted(found, key=lambda value: str(value.get("lastAt") or ""), reverse=True)
 
@@ -73,3 +80,53 @@ def view_of(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | No
         return {"room": room, "roomKind": "direct", "members": [], "entries": [], "with": other,
                 "profiles": {name: value for name, value in profiles.items() if value}}
     return {**rooms.view(runtime_root, agents_root, identity, room, limit), "with": other}
+
+
+def _owner(agents_root: Path, agent: str | None, flag: str) -> str:
+    if not messages.agent_exists(agents_root, agent or ""):
+        raise ContractError("message_recipient_unknown", f"{flag} names no session of this project")
+    if not rooms.is_owner_session(agents_root, agent):
+        raise ContractError("owner_required", f"{flag} names `{agent}`, which is a helper, not an owner session")
+    return agent
+
+
+def mention(runtime_root: Path, agents_root: Path, chat: str, to: str, text: str, *, mention_id: str | None = None,
+            attachments: list[Any] | None = None, execution: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Record the Human's `@이름` mention written in owner `chat`'s composer and queue it as owner `to`'s next input.
+
+    The entry goes to the pair's direct room (both conversations read it with `dm`); the input waits on `to`'s queue
+    ledger under `dispatch-mention-<id>` until `to`'s chat takes it (`conductor_queue.py take --agent <to>`). The same
+    `mention_id` records and queues it once."""
+    chat, to = _owner(agents_root, chat, "--agent"), _owner(agents_root, to, "--to")
+    if chat == to:
+        raise ContractError("message_recipient_unknown", "A mention names another owner session")
+    if not isinstance(text, str) or not text.strip():
+        raise ContractError("message_missing", "A mention needs its text")
+    entry_id = mention_id or messages.new_id("msg")
+    if not messages.MESSAGE_ID.fullmatch(entry_id):
+        raise ContractError("message_id_invalid", "--message-id must be a message id such as msg-20261220T010203000000Z-1a2b3c4d")
+    room = rooms.direct_room(chat, to)
+    entry = {"schemaVersion": messages.SCHEMA_VERSION, "kind": "room-mention", "id": entry_id, "room": room,
+             "from": messages.sender_identity(None), "chat": chat, "to": to, "text": text, "createdAt": now()}
+    rooms.append(runtime_root, room, entry)  # Kept once: a repeated id leaves the first entry.
+    ledger = queue_sends.Ledger(Path(runtime_root) / queue_sends.FILE_NAME)
+    try:
+        queued = ledger.enqueue(to, {"dispatchId": MENTION_DISPATCH_PREFIX + entry_id, "text": text, "messageId": entry_id,
+                                     "attachments": attachments or [], "execution": execution or {}})
+    finally:
+        ledger.close()
+    return {"id": entry_id, "room": room, "roomKind": "direct", "from": chat, "to": to, "status": "queued",
+            "queued": queued, "recipientStatus": messages.recipient_status(agents_root, to)}
+
+
+def mention_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] | None, chat: str | None, to: str,
+               text: str | None, path: Path | None, actor: str | None, mention_id: str | None = None,
+               attachments: list[Any] | None = None, execution: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`messages.py mention`: only the Human mentions, from an owner's chat; an owner run writes with `send --to`."""
+    if identity is not None:
+        raise ContractError("team_actor_invalid", "An agent run sends to another owner with send --to; mention is the Human's")
+    messages.act_as(identity, actor, "mention")
+    if not chat:
+        raise ContractError("team_agent_required", "Name the owner whose chat the mention was written in with --agent")
+    return mention(runtime_root, agents_root, chat, to, messages.message_text(text, path), mention_id=mention_id,
+                   attachments=attachments, execution=execution)

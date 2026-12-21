@@ -228,6 +228,13 @@ def complete_pending_dispatch(
     model_options = host.role_model_options(state["execution"], pending["role"], pending["operation"])
     if model_options:
         expected_tuple["executionOptions"] = model_options
+    # exec gives a helper its single's permission mode and output style (design-main-chat 26.6, 31.2),
+    # read from the parent state the loop passes on; the intent binds the same values.
+    parent_options = (host.runs.safe_read_json(Path(state["parentStatePath"])).get("executionOptions", {})
+                      if state.get("parentStatePath") else {})
+    for key in ("permissionMode", "outputStyle"):
+        if parent_options.get(key) is not None:
+            expected_tuple.setdefault("executionOptions", {})[key] = parent_options[key]
     if pending["role"] == "work" and state["execution"].get("taskMode"):
         expected_tuple.setdefault("executionOptions", {})["taskMode"] = state["execution"]["taskMode"]
     if pending.get("capabilityBindingHash") is not None:

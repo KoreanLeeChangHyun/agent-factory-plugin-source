@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import runtime_test_home  # noqa: F401  Isolate runtime records from the real home.
-import domain_fixtures
+import project_fixtures  # The loop fixtures dispatch into a registered project.
 
 import contextlib
 import copy
@@ -32,7 +32,7 @@ class TeamAssignmentTests(unittest.TestCase):
         patch = mock.patch.object(self.agent_loop, "AgentRuntime", return_value=self.runtime)
         patch.start()
         self.addCleanup(patch.stop)
-        domain_fixtures.place_workers(self.root, WORKERS, name="team runtime")
+        project_fixtures.register(self.root)
 
     # Helpers -----------------------------------------------------------------------------------
 

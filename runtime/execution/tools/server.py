@@ -28,7 +28,7 @@ POLICY_ENV = "AGENT_FACTORY_EXECUTION_POLICY"
 TERMINAL = run_status.RUN_FINISHED
 SESSION_KEYS = ("threadId", "sessionId", "antigravity.google/conversation_id")
 INSTRUCTIONS = ("Agent Factory standard actions for the calling run: team messages and memory, Documents, lessons, run "
-                "records, evidence and tests, and the conductor's dispatch and records. Each tool runs as this run; "
+                "records, evidence and tests, and the owner's dispatch and records. Each tool runs as this run; "
                 "the project and run are bound automatically. Results are the command's JSON output.")
 
 

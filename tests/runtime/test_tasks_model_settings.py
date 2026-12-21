@@ -1,8 +1,8 @@
 """The plugin owns the applied model, provider and execution settings (refactoring unit P11: K13, K22, K24, K30, Q2).
 
 `settings.py import` takes the extension's former values once and without loss, `set` changes them with a revision,
-`show` and the catalog snapshot report them with the fallback tables and the switch state, and the send path and the
-conductor read the defaults they hold.
+`show` and the catalog snapshot report them with the fallback tables and the switch state, and the send path reads the
+defaults they hold.
 """
 import runtime_test_home  # noqa: F401 - imported for its side effect: isolates the runtime home
 import json
@@ -16,7 +16,6 @@ from unittest import mock
 from storage.errors import ContractError
 from tasks.models import settings
 from test_agent_exec import load_module
-from test_conductor_queue import QueueTest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "settings.py"
 EXTENSION_VALUES = {
@@ -149,23 +148,6 @@ class MainDefaultTests(unittest.TestCase):
 
             self.assertIs(submit("main-default")["workIsolation"], True)
             self.assertIs(submit("main-captured", "--work-isolation", "off")["workIsolation"], False)
-
-
-class HireDefaultTests(QueueTest):
-    """A role-pool hire that names no settings uses the project's hiring default (K22)."""
-
-    def test_hire_without_settings_uses_the_default(self):
-        with self.store.tx() as c:
-            with self.assertRaises(ContractError) as missing:
-                self.store.roles.hire(c, self.area, 'work', None, 'Human role selection')
-        self.assertEqual(missing.exception.code, 'role_setting_invalid', "without a default the hire is refused as before")
-        default = {'model': 'stub', 'provider': 'codex', 'reasoningEffort': 'medium', 'fast': False,
-                   'sandbox': 'workspace-write', 'approvalPolicy': 'bypass'}
-        settings.update(self.db.parent, None, {'hire': {'work': default}})
-        with self.store.tx() as c:
-            hired = self.store.roles.hire(c, self.area, 'work', None, 'Human role selection')
-        row = self.one('SELECT settings FROM role_member_settings WHERE agent_id=?', hired['agentId'])
-        self.assertEqual(json.loads(row['settings']), default)
 
 
 if __name__ == "__main__":

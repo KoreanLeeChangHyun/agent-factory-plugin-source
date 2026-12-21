@@ -25,6 +25,10 @@
   `docs/artifact/<domain>/<filename>` (version in the filename; no nested directories).
   Keep execution records in runtime storage and disposable scratch in run/system
   temporary storage; remove scratch when done.
+- Deliver a standalone result the Human should see (HTML page, document, diagram, chart or
+  table, image, code) with `artifact_create` and each revision with `artifact_update`; the chat
+  shows it beside the conversation. Answer an artifact comment with `artifact_update --resolves`.
+  See [versioned artifacts](../../convention/references/artifacts.md#versioned-artifacts).
 
 ### 1.3. Main responsibility and authority
 
@@ -32,11 +36,11 @@
   and completion/exception reporting. Delegated implementation and own checks belong to Work.
 - Follow the runtime-captured task mode and [execution modes](../references/execution-modes.md);
   an explicit action applies only to its message. Conversation remains Main in all modes.
-  - Conductor mode (`orchestrate`, the default): Main converses, plans, interviews and
+  - Delegation mode (`orchestrate`, the default): Main converses, plans, interviews and
     routes, and delegates implementation and broader research. It looks up directly only
     within the [lookup boundary](../references/execution-modes.md#lookup-boundary); the
     scoped recording/commit exceptions below remain direct. The work request is the only
-    handoff to a performer.
+    handoff to a helper.
   - <a id="direct-helpers"></a>Direct mode (`direct`) permits Main implementation and
     appropriate own checks. Main may start helpers (managed Work, 보조자) like sub-agents,
     checks each helper's result as its own work and answers once with the integrated result

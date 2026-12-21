@@ -120,9 +120,9 @@ def route_instruction(mode, role):
                         "Start separate Verification only when the Human explicitly requests it (--task-mode work-verification with --verification-agent). After acceptance, finish this turn with the accepted IDs without polling the child, and keep Main Goal disabled for delegated routes; a dispatch acknowledgement is not completion. On the completion notification, acknowledge the exact result/receipt. " + ORCHESTRATE_RESULT + "Report separate Verification as not requested unless it ran. "
                         + FAILURE_CLASS_ACTIONS +
                         "Control-plane records and ordinary commits follow the Main prompt's Human conversation and Git integration sections; neither grants code editing. Read with single read-only shell commands and run each Agent Factory script separately. Explorer owns its assigned research package; scribe integrates shared canonical Documents. Assign one writer per shared file and use one owner or managed CLI for summaries/catalogs. The long-term contract procedure remains Human-selected."),
-        "direct": ("Single-session mode (the composer's Performer selection). Continue the ordinary conversation in this session; "
+        "direct": ("Direct mode (the owner works in this session itself). Continue the ordinary conversation in this session; "
                    "messages are turns, not task assignments. A greeting or a performer/session test needs only a brief acknowledgement. "
-                   "Do not ask for a task assignment, performer profile or a switch to conductor mode to answer it. "
+                   "Do not ask for a task assignment, helper profile or a switch to delegation mode to answer it. "
                    "Do not introduce internal roles, routing or delegation unless the Human asks about them. "
                    "When this message explicitly requests work, perform the bounded task directly as Main, including appropriate own checks. "
                    + HELPERS),

@@ -8,11 +8,12 @@ repository is never written.
 from __future__ import annotations
 
 import base64
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
-from execution.conversation import checkpoints
+from execution.conversation import change_review, checkpoints
 from storage.files import file_lock
 
 MAX_FILES = 500
@@ -98,6 +99,11 @@ def changes(run_directory: Path) -> dict[str, Any]:
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         return {"available": False, "reason": UNAVAILABLE["failed"].format(error=str(error)[:300]), "code": "failed",
                 "files": []}
+    # The Human's accept and revert decisions (change_review.py), so the list shows what was kept or taken back.
+    reviewed = change_review.summary(run_directory)
+    for row in files:
+        if row["path"] in reviewed:
+            row["review"] = reviewed[row["path"]]
     return {"available": True, "completed": bool(record.get("completed")), "files": files[:MAX_FILES],
             "truncated": len(files) > MAX_FILES}
 
@@ -146,8 +152,25 @@ def content(run_directory: Path, path: str, side: str) -> dict[str, Any]:
                 "content": base64.b64encode(data).decode("ascii")}
 
 
+def review(run_directory: Path, path: str, *, decision: str | None, hunk: int | None, now: str) -> dict[str, Any]:
+    """One file's hunks (`--hunks`), or the Human's accept or revert of the file or one hunk (`--review`)."""
+    record, reason = _record(run_directory)
+    if record is None:
+        return {"available": False, "reason": reason, "code": _code(reason)}
+    repository, inner = _locate(record, path)
+    if decision is None:
+        reviewed = change_review.summary(run_directory).get(path, {})
+        found = change_review.file_hunks(record, repository, inner)
+        for item in found["hunks"]:
+            if str(item["index"]) in reviewed.get("hunks", {}):
+                item["decision"] = reviewed["hunks"][str(item["index"])]
+        return {"available": True, **found, **({"decision": reviewed["decision"]} if reviewed.get("decision") else {})}
+    return {"available": True, **change_review.review(run_directory, record, repository, path, inner, decision, hunk, now)}
+
+
 def command(runtime, args) -> dict[str, Any]:
-    """`exec.py changes`: a run's changed files, or one file's content with `--path` and `--side`."""
+    """`exec.py changes`: a run's changed files, one file's content with `--path` and `--side`, its hunks with
+    `--hunks`, or the Human's `--review accept|revert` of the file or of one `--hunk`."""
     root = runtime.resolve_project_root(args.project_root)
     runtime.validate_id(args.agent, runtime.AGENT_ID, "agent_id")
     runtime.validate_id(args.run_id, runtime.AGENT_ID, "run_id")
@@ -155,6 +178,9 @@ def command(runtime, args) -> dict[str, Any]:
     if not directory.is_dir():
         raise runtime.ContractError("run_missing", "no such run of this agent")
     base = {"kind": "run-changes", "agentId": args.agent, "runId": args.run_id}
+    hunks, decision, hunk = getattr(args, "hunks", False), getattr(args, "review", None), getattr(args, "hunk", None)
+    if hunks or decision or hunk is not None:
+        return {**base, **review_command(runtime, args, directory, hunks, decision, hunk)}
     if args.path is None and args.side is None:
         return {**base, **changes(directory)}
     if not args.path or not args.side:
@@ -165,3 +191,17 @@ def command(runtime, args) -> dict[str, Any]:
         return {**base, "path": args.path, "side": args.side, **content(directory, args.path, args.side)}
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         return {**base, "path": args.path, "side": args.side, "available": False, "reason": str(error)[:300]}
+
+
+def review_command(runtime, args, directory: Path, hunks: bool, decision: str | None, hunk: int | None) -> dict[str, Any]:
+    if not args.path or args.side or (hunks and decision) or (hunk is not None and not decision):
+        raise runtime.ContractError("changes_arguments_invalid", "--hunks or --review [--hunk N] go with --path alone")
+    if "\0" in args.path or Path(args.path).is_absolute():
+        raise runtime.ContractError("changes_path_invalid", "--path must be relative to the run's repository")
+    if decision and os.environ.get(runtime.execution_policy.PARENT_STATE_ENV):
+        # Keeping or taking back a run's change is the Human's decision, made in the chat.
+        raise runtime.ContractError("change_review_invalid", "A change review must originate at the Human-facing host")
+    try:
+        return {"path": args.path, **review(directory, args.path, decision=decision, hunk=hunk, now=runtime.now())}
+    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+        return {"path": args.path, "available": False, "reason": str(error)[:300]}

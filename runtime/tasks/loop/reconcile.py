@@ -249,8 +249,20 @@ def preserve_integration(host, state, path, code, message, files=None):
     return host.public_state(state)
 
 
+def hold_for_review(host, state, path) -> str | None:
+    """An owner's isolated helper waits for the Human's merge or discard instead of integrating (workspace_review.py)."""
+    if state["execution"].get("workReview") != "human":
+        return None
+    value = state.get("taskWorkspaces", {}).get(state["execution"]["taskBinding"]["taskId"])
+    if not value:
+        return None
+    from tasks import workspace_review
+    return workspace_review.hold(host.runs, state, value, lambda: host.save_loop_state(path, state))
+
+
 def finish_workflow_task(host, state, path, runtime, reason):
-    if state.get("taskWorkspaces"):
+    held = host.hold_for_review(state, path)
+    if state.get("taskWorkspaces") and not held:
         state["phase"] = "integrating"
         if state.get("lifecycleVersion"):
             state["completion"] = {"work": "completed", "integration": "checking"}
@@ -381,10 +393,34 @@ def finish_workflow_task(host, state, path, runtime, reason):
     if state.pop("revisionOnlyTaskId", None):
         state["terminalReason"]["message"] = "The selected task revision completed; other task histories were preserved"
     if state.get("lifecycleVersion"):
-        state["completion"] = {"work": "completed", "integration": "merged" if state.get("taskWorkspaces") else "not-requested",
+        integration = {"pending": "review", "empty": "not-needed"}.get(held or "", "merged" if state.get("taskWorkspaces") else "not-requested")
+        state["completion"] = {"work": "completed", "integration": integration,
                                "cleanupPending": any(u.get("cleanupPending") for v in state.get("taskWorkspaces", {}).values() for u in v["repositories"])}
     host.save_loop_state(path, state)
     return host.public_state(state)
+
+
+def review_workspace(host, args: argparse.Namespace) -> dict[str, Any]:
+    """`loop.py workspace --action merge|discard`: the Human's decision on a helper worktree waiting for review."""
+    if args.actor != "human" or not args.authorization_reference.strip() or not args.decision_evidence.strip():
+        raise host.runs.ContractError("workspace_review_unauthorized", "Merging or discarding a helper's worktree is the Human's decision")
+    root = host.runs.resolve_project_root(args.project_root)
+    path, _state = host.read_state(root, args.work_agent, args.loop_id)
+    from tasks import workspace_review
+    with host.runs.file_lock(path.parent / ".loop.lock"):
+        state = host.runs.safe_read_json(path)
+        value = state.get("taskWorkspaces", {}).get(state["execution"]["taskBinding"]["taskId"]) if state.get("execution", {}).get("taskBinding") else None
+        if state.get("status") not in run_status.CLOSED or not value:
+            raise host.runs.ContractError("workspace_review_unavailable", "This helper's worktree is not waiting for a merge or discard")
+        save = lambda: host.save_loop_state(path, state)  # noqa: E731 - the same save as the engine's
+        outcome = (workspace_review.merge if args.action == "merge" else workspace_review.discard)(host.runs, state, value, save)
+        value["review"].setdefault("history", []).append({"action": args.action, "at": host.now(), "status": outcome["status"],
+                                                          "authorizationReference": args.authorization_reference})
+        if state.get("completion"):
+            state["completion"]["integration"] = {"merged": "merged", "discarded": "discarded"}.get(outcome["status"], "review")
+        state["updatedAt"] = host.now()
+        save()
+        return {**host.public_state(state), "workspaceReview": outcome}
 
 
 def review_draft(host, args: argparse.Namespace) -> dict[str, Any]:

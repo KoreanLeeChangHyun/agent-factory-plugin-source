@@ -2,7 +2,7 @@
 
 Messages, room posts, claims, reservations, memory entries and inbox-read marks an agent wrote into its own run
 directory become project records here. The run worker calls `relay` through its runs host
-(`execution.context.team.Relay`), because these commands belong to the conductor layer (unit P5; before, P6 left this
+(`execution.context.team.Relay`), because these commands belong to the coordination layer (package `conductor`) (unit P5; before, P6 left this
 in `execution/team_context.py`).
 """
 from __future__ import annotations
@@ -44,9 +44,7 @@ def relay(runtime_root: Path, agents_root: Path, identity: dict[str, Any], *, fi
                 # without shell commands) receive one here.
                 if kind == "message":
                     text = value.get("text") if isinstance(value.get("text"), str) else None
-                    # An owner may name another owner of its chat by number (`A02`).
-                    recipient = rooms.resolve_recipient(runtime_root, agents_root, sender.get("agentId"), value.get("to"))
-                    message = team_messages.record(sender, recipient, team_messages.message_text(text, None),
+                    message = team_messages.record(sender, value.get("to"), team_messages.message_text(text, None),
                                                    value.get("replyTo"))
                     _keep_identity(message, value, team_messages.MESSAGE_ID)
                     queued = team_messages.queue(runtime_root, agents_root, message)

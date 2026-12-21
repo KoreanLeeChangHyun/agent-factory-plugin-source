@@ -170,6 +170,23 @@ class DriverResilienceTests(base.AgentLoopContractTests):
         self.assertEqual(reconcile.call_count, len(sequence))
         self.assertEqual(ended["controlPlaneError"]["code"], "driver_retry_exhausted")
 
+    def test_an_uncoded_host_read_failure_is_retried_and_stays_healable(self):
+        # Observed 2026-12-20: registry.json was group-readable for minutes and loops stopped for good.
+        started = self.start()
+        failure = ValueError("registry file must be private")
+        ended, reconcile = self.drive_failing(started, failure)
+        self.assertEqual(reconcile.call_count, self.agent_loop.TRANSIENT_RETRY_LIMIT)
+        self.assertEqual(ended["controlPlaneError"]["code"], "driver_retry_exhausted")
+        stored = self.agent_exec.safe_read_json(Path(started["statePath"]))
+        self.assertTrue(self.agent_loop.driverless(stored))
+        self.assertEqual(stored["workflow"]["tasks"][0]["workStatus"], "running")
+
+    def test_a_code_bug_still_stops_at_once(self):
+        started = self.start()
+        ended, reconcile = self.drive_failing(started, KeyError("phase"))
+        self.assertEqual(reconcile.call_count, 1)
+        self.assertEqual(ended["controlPlaneError"]["code"], "driver_error")
+
     def test_driver_replaces_itself_when_a_plugin_update_removed_its_copy(self):
         started = self.start()
         cache = self.root / "plugins" / "cache"

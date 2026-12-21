@@ -1541,55 +1541,6 @@
     "generatedAt": "<str>",
     "kind": "project",
     "orphanQuestions": [],
-    "owners": {
-     "actions": {
-      "canAddOwner": {
-       "allowed": true
-      }
-     },
-     "chats": {
-      "<list of>": {
-       "actions": {
-        "canAddOwner": {
-         "allowed": true
-        }
-       },
-       "owners": {
-        "<list of>": {
-         "actions": {
-          "canAddOwner": {
-           "allowed": true
-          },
-          "canClose": {
-           "allowed": false,
-           "reason": "<str>"
-          },
-          "canRename": {
-           "allowed": true
-          }
-         },
-         "agentId": "<str>",
-         "closed": false,
-         "hidden": false,
-         "number": "<str>",
-         "started": true
-        }
-       },
-       "primary": "<str>",
-       "room": "<str>",
-       "target": null
-      }
-     },
-     "hidden": [],
-     "limit": {
-      "count": null,
-      "recorded": false
-     },
-     "open": "<number>",
-     "shown": {
-      "<list of>": "<str>"
-     }
-    },
     "pluginVersion": "<str>",
     "projectId": "<str>",
     "requests": {
@@ -1662,519 +1613,6 @@
    "projectId": "<str>",
    "revision": "<number>",
    "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owner-add --room owners-main-one --agent main-one-c1 --actor human": {
-  "exit": 0,
-  "shape": {
-   "agentId": "<str>",
-   "command": "owner-add",
-   "kind": "team-messages-result",
-   "number": "<str>",
-   "room": "<str>",
-   "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owner-close --room owners-main-one --agent main-one --actor human": {
-  "exit": 1,
-  "shape": {
-   "error": {
-    "code": "owner_primary",
-    "message": "<str>"
-   },
-   "kind": "error",
-   "schemaVersion": "0.1.0"
-  }
- },
- "P13 owners: messages.py owner-close --room owners-main-one --agent main-one-c1 --actor human": {
-  "exit": 0,
-  "shape": {
-   "agentId": "<str>",
-   "closed": true,
-   "command": "owner-close",
-   "kind": "team-messages-result",
-   "room": "<str>",
-   "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owner-label --room owners-main-one --agent main-one --label x --actor human": {
-  "exit": 0,
-  "shape": {
-   "agentId": "<str>",
-   "command": "owner-label",
-   "kind": "team-messages-result",
-   "label": "<str>",
-   "room": "<str>",
-   "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owner-limit --count 3 --actor human": {
-  "exit": 0,
-  "shape": {
-   "command": "owner-limit",
-   "kind": "team-messages-result",
-   "limit": {
-    "count": "<number>",
-    "recorded": true
-   },
-   "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owner-open --room owners-main-one --agent main-one-c1 --actor human": {
-  "exit": 0,
-  "shape": {
-   "agentId": "<str>",
-   "closed": false,
-   "command": "owner-open",
-   "kind": "team-messages-result",
-   "room": "<str>",
-   "schemaVersion": 1
-  }
- },
- "P13 owners: messages.py owners": {
-  "exit": 0,
-  "shape": {
-   "command": "owners",
-   "kind": "team-messages-result",
-   "owners": {
-    "actions": {
-     "canAddOwner": {
-      "allowed": true
-     }
-    },
-    "chats": {
-     "<list of>": {
-      "actions": {
-       "canAddOwner": {
-        "allowed": true
-       }
-      },
-      "owners": {
-       "<list of>": {
-        "actions": {
-         "canAddOwner": {
-          "allowed": true
-         },
-         "canClose": {
-          "allowed": false,
-          "reason": "<str>"
-         },
-         "canRename": {
-          "allowed": true
-         }
-        },
-        "agentId": "<str>",
-        "closed": false,
-        "hidden": false,
-        "label": "<str>",
-        "number": "<str>",
-        "started": true
-       }
-      },
-      "primary": "<str>",
-      "room": "<str>",
-      "target": null
-     }
-    },
-    "hidden": [],
-    "limit": {
-     "count": "<number>",
-     "recorded": true
-    },
-    "open": "<number>",
-    "shown": {
-     "<list of>": "<str>"
-    }
-   },
-   "schemaVersion": 1
-  }
- },
- "P13 owners: screen.py show --kind project": {
-  "exit": 0,
-  "shape": {
-   "compatibility": "<str>",
-   "kind": "screen-snapshot",
-   "path": "<str>",
-   "schemaVersion": 1,
-   "snapshot": {
-    "background": {
-     "heal": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "healed": "<number>",
-       "targets": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "reports": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "accepted": "<number>",
-       "baseline": "<number>",
-       "queued": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "reservations": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "fired": "<number>",
-       "nextCheckSeconds": "<number>",
-       "pending": "<number>",
-       "skipped": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "sweep": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "swept": "<number>",
-       "targets": "<number>"
-      },
-      "pid": "<number>"
-     }
-    },
-    "conductors": [],
-    "features": {
-     "<list of>": "<str>"
-    },
-    "freshUntil": "<str>",
-    "generatedAt": "<str>",
-    "kind": "project",
-    "orphanQuestions": [],
-    "owners": {
-     "actions": {
-      "canAddOwner": {
-       "allowed": true
-      }
-     },
-     "chats": {
-      "<list of>": {
-       "actions": {
-        "canAddOwner": {
-         "allowed": true
-        }
-       },
-       "owners": {
-        "<list of>": {
-         "actions": {
-          "canAddOwner": {
-           "allowed": true
-          },
-          "canClose": {
-           "allowed": false,
-           "reason": "<str>"
-          },
-          "canRename": {
-           "allowed": true
-          }
-         },
-         "agentId": "<str>",
-         "closed": false,
-         "hidden": false,
-         "label": "<str>",
-         "number": "<str>",
-         "started": true
-        }
-       },
-       "primary": "<str>",
-       "room": "<str>",
-       "target": null
-      }
-     },
-     "hidden": [],
-     "limit": {
-      "count": "<number>",
-      "recorded": true
-     },
-     "open": "<number>",
-     "shown": {
-      "<list of>": "<str>"
-     }
-    },
-    "pluginVersion": "<str>",
-    "projectId": "<str>",
-    "requests": {
-     "<list of>": {
-      "acceptedAt": "<number>",
-      "agentId": "<str>",
-      "id": "<str>",
-      "messageId": "<str>",
-      "next": "<str>",
-      "reason": "<str>",
-      "stage": "<str>",
-      "stalled": false,
-      "updatedAt": "<number>"
-     }
-    },
-    "revision": "<number>",
-    "schemaVersion": 1,
-    "workflows": []
-   },
-   "stale": false
-  }
- },
- "P14 routing: conductor_queue.py conductor-off": {
-  "exit": 0,
-  "shape": {
-   "conductor": {
-    "agentId": "<str>",
-    "chatId": "<str>",
-    "demoted": [],
-    "designatedAt": "<str>",
-    "enabled": false
-   },
-   "kind": "conductor-designation"
-  }
- },
- "P14 routing: conductor_queue.py conductor-on --chat-id panel-one --agent main-one": {
-  "exit": 0,
-  "shape": {
-   "conductor": {
-    "agentId": "<str>",
-    "chatId": "<str>",
-    "demoted": [],
-    "designatedAt": "<str>",
-    "enabled": true
-   },
-   "created": true,
-   "demoted": [],
-   "kind": "conductor-designation"
-  }
- },
- "P14 routing: conductor_queue.py conductor-on --chat-id panel-two": {
-  "exit": 0,
-  "shape": {
-   "conductor": {
-    "agentId": "<str>",
-    "chatId": "<str>",
-    "demoted": [],
-    "designatedAt": "<str>",
-    "enabled": true
-   },
-   "created": false,
-   "demoted": [],
-   "kind": "conductor-designation"
-  }
- },
- "P14 routing: conductor_queue.py designation": {
-  "exit": 0,
-  "shape": {
-   "conductor": null,
-   "kind": "conductor-designation"
-  }
- },
- "P14 routing: conductor_queue.py reroute --agent main-one": {
-  "exit": 0,
-  "shape": {
-   "chatId": "<str>",
-   "kind": "routing-moves",
-   "moved": [],
-   "primary": "<str>"
-  }
- },
- "P14 routing: conductor_queue.py route --agent main-one --chat-id panel-one --enqueue --input-json {{\"text\": \"1번에 확인\", \"messageId\": \"m-p14\", \"dispatchId\": \"dispatch-m-p14\"}}": {
-  "exit": 0,
-  "shape": {
-   "chatId": "<str>",
-   "decision": {
-    "addressedNumber": "<str>",
-    "agentId": "<str>",
-    "candidates": {
-     "<list of>": {
-      "agentId": "<str>",
-      "busy": false,
-      "closed": false,
-      "number": "<str>",
-      "topic": "<str>",
-      "waiting": "<number>"
-     }
-    },
-    "continuation": true,
-    "created": false,
-    "flexible": false,
-    "method": "<str>",
-    "number": "<str>",
-    "reasonCode": "<str>",
-    "routing": {
-     "agentId": "<str>"
-    }
-   },
-   "enqueued": {
-    "acceptedAt": "<number>",
-    "agentId": "<str>",
-    "attachments": [],
-    "deduplicated": false,
-    "dispatchId": null,
-    "execution": {
-     "routing": {
-      "agentId": "<str>",
-      "flexible": false
-     }
-    },
-    "id": "<str>",
-    "messageId": "<str>",
-    "revision": "<number>",
-    "runId": null,
-    "status": "queued",
-    "text": "<str>",
-    "updatedAt": "<number>"
-   },
-   "kind": "routing-decision",
-   "primary": "<str>"
-  }
- },
- "P14 routing: conductor_queue.py route --agent main-one --input-json {{\"text\": \"다음 일\"}} --router-answer-json {{\"agentId\": \"main-invented\", \"continuation\": false}}": {
-  "exit": 2,
-  "shape": {
-   "error": {
-    "code": "routing_invalid",
-    "message": "<str>"
-   },
-   "kind": "error",
-   "schemaVersion": "0.1.0"
-  }
- },
- "P14 routing: screen.py show --kind project": {
-  "exit": 0,
-  "shape": {
-   "compatibility": "<str>",
-   "kind": "screen-snapshot",
-   "path": "<str>",
-   "schemaVersion": 1,
-   "snapshot": {
-    "background": {
-     "heal": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "healed": "<number>",
-       "targets": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "reports": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "accepted": "<number>",
-       "baseline": "<number>",
-       "queued": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "reservations": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "fired": "<number>",
-       "nextCheckSeconds": "<number>",
-       "pending": "<number>",
-       "skipped": "<number>"
-      },
-      "pid": "<number>"
-     },
-     "sweep": {
-      "finishedAt": "<str>",
-      "lastRunAt": "<str>",
-      "outcome": {
-       "swept": "<number>",
-       "targets": "<number>"
-      },
-      "pid": "<number>"
-     }
-    },
-    "conductor": {
-     "agentId": "<str>",
-     "chatId": "<str>",
-     "demoted": [],
-     "designatedAt": "<str>",
-     "enabled": false,
-     "started": true,
-     "title": "<str>"
-    },
-    "conductors": [],
-    "features": {
-     "<list of>": "<str>"
-    },
-    "freshUntil": "<str>",
-    "generatedAt": "<str>",
-    "kind": "project",
-    "orphanQuestions": [],
-    "owners": {
-     "actions": {
-      "canAddOwner": {
-       "allowed": true
-      }
-     },
-     "chats": {
-      "<list of>": {
-       "actions": {
-        "canAddOwner": {
-         "allowed": true
-        }
-       },
-       "owners": {
-        "<list of>": {
-         "actions": {
-          "canAddOwner": {
-           "allowed": true
-          },
-          "canClose": {
-           "allowed": false,
-           "reason": "<str>"
-          },
-          "canRename": {
-           "allowed": true
-          }
-         },
-         "agentId": "<str>",
-         "closed": false,
-         "hidden": false,
-         "label": "<str>",
-         "number": "<str>",
-         "started": true
-        }
-       },
-       "primary": "<str>",
-       "room": "<str>",
-       "target": null
-      }
-     },
-     "hidden": [],
-     "limit": {
-      "count": "<number>",
-      "recorded": true
-     },
-     "open": "<number>",
-     "shown": {
-      "<list of>": "<str>"
-     }
-    },
-    "pluginVersion": "<str>",
-    "projectId": "<str>",
-    "requests": {
-     "<list of>": {
-      "acceptedAt": "<number>",
-      "agentId": "<str>",
-      "id": "<str>",
-      "messageId": "<str>",
-      "next": "<str>",
-      "reason": "<str>",
-      "stage": "<str>",
-      "stalled": false,
-      "updatedAt": "<number>"
-     }
-    },
-    "revision": "<number>",
-    "schemaVersion": 1,
-    "workflows": []
-   },
-   "stale": false
   }
  },
  "P15 work units: exec.py worktree --agent main-one branch --name My task": {
@@ -2522,7 +1960,7 @@
   "exit": 1,
   "shape": {
    "error": {
-    "code": "conductor_required",
+    "code": "owner_required",
     "message": "<str>"
    },
    "kind": "error",
@@ -2575,18 +2013,6 @@
    "schemaVersion": 1
   }
  },
- "P6 messages: messages.py numbers --room owners-main-one --set A01=main-one --actor human": {
-  "exit": 0,
-  "shape": {
-   "command": "numbers",
-   "kind": "team-messages-result",
-   "numbers": {
-    "A01": "<str>"
-   },
-   "room": "<str>",
-   "schemaVersion": 1
-  }
- },
  "P6 messages: messages.py peers": {
   "exit": 1,
   "shape": {
@@ -2603,7 +2029,6 @@
   "shape": {
    "agentId": "<str>",
    "command": "peers",
-   "conductors": [],
    "kind": "team-messages-result",
    "lead": "<str>",
    "members": {
@@ -2621,6 +2046,7 @@
      "workProfile": null
     }
    },
+   "owners": [],
    "room": "<str>",
    "roomKind": "<str>",
    "schemaVersion": 1
@@ -3239,6 +2665,75 @@
     "script": "exec.py"
    },
    "schemaVersion": "0.1.0"
+  }
+ },
+ "conductor removal: conductor_queue.py designation": {
+  "exit": 2,
+  "shape": {
+   "error": {
+    "code": "invalid_arguments",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "conductor removal: messages.py mention --agent main-one --to main-one --message x --actor human": {
+  "exit": 1,
+  "shape": {
+   "error": {
+    "code": "message_recipient_unknown",
+    "message": "<str>"
+   },
+   "kind": "error",
+   "schemaVersion": "0.1.0"
+  }
+ },
+ "conductor removal: messages.py owners": {
+  "exit": 0,
+  "shape": {
+   "command": "owners",
+   "kind": "team-messages-result",
+   "owners": null,
+   "schemaVersion": 1
+  }
+ },
+ "conductor removal: screen.py show --kind project": {
+  "exit": 0,
+  "shape": {
+   "compatibility": "<str>",
+   "kind": "screen-snapshot",
+   "path": "<str>",
+   "schemaVersion": 1,
+   "snapshot": {
+    "conductors": [],
+    "features": {
+     "<list of>": "<str>"
+    },
+    "freshUntil": "<str>",
+    "generatedAt": "<str>",
+    "kind": "project",
+    "orphanQuestions": [],
+    "pluginVersion": "<str>",
+    "projectId": "<str>",
+    "requests": {
+     "<list of>": {
+      "acceptedAt": "<number>",
+      "agentId": "<str>",
+      "id": "<str>",
+      "messageId": "<str>",
+      "next": "<str>",
+      "reason": "<str>",
+      "stage": "<str>",
+      "stalled": false,
+      "updatedAt": "<number>"
+     }
+    },
+    "revision": "<number>",
+    "schemaVersion": 1,
+    "workflows": []
+   },
+   "stale": false
   }
  }
 }

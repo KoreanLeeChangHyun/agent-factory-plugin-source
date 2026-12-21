@@ -67,6 +67,21 @@ RECONCILE_SECONDS = 2.0
 # One bounded wait budget per task, retained across driver restarts/reconcile.
 INTEGRATION_WAIT_ATTEMPTS = 150
 INTEGRATION_WAIT_ERRORS = {"task_target_busy", "task_workspace_busy", "lock_busy"}
+
+
+def retryable_error(error: BaseException) -> bool:
+    """Whether a failed reconcile may run again on the same durable graph instead of stopping the loop for good.
+
+    Coded waits and transient reads qualify, and so does a host file read that failed without a runtime code
+    (OSError, ValueError): a permission or ownership change or a torn file that settles by itself. Observed
+    2026-12-20: a helper left registry.json group-readable for minutes ("registry file must be private") and four
+    loops stopped with `driver_error` while their Work runs kept going. A code bug (KeyError, TypeError) is not
+    retried, and a dispatch is never repeated because reconcile first observes the accepted dispatch identity.
+    """
+    code = getattr(error, "code", None)
+    if code is None:
+        return isinstance(error, (OSError, ValueError)) and not isinstance(error, subprocess.SubprocessError)
+    return code in INTEGRATION_WAIT_ERRORS | TRANSIENT_READ_ERRORS | {"dispatch_status_unavailable"}
 # Human-invoked commands that return a stopped loop to `active`.
 RESUMING_COMMANDS = {"recover-receipt", "extend-revisions", "answer", "steer", "revise", "retry-preparation", "handoff", "restart"}
 # Commands after which an active loop must have a driver; one is launched only when none holds the driver lock.
@@ -100,7 +115,7 @@ BOUND = {
     "reconcile": (
         "verification_request", "revision_request", "receipt_recovery_request", "recover_receipt",
         "prepare_receipt_recovery", "automatic_receipt_recovery", "preserve_integration", "finish_workflow_task",
-        "review_draft", "reconcile_loop",
+        "review_draft", "reconcile_loop", "hold_for_review", "review_workspace",
     ),
     "commands": (
         "retry_preparation", "check_follow_up_profile", "steer_loop", "revise_loop", "resume_decision",

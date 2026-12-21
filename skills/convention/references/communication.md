@@ -34,20 +34,18 @@
 - This section is the single definition of the Human-facing names for managed roles.
   Human decisions (2026-11-10, messages `117a5866-0c83-4524-b52b-895e9202304c`,
   `eabc2758-77f9-40d9-8fb2-9f8b8ecca43b`, `3c46e0ec-9991-4e0b-81e9-1fd788c601fc` and
-  `f8809aaa-f5c5-4909-a6cf-334fc1eb0948`), replacing the provisional names of 2026-10-12.
+  `f8809aaa-f5c5-4909-a6cf-334fc1eb0948`); the conductor was removed and the single and
+  owner merged into one Owner (2026-12-20, messages `98f90619` and `1fbbb16b`).
 
-- Describe a conductor chat as conductor–owner–helper (지휘자–담당자–보조자) and a single
-  chat as single–helper (단독자–보조자). The conductor only distributes each message to an
-  owner session; owners and singles work themselves and may run helpers.
+- Describe every chat as owner–helper (담당자–보조자). An owner works itself, may run
+  helpers and talks to other owners directly.
 - In Human-facing text, use these names. Call any dispatched Agent Helper (보조자). Name
   its kind only when it matters, as "Helper · kind" ("보조자 · kind"). Keep literal
   profile identifiers such as `workLight` unchanged. Helper kinds are listed in working order.
 
 | Role | English name | Korean name |
 | --- | --- | --- |
-| Router (distributes each message of a conductor chat) | Conductor | 지휘자 |
-| Main session of a conductor chat (A01, A02 …) | Owner | 담당자 |
-| Main session of a single chat (S001 …) | Single | 단독자 |
+| Main session of a chat | Owner | 담당자 |
 | Every dispatched Agent (umbrella term) | Helper | 보조자 |
 | `explore` (read-only research) | Helper · Explore | 보조자 · 탐색 |
 | `workLight` (bounded, already-decided change) | Helper · Fix | 보조자 · 수정 |
@@ -79,8 +77,8 @@ Use these patterns where useful; simple messages need no template.
 
 - State each fact once. Omit empty sections, routine policy, repeated history and copied
   runtime payloads. Reference exact records for detail without replacing essential context.
-- The conductor sets outcomes and actual boundaries. Leave implementation and check
-  methods to the performer unless required by the Human, accepted contract, project
+- The owner sets outcomes and actual boundaries. Leave implementation and check
+  methods to the helper unless required by the Human, accepted contract, project
   rules or an established dependency. Mark suggestions as optional.
 - Preserve original sources, authority, required structured bindings and meaningful
   status distinctions. Use valid Markdown when structure helps.

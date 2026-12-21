@@ -257,6 +257,11 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
     changes_parser.add_argument("--run-id", required=True)
     changes_parser.add_argument("--path", help="Repository path of one changed file; with --side returns its content")
     changes_parser.add_argument("--side", choices=("before", "after"), help="The file's content before the run or after it (now, while it runs)")
+    changes_parser.add_argument("--hunks", action="store_true", help="With --path: the run's change to that file as hunks")
+    changes_parser.add_argument("--review", choices=("accept", "revert"),
+                                help="With --path: the Human keeps the run's change to that file (or --hunk) or takes it back; "
+                                     "a revert that overlaps a later change writes nothing and returns the conflict")
+    changes_parser.add_argument("--hunk", type=int, help="With --review: the index of one hunk from --hunks")
 
     from execution.providers import extensions as provider_extensions
     provider_extensions.add_parser(commands, add_project_argument)
@@ -316,6 +321,12 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
     side_parser.add_argument("--agent", required=True)
     side_parser.add_argument("--question", help="The side question; omitted with --recap")
     side_parser.add_argument("--recap", action="store_true", help="A one-line summary of the session (at most 400 characters)")
+
+    usage_parser = commands.add_parser("conversation-usage", help="One conversation's reported tokens and cost by answer, "
+                                       "by helper and in total, as `/cost` shows them (design-main-chat 32.4)")
+    add_project_argument(usage_parser)
+    usage_parser.add_argument("--agent", required=True)
+    usage_parser.add_argument("--conversation", help="Another conversation of the agent; default its current one")
 
     delete_parser = commands.add_parser("delete-task", help="Physically delete one ended task's private runtime history")
     add_project_argument(delete_parser)

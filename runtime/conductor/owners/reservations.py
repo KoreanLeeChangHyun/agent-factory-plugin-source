@@ -1,5 +1,5 @@
-"""Owner reservations: an owner of a conductor chat reserves one later start of itself (Human 2026-11-10, messages
-bb9c0aa1 and 9621b2e8).
+"""Owner reservations: an owner session reserves one later start of itself (Human 2026-11-10, messages bb9c0aa1 and
+9621b2e8). They are kept in the room folder `owners-<primary>` (`conductor.owners.owners_room`), as earlier ones are.
 
 A reservation is one-time; repeating schedules are a different feature. Every owner has a hard maximum of pending
 reservations, and a reservation lies between one minute and one day ahead. `start_due` (unit P12, K19; run by
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from conductor import owners as owner_set
+from conductor.owners import owners_room
 from conductor import rooms
 from storage import team_messages as messages
 from storage.errors import ContractError
@@ -71,18 +71,15 @@ def due_time(minutes: int | None, at: str | None, current: datetime | None = Non
 
 
 def _owner_room(agents_root: Path, owner: str) -> str:
-    """The owners' room of a Main owner; anyone else cannot reserve."""
-    if not owner or rooms.team_of(agents_root, owner) != owner:
-        raise ContractError("reservation_denied", "Only an owner (Main) session of a conductor chat reserves its own start")
-    room = rooms.room_of(agents_root, owner)
-    if owner not in rooms.owners(agents_root, room):
-        raise ContractError("reservation_denied", "Only an owner (Main) session of a conductor chat reserves its own start")
-    return room
+    """The reservation room of an owner (Main) session; a helper cannot reserve."""
+    if not rooms.is_owner_session(agents_root, owner):
+        raise ContractError("reservation_denied", "Only an owner (Main) session reserves its own start")
+    return owners_room(owner)
 
 
 def folder(runtime_root: Path, room: str) -> Path:
     if rooms.kind(room) != "owners":
-        raise ContractError("room_invalid", "Reservations belong to an owners' room")
+        raise ContractError("room_invalid", "Reservations belong to an owner's reservation room, owners-<agent id>")
     return rooms.directory(runtime_root, room) / FOLDER
 
 
@@ -129,7 +126,7 @@ def add(runtime_root: Path, agents_root: Path, sender: dict[str, Any], due: str,
     """Record a reservation of the sender's own later start."""
     owner = sender.get("agentId") or ""
     if reservation_id:
-        for value in listing(runtime_root, rooms.room_of(agents_root, owner), owner, everything=True) if owner else []:
+        for value in listing(runtime_root, owners_room(owner), owner, everything=True) if owner else []:
             if value.get("id") == reservation_id:
                 return {"reservation": value, "duplicate": True}
     room = check(runtime_root, agents_root, owner, due, note, importance)
@@ -253,9 +250,9 @@ def reserve_as(runtime_root: Path, agents_root: Path, identity: dict[str, Any] |
 
 def listing_of(runtime_root: Path, identity: dict[str, Any] | None, room: str | None, everything: bool) -> dict[str, Any]:
     if identity is not None:
-        room = owner_set.room_in(runtime_root, identity["agentId"])
+        room = owners_room(identity["agentId"])
     elif not room:
-        raise ContractError("room_required", "Outside an agent run, name the owners' room with --room")
+        raise ContractError("room_required", "Outside an agent run, name the owner's reservation room with --room")
     return {"room": room, "reservations": listing(runtime_root, room, everything=everything), "maxPending": MAX_PENDING}
 
 

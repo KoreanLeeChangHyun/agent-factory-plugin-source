@@ -16,7 +16,7 @@ from adapters import provider_for, claude
 from adapters.claude.events import ProviderFailure
 from execution import lessons as lesson_capture
 from execution.prompts import PromptParts
-from execution.usage import UsageAccumulator
+from execution.usage import SessionCost, UsageAccumulator
 
 POLICY = runtime.execution_policy.normalize({"schemaVersion": 1,
     "sandboxPolicy": {"type": "danger-full-access"}, "approvalPolicy": "never"})
@@ -389,6 +389,10 @@ class ClaudeAdapterTests(unittest.TestCase):
         self.assertEqual(accumulator.snapshot()["inputTokens"], 42)
         self.assertEqual(accumulator.snapshot()["cachedInputTokens"], 30)
         self.assertEqual(json.loads(normalized[-1]["item"]["text"]), terminal)
+        self.assertEqual(normalized[0]["usage"]["cache_write_input_tokens"], 10)
+        self.assertEqual(accumulator.snapshot()["cacheWriteInputTokens"], 10)
+        # Without `total_cost_usd` there is no cost report, never a zero cost.
+        self.assertNotIn("provider.cost", json.dumps(normalized))
         self.assertEqual(events.translate({"type": "system", "subtype": "hook_response"}), [])
         planning = claude.Events(session_id, terminal=False)
         planning.translate({"type": "system", "subtype": "init", "session_id": session_id})
@@ -396,6 +400,24 @@ class ClaudeAdapterTests(unittest.TestCase):
             "session_id": session_id, "structured_output": {**terminal, "resultText": "the plan"}, "usage": {}})
         self.assertNotIn("agent_message", json.dumps(planned))
         self.assertEqual(planning.structured["resultText"], "the plan")
+
+    def test_result_cost_is_the_session_total_for_the_run_share(self):
+        # design-main-chat 32.3: Claude's total_cost_usd and modelUsage cover the resumed session (observed 2026-12-21).
+        session_id = str(uuid.uuid4())
+        events = claude.Events(session_id)
+        events.translate({"type": "system", "subtype": "init", "session_id": session_id})
+        terminal = {"status": "completed", "resultPath": "/tmp/result.md", "resultText": "done", "decisionKind": None}
+        normalized = events.translate({"type": "result", "subtype": "success", "is_error": False, "session_id": session_id,
+            "structured_output": terminal, "total_cost_usd": 0.0029251,
+            "modelUsage": {"claude-haiku-5-5": {"costUSD": 0.0029251, "costBasis": "list", "contextWindow": 1000000}},
+            "usage": {"input_tokens": 2, "cache_read_input_tokens": 24656, "cache_creation_input_tokens": 2865, "output_tokens": 46}})
+        cost = [event for event in normalized if event["type"] == "provider.cost"]
+        self.assertEqual(cost, [{"type": "provider.cost", "session_id": session_id, "sessionCostUsd": 0.0029251, "costBasis": "list"}])
+        accumulator = UsageAccumulator(SessionCost({"sessionId": session_id, "sessionCostUsd": 0.0020823}))
+        for event in normalized:
+            accumulator.observe(event)
+        self.assertAlmostEqual(accumulator.snapshot()["costUsd"], 0.0008428)
+        self.assertEqual(accumulator.snapshot()["costBasis"], "list")
 
     def test_failed_missing_and_wrong_session_results_are_not_success(self):
         session_id = str(uuid.uuid4())

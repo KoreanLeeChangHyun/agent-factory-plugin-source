@@ -8,6 +8,8 @@ from pathlib import Path
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from adapters.codex.transport import main
+    # The package directory `transport/` wins over this file on import, so this is not a self-import (ruff PLW0406
+    # cannot tell the two apart).
+    from importlib import import_module
 
-    raise SystemExit(main())
+    raise SystemExit(import_module("adapters.codex.transport").main())

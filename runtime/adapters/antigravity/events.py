@@ -58,6 +58,8 @@ class Events:
         self.turns = list(turns)
         self.goal_complete = False
         self.request_answer = None
+        # Interview questions an earlier turn's answer asked; that answer is shown as commentary (Goal mode).
+        self.earlier_questions = []
         # Result fields made optional for Gemini (command.result_schema); an omitted one is null.
         self.nullable = tuple(nullable)
         self.terminal = terminal
@@ -191,7 +193,18 @@ class Events:
         if kind == "setup" or not held:
             return pending
         text = answer.get("resultText") if isinstance(answer, dict) and split_answer(held, answer) is not None else None
-        return [*pending, {"type": "native.commentary", "text": strip_markers(str(text) if text else held)}]
+        text = self.without_questions(strip_markers(str(text) if text else held))
+        return [*pending, {"type": "native.commentary", "text": text}] if text else pending
+
+    def without_questions(self, text):
+        """Commentary without the interview markers it carries; the questions are kept for the final answer.
+
+        In Goal mode the request turn's answer becomes commentary, and with it the marker it asked the question with:
+        the raw marker showed as text in the chat (a real gemini-4-neon Goal run, 2026-12-21).
+        """
+        text, questions = extract_markers(text)
+        self.earlier_questions += questions
+        return text
 
     def release(self):
         """Later work shows the held response was commentary, not the result."""
@@ -203,7 +216,7 @@ class Events:
         if isinstance(value, dict):
             # A superseded result attempt: show its answer text, not the JSON envelope.
             held = value.get("resultText") if isinstance(value.get("resultText"), str) else None
-        held = strip_markers(held) if held else None
+        held = self.without_questions(strip_markers(held)) if held else None
         return [{"type": "native.commentary", "text": held}] if held else []
 
     def observe_context(self, usage):
@@ -253,8 +266,13 @@ class Events:
         pending = self.deltas.flush()
         # The final response carries the result object; only prose around it is commentary.
         held = split_answer(self.held, answer) if self.held else None
+        held = self.without_questions(held) if held else held
         commentary = self.release() if held is None else [{"type": "native.commentary", "text": held}] if held else []
         self.held = None
+        if not questions and terminal.get("status") == "needs-human-decision":
+            # The run waits on a question an earlier turn asked and the final answer does not repeat (Goal mode); a run
+            # that went on to finish superseded it.
+            questions = list({event["question"]["id"]: event for event in self.earlier_questions}.values())
         usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
         def count(key):
             value = usage.get(key)

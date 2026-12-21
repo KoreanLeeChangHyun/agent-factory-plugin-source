@@ -324,3 +324,55 @@ class RecordIndex:
                                                    separators=(",", ":")).encode("utf-8"), durable=False)
         except (ContractError, OSError, ValueError):
             pass  # The read itself succeeded; the next call derives the facts again.
+
+
+# ------------------------------------------------------------------------------------------------ snapshot headers
+# `screen.py refresh` decides from each snapshot's header (kind, schema version, features, freshUntil) whether to
+# rebuild it. Reading that header meant parsing the whole file: the task list is about 10 MB and the project snapshot
+# about 1 MB on a long-lived project, so a refresh that rebuilt nothing spent most of its time parsing them. The header
+# fields are kept in `screen/.snapshot-headers.json`, a `RecordIndex` keyed by each snapshot's `file_stamp`, and a
+# snapshot is parsed again only when its file changed. Rebuilds still read and write the whole documents.
+
+HEADER_INDEX = ".snapshot-headers.json"
+HEADER_FIELDS = ("kind", "schemaVersion", "revision", "generatedAt", "freshUntil", "pluginVersion", "projectId",
+                 "features")
+
+
+class SnapshotHeaders:
+    """The header fields of snapshot files for one call; `read(path)` gives what `read(path)` would give for them."""
+
+    def __init__(self, location: Location):
+        self.location = location
+        self.index = RecordIndex(location, HEADER_INDEX)
+
+    def read(self, path: Path) -> dict[str, Any] | None:
+        """The snapshot's header fields, or None when `read` gives None (missing, unreadable, link)."""
+        if not self.index.usable:
+            return _header(read(path))
+        key = path.relative_to(self.location.screen_root).as_posix()
+        before = file_stamp(path)
+        if before is None:
+            return None
+        entry = self.index.entry(key)
+        if entry is not None and entry.get("stamp") == before and "header" in entry:
+            header = entry["header"]
+            if header is None or isinstance(header, dict):
+                self.index.keep(key, entry, [before])
+                return header
+        at = time.time_ns()
+        header = _header(read(path))
+        if file_stamp(path) == before:
+            self.index.keep(key, {"at": at, "stamp": before, "header": header}, [before])
+        return header
+
+    def save(self) -> None:
+        """Write the index; entries of snapshots this call did not look at stay while their file exists."""
+        for key, entry in self.index.known.items():
+            if key not in self.index.kept and isinstance(entry, dict) \
+                    and file_stamp(self.location.screen_root / key) is not None:
+                self.index.kept[key] = entry
+        self.index.save()
+
+
+def _header(document: dict[str, Any] | None) -> dict[str, Any] | None:
+    return None if document is None else {name: document[name] for name in HEADER_FIELDS if name in document}

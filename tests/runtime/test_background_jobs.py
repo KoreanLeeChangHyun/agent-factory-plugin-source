@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from conductor import reports, rooms
+from conductor import owners, reports
 from conductor.owners import reservations
 from conductor.queue import sends
 from screen import store
@@ -264,7 +264,7 @@ class ReportTests(Fixture):
 
 class ReservationTests(Fixture):
     def reservation(self, due, importance="normal", owner="main-one"):
-        room = rooms.owners_room(owner)
+        room = owners.owners_room(owner)
         folder = reservations.folder(self.runtime_root, room)
         folder.mkdir(parents=True, exist_ok=True)
         value = {"schemaVersion": 1, "id": team_messages.new_id("msg"), "room": room, "owner": owner,
@@ -287,7 +287,7 @@ class ReservationTests(Fixture):
         self.assertEqual([(row["id"], row["agent_id"]) for row in rows], [(reservations.DISPATCH_PREFIX + due["id"], "main-one")])
         self.assertEqual(rows[0]["text"], reservations.start_message(due))
         self.assertTrue(rows[0]["text"].startswith(reservations.MARKER + "\n{\"id\":"))
-        closed = {item["id"]: item for item in reservations.listing(self.runtime_root, rooms.owners_room("main-one"),
+        closed = {item["id"]: item for item in reservations.listing(self.runtime_root, owners.owners_room("main-one"),
                                                                     everything=True)}
         self.assertEqual((closed[due["id"]]["status"], closed[due["id"]]["closedBy"], closed[late["id"]]["status"]),
                          ("fired", "background", "skipped"))

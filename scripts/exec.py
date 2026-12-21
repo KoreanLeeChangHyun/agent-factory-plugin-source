@@ -22,7 +22,7 @@ from runs import host as run_host
 _runtime = run_host.populate(globals(), Path(__file__))
 _HostView = run_host.HostView
 # Commands that change no run state, or run before a runtime exists, publish no screen snapshot.
-SCREEN_SILENT = {"init", "location", "projects", "map-path", "rebind", "measure", "_standby", "_bootstrap"}
+SCREEN_SILENT = {"init", "location", "projects", "map-path", "rebind", "measure", "conversation-usage", "_standby", "_bootstrap"}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -112,6 +112,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "side-question":
             from execution.conversation import side_questions
             _runtime.emit(side_questions.ask(_runtime, args))
+            return 0
+        if args.command == "conversation-usage":
+            from execution.conversation import usage_report
+            _runtime.emit(usage_report.report(_runtime, args))
             return 0
         if args.command == "delete-task":
             from tasks import history as task_history

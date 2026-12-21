@@ -254,7 +254,7 @@ class DriverWaitTests(unittest.TestCase):
 
 class RosterIndexTests(unittest.TestCase):
     def setUp(self):
-        import domain_fixtures
+        import project_fixtures  # The loop fixtures dispatch into a registered project.
         self.agent_exec, self.agent_loop = base.load_modules()
         from conductor import team
         self.team = team
@@ -265,7 +265,7 @@ class RosterIndexTests(unittest.TestCase):
         patch = mock.patch.object(self.agent_loop, "AgentRuntime", return_value=self.runtime)
         patch.start()
         self.addCleanup(patch.stop)
-        domain_fixtures.place_workers(self.root, ("idx-worker", "idx-other"), name="index runtime")
+        project_fixtures.register(self.root)
         for name, agent in (("one", "idx-worker"), ("two", "idx-other")):
             request = self.root / f"{name}.md"
             request.write_text(f"Goal: {name}\n", encoding="utf-8")

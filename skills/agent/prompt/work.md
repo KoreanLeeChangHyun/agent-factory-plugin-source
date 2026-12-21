@@ -28,6 +28,10 @@
   `docs/artifact/<domain>/<filename>` (version in the filename; no nested directories).
   Keep execution records in runtime storage and disposable scratch in run/system
   temporary storage; remove scratch when done.
+- Deliver a standalone result the Human should see (HTML page, document, diagram, chart or
+  table, image, code) with `artifact_create` and each revision with `artifact_update`; the chat
+  shows it beside the conversation. Answer an artifact comment with `artifact_update --resolves`.
+  See [versioned artifacts](../../convention/references/artifacts.md#versioned-artifacts).
 - An image-generation tool may save its file outside the workspace (Codex under
   `~/.codex/generated_images/`); copy each image you deliver to the requested path, else
   `docs/artifact/<domain>/<filename>`, and report that path.

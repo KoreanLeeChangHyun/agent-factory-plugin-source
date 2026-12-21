@@ -1,5 +1,5 @@
 # Lint command, run from the checkout root (exits 0 on a clean tree):
-#   uv run --no-project --with "ruff>=0.16,<0.17" ruff check --no-cache
+#   uv run --no-project --with "ruff>=0.17,<0.18" ruff check --no-cache
 # In an environment installed from requirements.txt: python -m ruff check --no-cache
 # Never run `ruff check --fix` or `ruff format` here: fixes would delete intentional
 # re-exports and side-effect imports. Review every edit by hand.

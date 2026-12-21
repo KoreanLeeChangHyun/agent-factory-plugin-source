@@ -301,6 +301,34 @@ class AntigravityEventTests(unittest.TestCase):
         self.assertEqual((question["current"], question["recommendedValue"]), (1, "safe"))
         self.assertEqual(json.loads(events[-1]["item"]["text"])["resultText"], "Choose one.")
 
+    def test_goal_request_turn_question_reaches_the_card_without_raw_marker_text(self):
+        # Recorded shape (gemini-4-neon, Goal mode, 2026-12-21): the request turn asks through the marker, the /goal turn
+        # then waits on it with a needs-human-decision answer that does not repeat the marker.
+        marker = ('<agent-factory-interview-question>{"id":"interview-1-of-2","current":1,"total":2,'
+                  '"text":"Pick a route","options":[{"value":"safe","label":"Safe","pros":"Lower risk",'
+                  '"cons":"Slower"},{"value":"fast","label":"Fast","pros":"Quicker","cons":"Higher risk"}],'
+                  '"recommendedValue":"safe","yesNo":false}</agent-factory-interview-question>')
+        asked = {"status": "needs-human-decision", "resultText": marker + "\nChoose one."}
+        waiting = {"status": "needs-human-decision", "resultText": "Waiting for your choice."}
+        def result(answer):
+            return {"event": "result", "result": {"conversation_id": CONVERSATION, "status": "SUCCESS",
+                                                  "response": json.dumps(answer), "structured_output": answer}}
+        _, events = translate([INIT, step(1, "DONE", "agent_response", text_delta=json.dumps(asked)), result(asked),
+                               step(9, "DONE", "agent_response", text_delta=json.dumps(waiting)), result(waiting)],
+                              turns=["request", "goal"])
+        self.assertNotIn("agent-factory-interview-question",
+                         json.dumps([event for event in events if event["type"] == "native.commentary"]))
+        questions = [event["question"] for event in events if event["type"] == "interview.question"]
+        self.assertEqual([(question["id"], question["recommendedValue"]) for question in questions],
+                         [("interview-1-of-2", "safe")])
+        self.assertEqual(json.loads(events[-1]["item"]["text"])["resultText"], "Waiting for your choice.")
+        # A run that goes on to finish supersedes the earlier question.
+        done = {"status": "success", "resultText": "Done."}
+        _, events = translate([INIT, step(1, "DONE", "agent_response", text_delta=json.dumps(asked)), result(asked),
+                               step(9, "DONE", "agent_response", text_delta=json.dumps(done)), result(done)],
+                              turns=["request", "goal"])
+        self.assertNotIn("interview.question", [event["type"] for event in events])
+
     def test_recorded_tool_arguments_name_each_target(self):
         _, events = translate(RECORDED_TOOLS)
         started = {event["item"]["id"].rsplit(":", 1)[1]: event["item"] for event in events if event["type"] == "item.started"}
