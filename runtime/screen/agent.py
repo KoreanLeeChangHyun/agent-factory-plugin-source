@@ -11,7 +11,7 @@ worker with tasks). They are computed by `runs.actions` and `tasks.loop.commands
 
 Unit P10 adds the optional `queue`: the agent's inputs in the queue ledger (waiting, being sent, or failed to start),
 each with `actions.canWithdraw`, why they wait (`hold`) and the ids that leave next (`next`), computed by
-`conductor.queue.sends`, the functions `conductor_queue.py take` and `withdraw` check. It is present only while the
+`owners.queue.sends`, the functions `chat_queue.py take` and `withdraw` check. It is present only while the
 ledger lists something for the agent.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import Any, Iterator
 
 from contracts import screen as contract
 from contracts import status as run_status
-from conductor.queue import sends as queue_sends
+from owners.queue import sends as queue_sends
 from runs import actions
 from screen import events, store
 from storage.errors import ContractError

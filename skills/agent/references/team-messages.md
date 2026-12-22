@@ -81,14 +81,13 @@
 - Owners talk to each other one to one (Human decision 2026-12-20, message `435c57af`):
   `send --to OWNER_ID` keeps the message in the pair's direct room `dm-<hash>`, which both
   read with `dm --with OWNER_ID`; `dms` lists an owner's conversations.
-- The Human's `@이름` in an owner's chat names another owner and does only that (messages
-  `480306c6`, `e613610a`): `messages.py mention --agent FROM --to TO --actor human` keeps it
+- The Human's `@S003` in an owner's chat names the owner with that session number and does
+  only that (messages `480306c6`, `e613610a`, 2026-12-22): `messages.py mention --agent FROM --to TO --actor human` keeps it
   in the pair's direct room and queues it as the named owner's next input. Files are
   attached, never named with `@`.
-- The conductor, its owners' rooms (`owners-<primary>`) and owner numbers (`A01` …) were
-  removed (Human decision 2026-12-20, message `98f90619`). The Human still reads an old
-  owners' room with `room --room owners-<primary>`; nobody posts there, and `owners` shows the
-  recorded owner set read-only.
+- Owners' rooms (`owners-<primary>`) of earlier versions are read-only records. The Human still
+  reads one with `room --room owners-<primary>`; nobody posts there, and `owners` shows the recorded
+  owner set read-only.
 
 <a id="trust"></a>
 

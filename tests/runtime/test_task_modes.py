@@ -143,8 +143,8 @@ class PlanWorkTests(TaskModeTests):
                 with mock.patch.object(native, "inspect_capabilities", return_value=capabilities), mock.patch.object(runtime, "emit") as emit:
                     runtime.main(["capabilities", "--project-root", directory])
                 for operation in ("submit", "send"):
-                    # Hosts drop their own conductor-mode block only when the route instruction owns it.
-                    self.assertIs(emit.call_args.args[0][operation]["conductorGuidance"], True)
+                    # Hosts drop their own delegation-mode block only when the route instruction owns it.
+                    self.assertIs(emit.call_args.args[0][operation]["delegationGuidance"], True)
                     modes = emit.call_args.args[0][operation]["taskModes"]
                     self.assertIn("work", modes)
                     self.assertIn("work-verification", modes)
@@ -169,7 +169,7 @@ class PlanWorkTests(TaskModeTests):
         self.assertEqual(route_instruction("orchestrate", "work"), "")
 
     def test_orchestrate_route_owns_the_rules_hosts_no_longer_send(self):
-        # The extension omits its conductor-mode block for a runtime advertising conductorGuidance.
+        # The extension omits its delegation-mode block for a runtime advertising delegationGuidance.
         instruction = route_instruction("orchestrate", "main")
         for expected in ("A single-fact web lookup is one look when one search or one read of a known page answers it; "
                          "answer it with its source.",
@@ -224,7 +224,7 @@ class PlanWorkTests(TaskModeTests):
             self.assertNotIn(removed, instruction)
 
     def test_orchestrate_guidance_plans_and_follows_through(self):
-        # The conductor owns a delegated request until it is finished (Human decision 2026-11-01, message 05cc11d6).
+        # The owner owns a delegated request until it is finished (Human decision 2026-11-01, message 05cc11d6).
         instruction = route_instruction("orchestrate", "main")
         for expected in ("you own a delegated request until it is finished",
                          "One request may use several performers",

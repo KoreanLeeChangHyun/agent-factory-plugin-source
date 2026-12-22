@@ -86,7 +86,7 @@ class ProviderPolicyRuleTests(unittest.TestCase):
 
 
 class ProviderPolicySendTests(unittest.TestCase):
-    """`runs.submit` applies the policy for every caller: CLI, MCP tools, the conductor queue and the extension."""
+    """`runs.submit` applies the policy for every caller: CLI, MCP tools, the queue ledger and the extension."""
 
     def setUp(self):
         self.runtime = load_module()

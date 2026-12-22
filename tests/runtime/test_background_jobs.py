@@ -29,9 +29,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from conductor import owners, reports
-from conductor.owners import reservations
-from conductor.queue import sends
+import owners
+from owners import reports
+from owners import reservations
+from owners.queue import sends
 from screen import store
 from storage import paths as runtime_paths
 from storage import team_messages

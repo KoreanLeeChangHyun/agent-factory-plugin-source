@@ -1,5 +1,5 @@
-"""Old conductor records, read-only (사용자님 2026-12-20, message 98f90619: remove the conductor, keep its records
-readable).
+"""The removed conductor's records, read-only (사용자님 2026-12-20, message 98f90619: remove the conductor, keep its
+records readable). Its stored names come from `contracts.former_conductor`.
 
 The removed conductor wrote two project records in the runtime directory, and its owners' rooms:
 
@@ -8,9 +8,9 @@ The removed conductor wrote two project records in the runtime directory, and it
 - `owners.json`, the owner set: per owners' room (`owners-<primary>`) the owner numbers (`A01` …), labels, closed
   owners, the held `#N` target and the sessions that moved between chats (`joined`, `detached`), plus the project's
   display limit. An owners' room without an entry there still has its earlier `rooms/<room>/numbers.json`.
-- `rooms/owners-<primary>/`, the owners' room entries (`conductor.rooms.read`, `messages.py room --room …`).
+- `rooms/owners-<primary>/`, the owners' room entries (`owners.rooms.read`, `messages.py room --room …`).
 
-Nothing here writes, renames or deletes a record. The project snapshot keeps showing them under `conductor` and
+Nothing here writes, renames or deletes a record. The project snapshot keeps showing them under `formerConductor` and
 `owners` (`screen.project`), and `messages.py owners` prints the owner set; both carry `readOnly: true`.
 """
 from __future__ import annotations
@@ -19,17 +19,15 @@ import re
 from pathlib import Path
 from typing import Any
 
-from conductor.owners import OWNERS_PREFIX, owners_room
+from contracts.former_conductor import CHAT_TITLE, DEMOTED_CHAT_TITLE, DESIGNATION_FILE
+from owners import OWNERS_PREFIX, owners_room
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import AGENT_ID, safe_read_json
 
-DESIGNATION_FILE = "conductor.json"
 OWNERS_FILE = "owners.json"
 # Earlier per-room number files, read while a room has no owner set entry.
 NUMBERS_FILE = "numbers.json"
-CONDUCTOR_CHAT_TITLE = "지휘자"
-DEMOTED_CONDUCTOR_TITLE = "지휘자 (정리됨)"
 NUMBER = re.compile(r"^A\d{2,3}$")
 # A chat's sessions that moved: `joined` from elsewhere, `detached` own `-c<N>` sessions (agent → when).
 MEMBERSHIP = ("joined", "detached")
@@ -65,14 +63,14 @@ def read_designation(runtime_root: Path) -> dict[str, Any]:
 
 
 def designation(runtime_root: Path, agents_root: Path) -> dict[str, Any] | None:
-    """The project snapshot's `conductor`: the old designation, never on; None when no conductor was ever designated."""
+    """The project snapshot's `formerConductor`: the old designation, never on; None when no conductor was ever designated."""
     record = read_designation(runtime_root)
     if not record["chatId"] and not record["demoted"]:
         return None
     return {"readOnly": True, "enabled": False, "recordedEnabled": record["enabled"], "chatId": record["chatId"],
-            "agentId": record["agentId"], "title": CONDUCTOR_CHAT_TITLE, "designatedAt": record["designatedAt"],
+            "agentId": record["agentId"], "title": CHAT_TITLE, "designatedAt": record["designatedAt"],
             "started": bool(record["agentId"]) and messages.agent_exists(Path(agents_root), record["agentId"]),
-            "demoted": [{**item, "title": DEMOTED_CONDUCTOR_TITLE} for item in record["demoted"]]}
+            "demoted": [{**item, "title": DEMOTED_CHAT_TITLE} for item in record["demoted"]]}
 
 
 # -- owners.json ---------------------------------------------------------------------------------------------------------

@@ -26,13 +26,13 @@ RUN_TERMINAL = frozenset({COMPLETED, DECISION, FAILED, CANCELLED})
 RUN_FINISHED = RUN_TERMINAL | {RUNTIME_ERROR}
 # Ended with nothing left to answer. Applies to runs and loops alike; a decision is not ended while it is held.
 ENDED = frozenset({COMPLETED, FAILED, CANCELLED, RUNTIME_ERROR})
-# The three final outcomes of a delegation, a task stage, a team loop or a conductor attempt.
+# The three final outcomes of a delegation, a task stage, a team loop or an owner attempt.
 OUTCOMES = frozenset({COMPLETED, FAILED, CANCELLED})
 # Ended without success.
 UNSUCCESSFUL = frozenset({FAILED, CANCELLED})
 # Failed, by the work itself or by the runtime; a retry may follow.
 FAULTED = frozenset({FAILED, RUNTIME_ERROR})
-# Closed for good: completed, or stopped or closed by the Human (loops and conductor requests).
+# Closed for good: completed, or stopped or closed by the Human (loops and owner requests).
 CLOSED = frozenset({COMPLETED, CANCELLED})
 # A loop that stopped before completing: it waits for the Human, failed, or was cancelled.
 HALTED = frozenset({DECISION, RUNTIME_ERROR, FAILED, CANCELLED})

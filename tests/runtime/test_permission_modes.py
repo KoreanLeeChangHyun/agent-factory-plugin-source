@@ -190,7 +190,7 @@ class ClaudePermissionTests(unittest.TestCase):
             command, _ = claude.cli_command(session, state, PromptParts("fixed", "request"))
             self.assertIn("Bash(npm test)", command[command.index("--allowedTools") + 1].split(","))
 
-    def test_conductor_and_former_runs_keep_non_interactive_permissions(self):
+    def test_delegation_and_former_runs_keep_non_interactive_permissions(self):
         with tempfile.TemporaryDirectory() as root:
             state = runtime.create_run(project_root=Path(root), agent_id="claude-former", actor="main", request=b"test",
                                        session={"role": "main", "maxAttempts": 1})

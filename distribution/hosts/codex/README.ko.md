@@ -7,25 +7,24 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Agent Factory는 사용자가 주도하는 소프트웨어 개발·전달을 위한 Codex 플러그인입니다.
-지휘자 하나가 사용자와 대화하며 범위가 정해진 작업을 수행자에게 맡기고, 모든 보고를
+채팅마다 담당자가 사용자와 대화하며 직접 작업하거나 보조자에게 나눠 맡기고, 보조자의 모든 보고를
 요청한 내용과 대조하며, 프로젝트의 문서·계약·교훈을 관리합니다.
 
 ## 동작 방식
 
-![사용자는 지휘자와만 대화합니다. 지휘자가 수행요청서를 쓰면 수행자가 작업하고 수행보고서를 씁니다. 지휘자는 보고서를 완료 기준과 대조한 뒤 답합니다. 검증자는 요청할 때만 작업을 확인합니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
+![사용자는 담당자와 대화합니다. 맡길 작업은 담당자가 수행요청서를 쓰고, 보조자가 작업한 뒤 수행보고서를 씁니다. 담당자는 보고서를 완료 기준과 대조한 뒤 답합니다. 검증 보조자는 요청할 때만 작업을 확인합니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
 
-- **지휘자(Main).** 대화·계획·인터뷰·배정을 맡습니다. 기본(오케스트레이터 모드)에서는
-  변경과 조사를 모두 위임하고, 직접 모드에서는 직접 수행합니다.
-- **수행자(Work 프로필).** 열린 변경은 **전문가**(`work`), 이미 정해진 범위의 변경은
-  **작업자**(`workLight`), 읽기 전용 조사는 **탐색자**(`explore`), 문서는 **기록자**(`scribe`),
-  이미지 생성은 **도안자**(`designer`, OpenAI·Google 모델만)가 맡습니다.
-- **수행요청서와 수행보고서.** 수행요청서(목표·범위·완료 기준)가 수행자에게 전달되는
-  유일한 문서이고, 수행보고서는 결과·변경 경로·수행자의 자체 확인을 돌려줍니다.
-- **결과 대조.** 지휘자는 보고 전에 각 보고서를 완료 기준과 대조하고, 어긋나면 같은 작업으로 되돌립니다.
+- **담당자(Main).** 모든 채팅이 담당자입니다. 대화·계획·인터뷰를 맡고, 작은 작업은 직접 하며 큰 작업은
+  보조자에게 나눠 맡깁니다. 위임 모드에서는 변경과 넓은 조사를 모두 맡기고, 직접 모드에서는 전부 직접 할 수 있습니다.
+- **보조자(Work 프로필).** 열린 변경은 **개발**(`work`), 이미 정해진 범위의 변경은
+  **수정**(`workLight`), 읽기 전용 조사는 **탐색**(`explore`), 문서는 **문서**(`scribe`),
+  이미지 생성은 **이미지**(`designer`, OpenAI·Google 모델만) 보조자가 맡습니다.
+- **수행요청서와 수행보고서.** 요청서(목표·범위·완료 기준)가 보조자에게 전달되는
+  유일한 문서이고, 보고서는 결과·변경 경로·보조자의 자체 확인을 돌려줍니다.
+- **결과 대조.** 담당자는 보고 전에 각 보고서를 완료 기준과 대조하고, 어긋나면 같은 작업으로 되돌립니다.
 - **요청할 때만 검증.** 선택한 실행 방식이 요구할 때만 별도 Verification 에이전트가 작업을
   확인하며, 지적 사항은 통과할 때까지 Work로 돌아갑니다.
-- **도메인.** 모든 수행자는 이름 있는 작업 영역에 속하며, 같은 도메인의 후속 작업은
-  그 도메인의 수행자가 받습니다(`domains.py`).
+- **담당자끼리 대화.** 담당자는 서로 직접 대화하며, `@S003`처럼 세션 번호로 다른 담당자를 부릅니다.
 
 ## 핵심 기능
 
@@ -41,7 +40,7 @@ Agent Factory는 사용자가 주도하는 소프트웨어 개발·전달을 위
 
 ### 2. 계약 → 작업·검증 루프
 
-![계약과 루프: 지휘자가 버전이 있는 계약을 돌려주고, 전문가가 작업·보고하며, 검증자가 완료 기준으로 확인하고 지적 사항은 통과할 때까지 전문가에게 돌아갑니다. 지휘자는 계약 기록과 함께 보고합니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-loop.png)
+![계약과 루프: 담당자가 버전이 있는 계약을 돌려주고, 보조자가 작업·보고하며, 검증 보조자가 완료 기준으로 확인하고 지적 사항은 통과할 때까지 되돌아갑니다. 담당자는 계약 기록과 함께 보고합니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-loop.png)
 
 - 대화를 여섯 부분으로 된 작업 계약으로 정리합니다. **계약 정보**, **작업 고용**(에이전트 ID와 역할), **작업 목표**(작업 ID, 담당 에이전트, 완료 기준), **제약 조건**(작업 간 의존 관계 포함), **파일 구조**(작업 ID와 함께 추가·수정·삭제를 표시한 파일 트리), **작업 순서**(제약 조건에서 도출한 작업 단위 다이어그램)입니다.
 - 각 계약 버전 `docs/progress/<contract-id>/contract-v<N>.md`에 작업별 실행 기록(실행 ID, 에이전트, Work·Verification 상태, 근거)을 함께 남깁니다. 범위를 바꾸면 새 버전을 만들고 이전 버전은 보존합니다.
@@ -64,7 +63,7 @@ Agent Factory는 사용자가 주도하는 소프트웨어 개발·전달을 위
 
 ## VS Code 확장
 
-![Agent Factory VS Code 확장: 컨트롤센터가 도메인별 수행자와 한 실행의 수행보고서를 보여 줍니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-control-center.png)
+![Agent Factory VS Code 확장: 담당자 창이 담당자를 번호로 나누고 각 담당자의 요청과 보조자를 보여 줍니다.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-control-center.png)
 
 - 이 플러그인은 단독으로 설치하고 사용할 수 있으며, VS Code 확장은 선택 사항입니다.
 - Agent Factory VS Code 확장을 사용하려면 동일한 시맨틱 기본 버전의 플러그인이

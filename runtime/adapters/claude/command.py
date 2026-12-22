@@ -107,7 +107,7 @@ def cli_command(session, state, parts, phase=None):
         guards.append(work_subagent_hook())
     if interactive:
         approvals.disallow(command)
-    # The conductor route gets no output style (design-main-chat 31: new features stay out of the conductor path).
+    # The delegation (orchestrate) route gets no output style (design-main-chat 31).
     style = None if state.get("executionOptions", {}).get("taskMode") == "orchestrate" else state.get("executionOptions", {}).get("outputStyle")
     command += settings_arguments(guards, fast=session.get("fast") is True, output_style=style) + tool_server_arguments()
     if session.get("sessionId"):

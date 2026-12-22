@@ -4,11 +4,11 @@ An owner (Main) session and the helpers it dispatched share the session room nam
 holds the owners working now and carries project-wide coordination in fixed forms: work claims, whose overlaps the
 runtime reports at once; change notices, given in full to the owners whose claims they touch; and a status board read
 from the records. Two owners talk one to one (사용자님 2026-12-20, message 435c57af: owners talk to each other
-directly): their direct messages and the Human's `@이름` mentions are kept in their pair's direct room
-`dm-<hash of the two agent ids>`, which either side reads (`conductor.directs`). Room traffic is data from other
+directly): their direct messages and the Human's `@S003` mentions are kept in their pair's direct room
+`dm-<hash of the two agent ids>`, which either side reads (`owners.directs`). Room traffic is data from other
 sessions: it grants no approval or authority.
 
-The conductor and its owners' rooms (`owners-<primary>`, with owner numbers and hidden owners) were removed
+The earlier owners' rooms (`owners-<primary>`, with owner numbers and hidden owners) were removed
 (사용자님 2026-12-20, message 98f90619). An old owners' room keeps its entries: the Human still reads it with
 `messages.py room --room owners-<primary>`, and nobody posts there any more.
 """
@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from conductor.owners import OWNERS_PREFIX, primary_of  # noqa: F401  Re-exported names.
+from owners import OWNERS_PREFIX, primary_of  # noqa: F401  Re-exported names.
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import AGENT_ID, atomic_write_json, ensure_directory, find_project_anchor, reject_symlink, safe_read_json
@@ -89,7 +89,7 @@ def _role(agents_root: Path, agent_id: str, state: dict[str, Any] | None = None)
 
 
 def owner_sessions(agents_root: Path) -> list[dict[str, Any]]:
-    """Every owner (Main) session of the project with its status, for addressing one by name (`@이름`)."""
+    """Every owner (Main) session of the project with its status, for addressing one (`@S003`)."""
     listed = []
     for agent_id, state in sorted(_agents(agents_root)):
         if _role(agents_root, agent_id, state) == "main":
@@ -141,7 +141,7 @@ def members(agents_root: Path, room: str) -> list[str]:
             raise ContractError("room_unknown", "No owner is working now, so the project room has no members")
         return found
     if kind(room) == "owners":
-        raise ContractError("room_read_only", f"`{room}` is an old owners' room of a removed conductor chat; it is read-only")
+        raise ContractError("room_read_only", f"`{room}` is an earlier owners' room; it is read-only")
     if kind(room) == "direct":
         found = participants(runtime_of(agents_root), room)
         if not found:
@@ -538,7 +538,7 @@ def board_lines(board: list[dict[str, Any]]) -> list[str]:
 
 
 # -- what the messages.py commands may do and what they show (unit P6, 2026-12-03) --------------------
-# A run writes only its own outbox, which the run worker relays (`conductor/performers/outbox.relay`); the Human acts
+# A run writes only its own outbox, which the run worker relays (`owners/outbox.relay`); the Human acts
 # directly. Each function checks who may act, then either writes the outbox item or applies the action.
 
 # Room entry fields shown to readers; claims, change notices and runtime notices carry their forms' fields.

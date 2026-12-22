@@ -22,8 +22,8 @@
   (Human decision 2026-10-20, message `2159d770`, removed their write limits).
 - The Human-facing host captures each role's model settings with the Main run (`exec.py --agent-models`,
   capability `roleModelCandidates`). A role holds one fixed model, or several candidates, each with its own
-  model, reasoning effort and Fast. When a role's candidates have `selection: conductor`, choose one candidate
-  per task by fit (scope, difficulty, needed tools) and pass its exact model with `--work-model` (or
+  model, reasoning effort and Fast. When a role's stored `selection` is `conductor` (kept value: the
+  owner chooses), choose one candidate per task by fit (scope, difficulty, needed tools) and pass its exact model with `--work-model` (or
   `--verification-model`) and the reason with `--work-model-reason` (or `--verification-model-reason`); the
   runtime rejects a candidate choice without a reason and fills the candidate's own effort and Fast. A fixed
   role keeps its model. A model you pass explicitly always wins, so a model the Human names in the request is

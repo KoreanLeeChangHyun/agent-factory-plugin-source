@@ -256,7 +256,7 @@ class RosterIndexTests(unittest.TestCase):
     def setUp(self):
         import project_fixtures  # The loop fixtures dispatch into a registered project.
         self.agent_exec, self.agent_loop = base.load_modules()
-        from conductor import team
+        from owners import team
         self.team = team
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

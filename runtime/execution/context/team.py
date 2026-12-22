@@ -3,7 +3,7 @@
 The run worker is the unsandboxed side of every provider. While a run is live it relays the
 run's outbox (messages, memory entries and inbox-read marks the agent wrote into its own run
 directory) to the project runtime, and once more when the run ends; the relay itself is
-`conductor.performers.outbox`, reached through the runs host. Before each attempt it
+`owners.outbox`, reached through the runs host. Before each attempt it
 gives the agent its queued messages and the shared memory index. The same path serves Claude,
 Codex and Antigravity; no provider feature is required.
 """
@@ -196,8 +196,8 @@ def prepare(runtime, project_root: Path, state: dict[str, Any], attempt: int, pr
     try:
         if state.get("role") == "main":
             runtime_root, agents_root = roots(runtime, project_root)
-            # Rooms are the coordination layer (8, package `conductor`); execution reaches them through the runs host.
-            rooms = runtime.conductor_rooms
+            # Rooms are the coordination layer (8, package `owners`); execution reaches them through the runs host.
+            rooms = runtime.owner_rooms
             board = rooms.status(runtime_root, agents_root)
     except Exception as error:  # noqa: BLE001 - room context is auxiliary and must never block the run
         trace.exception(state, "team.rooms.failed", error, attempt=attempt)

@@ -10,12 +10,12 @@ distributions are generated from it and must not be edited directly.
 | `runtime/system/` | OS seams and process lifecycle: transport, containment, sandbox, Windows/macOS, pinned Archify renderer |
 | `runtime/execution/` | One agent turn: CLI, requested options, policy, prompts, images, usage, streaming, worktrees, Goal state, Interview events, document context, lesson capture and facts |
 | `runtime/tasks/` | Task modes, bindings, announcements, allocation and model recommendation (`model-affinity.json`), preparation, plan receipts, loop progress, task history, decisions, revisions, operation records and supervision, Work Units, integration checks and commits |
-| `runtime/conductor/` | Owner–helper coordination (the package keeps its old name): rooms, owner direct messages and mentions, claims, reservations, the SQLite queue ledger, Work Unit rules, the helper outbox relay, team roster, the control-center view and the read-only records of the removed conductor |
+| `runtime/owners/` | Owner–helper coordination: rooms, owner direct messages and mentions, claims, reservations, the SQLite queue ledger, Work Unit rules, the helper outbox relay, team roster, the control-center view and the read-only records of the removed conductor |
 | `runtime/hooks/` | Host `PreToolUse` hooks: the orchestrator guard and the Work sub-agent guard |
 | `runtime/contracts/` | Receipt and capability contracts and their preflight |
 | `runtime/runs/` | Run lifecycle: records, worker launch, attempts, and inspection/control commands |
 | `runtime/adapters/` | Provider adapters (`codex`, `claude`, `antigravity`) |
-| `scripts/` | Command entrypoints: `exec.py`, `loop.py`, `conductor_queue.py`, `messages.py`, `coordination.py`, `commit.py`, `operation_records.py`, `lessons.py`, `evidence.py` (screen captures and check baselines), `archify.py` and the document tools |
+| `scripts/` | Command entrypoints: `exec.py`, `loop.py`, `chat_queue.py`, `messages.py`, `coordination.py`, `commit.py`, `operation_records.py`, `lessons.py`, `evidence.py` (screen captures and check baselines), `archify.py` and the document tools |
 | `distribution/package.json` | Shared name, version, description and host repositories |
 | `distribution/hosts/<host>/` | Host-only manifests and README templates |
 | `distribution/port.py` | Generator for every host distribution |
@@ -26,7 +26,7 @@ distributions are generated from it and must not be edited directly.
 
 ## Runtime architecture
 
-![You talk only to the Conductor. It writes a work request; performers carry it out and write a work report; the Conductor compares the report with the Done criteria before it answers you. A Verifier checks the work only when you ask.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
+![You talk to an owner. For delegated work it writes a work request; helpers carry it out and write a work report; the owner compares the report with the Done criteria before it answers you. A verification helper checks the work only when you ask.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
 
 The owner–helper flow above runs on these layers. Entry scripts parse commands;
 everything below them is shared by every host distribution.
@@ -35,8 +35,8 @@ everything below them is shared by every host distribution.
 flowchart TB
   accTitle: Plugin runtime layers
   accDescr: Command scripts call the coordination, task and run layers. Runs execute one agent turn through the execution layer and a provider adapter, which starts the Codex, Claude Code or Antigravity CLI. Storage and system seams sit under every layer, and contracts define receipts and capabilities.
-  S["scripts/<br/>exec.py · loop.py · messages.py · conductor_queue.py · lessons.py · archify.py"]
-  C["runtime/conductor/<br/>rooms · queue ledger · reservations · team roster"]
+  S["scripts/<br/>exec.py · loop.py · messages.py · chat_queue.py · lessons.py · archify.py"]
+  C["runtime/owners/<br/>rooms · queue ledger · reservations · team roster"]
   T["runtime/tasks/<br/>modes · allocation · loops · decisions · Work Units"]
   R["runtime/runs/<br/>run records · worker launch · attempts"]
   E["runtime/execution/<br/>one agent turn · prompts · usage · lesson facts"]

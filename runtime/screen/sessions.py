@@ -11,7 +11,7 @@ starts one process per refresh instead of one per session. Each entry carries:
   person's first question from them as it titles the conversation list; a request that is no question (a background
   notification) is skipped there, so the first few are given rather than one.
 - `workingHelpers`: how many of the session's helpers (the project snapshot's `helpers`) have a running run.
-- `joinedChat`: when the session joined a conductor chat as its owner (the owner set's `joined`), that chat's primary
+- `joinedChat`: when the session joined another chat (the recorded owner set's `joined`), that chat's primary
   session.
 
 Each entry carries its `revision` (a digest of the entry), and the list its own (`revision`, of every entry's in order).
@@ -184,7 +184,7 @@ def _helpers(document: dict[str, Any]) -> dict[str, Any]:
 
 
 def _joined(document: dict[str, Any]) -> dict[str, str]:
-    """Each session that joined a conductor chat as its owner, with that chat's primary session (`owners.chats`)."""
+    """Each session that joined another chat as its owner, with that chat's primary session (`owners.chats`)."""
     owners = document.get("owners") if isinstance(document.get("owners"), dict) else {}
     chats = owners.get("chats") if isinstance(owners.get("chats"), list) else []
     return {agent_id: chat["primary"] for chat in chats if isinstance(chat, dict) and isinstance(chat.get("primary"), str)

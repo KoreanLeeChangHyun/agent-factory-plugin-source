@@ -3,7 +3,7 @@
 The loop engine (`tasks/loop/`) is a set of functions that take the host first and read every engine name
 through it at call time: other engine functions (`host.reconcile_loop`), tunables
 (`host.INTEGRATION_WAIT_ATTEMPTS`), the exec client class (`host.AgentRuntime`), the runs host (`host.runs`)
-and the conductor services (`host.team`, `host.control_center`). `populate(namespace, ...)` fills one module's
+and the owner services (`host.team`, `host.control_center`). `populate(namespace, ...)` fills one module's
 globals with these names, bound to a live view of that namespace, so a name patched on that module is observed
 by the whole engine, as with the runs host (`runs/host.py`).
 
@@ -169,7 +169,7 @@ def populate(namespace: dict[str, Any], *, runs: Any, services: dict[str, Any], 
     """Fill `namespace` (a module's globals) with the loop engine and return its live view.
 
     - `runs`: the runs host the engine reads exec-layer names from (`runs.host.create()`); stored as `runs`.
-    - `services`: the conductor services `team` and `control_center`, as modules or module names, and optionally
+    - `services`: the owner services `team` and `control_center`, as modules or module names, and optionally
       `screen` (`screen.publish`), which rewrites the screen snapshots after each loop state write. The tasks
       layer may not import them, so the caller supplies them; names are imported on first use.
     - `script`: the loop.py a driver runs (`LOOP_SCRIPT`).

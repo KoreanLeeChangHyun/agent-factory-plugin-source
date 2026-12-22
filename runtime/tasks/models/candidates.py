@@ -1,8 +1,8 @@
 """Resolve a delegated role's model from the Human's registered candidates.
 
 The Human-facing host captures each role's settings with the Main run (`executionOptions.agentModels`). A role holds
-one model as before, or several candidates, each with its own model, reasoning effort and Fast. With `selection:
-"conductor"` Main chooses one candidate per task and states why; otherwise the role's own model is fixed. An explicit
+one model as before, or several candidates, each with its own model, reasoning effort and Fast. With the stored
+`selection` value `OWNER_CHOOSES` Main chooses one candidate per task and states why; otherwise the role's own model is fixed. An explicit
 model Main passes always wins, so a model the Human names in a request is kept. The record is selection evidence
 stored with the loop; it grants no authority and changes no permission or Verification requirement.
 
@@ -13,10 +13,11 @@ SVG, Canvas or CSS code needs no image tool.
 from __future__ import annotations
 
 from adapters import catalog
+from contracts.former_conductor import OWNER_CHOOSES
 
 ROLES = ("work", "workLight", "verification", "explore", "scribe", "designer")
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
-SELECTIONS = ("fixed", "conductor")
+SELECTIONS = ("fixed", OWNER_CHOOSES)
 IMAGE_NEEDS = ("image-tool", "code-drawing", "none")
 # Explorer and Scribe use the Worker's settings until they have their own; the Worker uses the Expert's. The Designer has
 # no fallback: the Worker or Expert may be an Anthropic model, which has no image generator. One table: adapters.catalog.
@@ -57,7 +58,7 @@ def validate(models):
         selection = value.get("selection")
         base = _setting({key: item for key, item in value.items() if key not in ("candidates", "selection")}, role)
         if selection is not None and selection not in SELECTIONS:
-            raise ValueError(role + " selection must be fixed or conductor")
+            raise ValueError(role + " selection must be " + " or ".join(SELECTIONS))
         if candidates is not None:
             if not isinstance(candidates, list):
                 raise ValueError(role + " candidates must be a list")
@@ -98,9 +99,9 @@ def resolve(captured, role, *, explicit=None, reason=None, image_need=None):
     fixed = {key: setting[key] for key in ("model", "reasoningEffort", "fast") if setting and setting.get(key) is not None}
     if setting and not candidates and fixed.get("model"):
         candidates = [dict(fixed)]
-    choosing = bool(setting) and setting.get("selection") == "conductor" and len(candidates) > 1
+    choosing = bool(setting) and setting.get("selection") == OWNER_CHOOSES and len(candidates) > 1
     record = {"role": role, "settingRole": source_role, "candidates": [dict(item) for item in candidates],
-              "selection": "conductor" if choosing else "fixed", "source": None, "selected": None,
+              "selection": OWNER_CHOOSES if choosing else "fixed", "source": None, "selected": None,
               "inCandidates": None, "reason": reason, "warnings": []}
     by_model = {item["model"]: item for item in candidates}
     if explicit.get("model"):
@@ -115,7 +116,7 @@ def resolve(captured, role, *, explicit=None, reason=None, image_need=None):
     elif choosing:
         # Main did not choose: the first registered candidate (the Human's default) applies, recorded as such.
         record.update(source="first-candidate", selected=dict(candidates[0]), inCandidates=True)
-        record["warnings"].append("conductor did not choose among the registered candidates; the first candidate applied")
+        record["warnings"].append("the owner did not choose among the registered candidates; the first candidate applied")
     elif fixed.get("model"):
         record.update(source="human-fixed", selected=dict(fixed), inCandidates=True)
     else:

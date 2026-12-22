@@ -708,7 +708,7 @@ class AgentLoopContractTests(unittest.TestCase):
     def test_task_assignees_preserve_loop_owner_and_revision_sessions(self):
         self.assign_second_task()
         started = self.start()
-        from conductor import control_center
+        from owners import control_center
         def read_record(agent, run_id):
             run = self.runtime.runs[(agent, run_id)]
             return {**run, "taskBinding": run["dispatchTuple"]["taskBinding"]}
@@ -2206,7 +2206,7 @@ class AgentLoopContractTests(unittest.TestCase):
         saved = self.agent_exec.safe_read_json(Path(ended["statePath"]))
         self.assertEqual(len(saved["userRevisions"]), 2)
         self.assertEqual(len(saved["dispatchHistory"]), 3)
-        from conductor import team
+        from owners import team
         history = team.history(self.agent_exec, self.root, "work-agent")
         self.assertEqual(len(history["tasks"]), 1)
         task = history["tasks"][0]
@@ -2353,7 +2353,7 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual(self.runtime.dispatches[-1]["operation"], "send")
 
     def test_failed_user_revision_is_one_failed_task_and_keeps_original_success(self):
-        from conductor import team
+        from owners import team
         state = self.start(["--task-mode", "work", "--receipt-recovery", "manual"])
         original = state["latestWorkRunId"]
         self.runtime.complete_work("work-agent", original)

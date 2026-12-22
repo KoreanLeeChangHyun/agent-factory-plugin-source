@@ -1,6 +1,6 @@
 """The runs host: the namespace that runtime functions receive as `runtime`.
 
-Runs-layer functions (and the task, loop and conductor services built on them) take a host as their first
+Runs-layer functions (and the task, loop and owner services built on them) take a host as their first
 argument and read every shared name from it as `runtime.<name>` at call time. A host is the namespace of one
 module: `populate(namespace, script)` fills it with the names below and binds the domain functions to a live
 view of that same namespace. So a name patched on that module is observed by every function bound there.
@@ -121,12 +121,12 @@ LAZY_MODULES = {
     "task_model_candidates": "tasks.models.candidates",
     "task_model_settings": "tasks.models.settings",
     # The queue ledger (layer 8): a refused send of a queue batch is recorded there (refactoring unit P10, K2).
-    "queue_sends": "conductor.queue.sends",
+    "queue_sends": "owners.queue.sends",
     # Team context of a run (execution/context/team.py): the project rooms and the outbox relay (layer 8, unit P5).
-    "conductor_rooms": "conductor.rooms",
-    "performer_outbox": "conductor.performers.outbox",
+    "owner_rooms": "owners.rooms",
+    "performer_outbox": "owners.outbox",
     # Work Unit rules (layer 8) for `exec.py worktree`: branch name, check, merge preview, default-branch evidence (unit P15).
-    "work_units": "conductor.work_units",
+    "work_units": "owners.work_units",
     # Screen snapshots (layer 9): entry points publish what their state writes marked (refactoring unit P8).
     "screen_publish": "screen.publish",
 }

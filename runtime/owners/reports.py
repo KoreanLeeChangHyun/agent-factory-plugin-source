@@ -3,7 +3,7 @@
 The extension host decided which finished work to report to the owner session, wrote the report text and dispatch ID,
 and kept the delivery record in its workspace state (`chat-panel-manager.ts` `reportWorkflowResults`,
 `continueBackgroundWork`). The plugin now decides and puts each report on the queue ledger
-(`conductor.queue.sends`) for the session that dispatched the work; the ledger holds it while that session runs,
+(`owners.queue.sends`) for the session that dispatched the work; the ledger holds it while that session runs,
 answers or applies a Goal control, and the take that sends it uses the ledger's batch dispatch ID.
 
 - workflow report: a loop that is no longer `active`, whose parent Main run belongs to its session's current
@@ -32,9 +32,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from conductor import rooms
-from conductor.owners import reservations
-from conductor.queue import sends as queue_sends
+from owners import rooms
+from owners import reservations
+from owners.queue import sends as queue_sends
 from contracts import status as run_status
 from storage import screen_changes
 from storage.errors import ContractError

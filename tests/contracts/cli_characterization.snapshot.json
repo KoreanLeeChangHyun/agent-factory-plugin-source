@@ -1,5 +1,5 @@
 {
- "30 finish: conductor_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"bad id\", \"text\": \"x\"}}": {
+ "30 finish: chat_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"bad id\", \"text\": \"x\"}}": {
   "exit": 2,
   "shape": {
    "error": {
@@ -10,7 +10,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "30 finish: conductor_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"dispatch-u30\", \"messageId\": \"m-u30\", \"text\": \"hello\"}}": {
+ "30 finish: chat_queue.py enqueue-take --agent main-one --input-json {{\"dispatchId\": \"dispatch-u30\", \"messageId\": \"m-u30\", \"text\": \"hello\"}}": {
   "exit": 0,
   "shape": {
    "agentId": "<str>",
@@ -723,7 +723,7 @@
    "workingDirectory": "<str>"
   }
  },
- "P10 queue: conductor_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-p10\", \"messageId\": \"m-p10\", \"text\": \"hello\", \"execution\": {{\"model\": \"m\"}}}}": {
+ "P10 queue: chat_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-p10\", \"messageId\": \"m-p10\", \"text\": \"hello\", \"execution\": {{\"model\": \"m\"}}}}": {
   "exit": 0,
   "shape": {
    "acceptedAt": "<number>",
@@ -744,7 +744,7 @@
    "updatedAt": "<number>"
   }
  },
- "P10 queue: conductor_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-queue-x\", \"text\": \"x\"}}": {
+ "P10 queue: chat_queue.py enqueue --agent main-one --input-json {{\"dispatchId\": \"dispatch-queue-x\", \"text\": \"x\"}}": {
   "exit": 2,
   "shape": {
    "error": {
@@ -755,7 +755,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "P10 queue: conductor_queue.py queue --agent main-one": {
+ "P10 queue: chat_queue.py queue --agent main-one": {
   "exit": 0,
   "shape": {
    "agentId": "<str>",
@@ -790,7 +790,7 @@
    "revision": "<number>"
   }
  },
- "P10 queue: conductor_queue.py requests": {
+ "P10 queue: chat_queue.py requests": {
   "exit": 0,
   "shape": {
    "kind": "queue-requests",
@@ -809,7 +809,7 @@
    }
   }
  },
- "P10 queue: conductor_queue.py start-failed --agent main-one --dispatch-id dispatch-queue-missing --code provider_unavailable": {
+ "P10 queue: chat_queue.py start-failed --agent main-one --dispatch-id dispatch-queue-missing --code provider_unavailable": {
   "exit": 0,
   "shape": {
    "agentId": "<str>",
@@ -819,7 +819,7 @@
    "retained": false
   }
  },
- "P10 queue: conductor_queue.py take --agent main-one": {
+ "P10 queue: chat_queue.py take --agent main-one": {
   "exit": 0,
   "shape": {
    "agentId": "<str>",
@@ -847,7 +847,7 @@
    "recovered": false
   }
  },
- "P10 queue: conductor_queue.py withdraw --agent main-one --item-id m-missing": {
+ "P10 queue: chat_queue.py withdraw --agent main-one --item-id m-missing": {
   "exit": 2,
   "shape": {
    "error": {
@@ -858,7 +858,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "P10 queue: conductor_queue.py withdraw --agent main-one --item-id m-p10": {
+ "P10 queue: chat_queue.py withdraw --agent main-one --item-id m-p10": {
   "exit": 2,
   "shape": {
    "error": {
@@ -1533,7 +1533,6 @@
    "path": "<str>",
    "schemaVersion": 1,
    "snapshot": {
-    "conductors": [],
     "features": {
      "<list of>": "<str>"
     },
@@ -1558,7 +1557,8 @@
     },
     "revision": "<number>",
     "schemaVersion": 1,
-    "workflows": []
+    "workflows": [],
+    "workingOwners": []
    },
    "stale": false
   }
@@ -2609,7 +2609,6 @@
    "path": "<str>",
    "schemaVersion": 1,
    "snapshot": {
-    "conductors": [],
     "features": {
      "<list of>": "<str>"
     },
@@ -2621,7 +2620,8 @@
     "projectId": "<str>",
     "revision": "<number>",
     "schemaVersion": 1,
-    "workflows": []
+    "workflows": [],
+    "workingOwners": []
    },
    "stale": false
   }
@@ -2667,7 +2667,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "conductor removal: conductor_queue.py designation": {
+ "former records: chat_queue.py designation": {
   "exit": 2,
   "shape": {
    "error": {
@@ -2678,7 +2678,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "conductor removal: messages.py mention --agent main-one --to main-one --message x --actor human": {
+ "former records: messages.py mention --agent main-one --to main-one --message x --actor human": {
   "exit": 1,
   "shape": {
    "error": {
@@ -2689,7 +2689,7 @@
    "schemaVersion": "0.1.0"
   }
  },
- "conductor removal: messages.py owners": {
+ "former records: messages.py owners": {
   "exit": 0,
   "shape": {
    "command": "owners",
@@ -2698,7 +2698,7 @@
    "schemaVersion": 1
   }
  },
- "conductor removal: screen.py show --kind project": {
+ "former records: screen.py show --kind project": {
   "exit": 0,
   "shape": {
    "compatibility": "<str>",
@@ -2706,7 +2706,6 @@
    "path": "<str>",
    "schemaVersion": 1,
    "snapshot": {
-    "conductors": [],
     "features": {
      "<list of>": "<str>"
     },
@@ -2731,7 +2730,8 @@
     },
     "revision": "<number>",
     "schemaVersion": 1,
-    "workflows": []
+    "workflows": [],
+    "workingOwners": []
    },
    "stale": false
   }

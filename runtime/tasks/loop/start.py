@@ -29,7 +29,7 @@ def start_loop(host, args: argparse.Namespace) -> dict[str, Any]:
 def resolve_role_models(host, args, root, document, parent) -> dict[str, Any]:
     """Apply the Human's registered role models captured with the Main run (host --agent-models).
 
-    A role with several candidates and `selection: conductor` takes the candidate Main passes with its reason; a fixed
+    A role with several candidates and the stored `selection` `contracts.former_conductor.OWNER_CHOOSES` takes the candidate Main passes with its reason; a fixed
     role takes its own model; an explicit model Main passes always wins. Unset effort and Fast come from the chosen
     candidate. The records are kept with the loop as selection evidence; they change no permission or route.
     """

@@ -43,16 +43,16 @@ Required: `--id ID`
 Required: `--room ROOM`, `--id ID`, `--status {fired,skipped}`
 - `--actor {human}`: Required: only the Human's chat records this
 
-## `owners`: Show the owner set a removed conductor recorded: per conductor chat its owners' numbers, labels and closed owners (read-only)
+## `owners`: Show the owner set an earlier version recorded: per chat its owners' numbers, labels and closed owners (read-only)
 
-## `mention`: Human only: the @이름 mention written in one owner's chat to another owner; kept in both owners' direct conversation and queued as the named owner's next input
+## `mention`: Human only: the @S003 mention written in one owner's chat to another owner; kept in both owners' direct conversation and queued as the named owner's next input
 Required: `--agent AGENT`, `--to TO`
 One of: `--message` | `--message-file`
 - `--message MESSAGE`: Mention text
 - `--message-file MESSAGE_FILE`: UTF-8 file holding the mention text
 - `--message-id MESSAGE_ID`: The mention's message id (msg-…); the same id records and queues it once
-- `--attachments-json ATTACHMENTS_JSON`: JSON list of attachments, as for conductor_queue.py enqueue
-- `--execution-json EXECUTION_JSON`: JSON object of execution options, as for conductor_queue.py enqueue
+- `--attachments-json ATTACHMENTS_JSON`: JSON list of attachments, as for chat_queue.py enqueue
+- `--execution-json EXECUTION_JSON`: JSON object of execution options, as for chat_queue.py enqueue
 - `--actor {human}`: Required: only the Human mentions
 
 ## `rooms`: Human only: list the project's rooms with entry counts

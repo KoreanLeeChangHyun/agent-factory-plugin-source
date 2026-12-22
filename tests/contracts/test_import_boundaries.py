@@ -26,7 +26,9 @@ SIZE_LIMIT = 800
 # `documents` holds the document scripts' logic (migration unit P3); higher-layer services (lesson capture) are passed in.
 # `screen` writes the screen snapshots (unit P8); lower layers reach it only through change marks and host services.
 RANKS = {"system": 0, "storage": 1, "contracts": 2, "hooks": 3, "documents": 3, "execution": 4, "adapters": 5,
-         "runs": 6, "tasks": 7, "conductor": 8, "screen": 9}
+         "runs": 6, "tasks": 7, "owners": 8, "screen": 9,
+         # Only the old import names of `owners`, for processes started before it moved.
+         "conductor": 8}
 STATUSES = {"completed", "failed", "cancelled", "needs-human-decision", "runtime-error"}
 # The one home of the run and loop status vocabulary (migration unit P0).
 STATUS_HOME = "runtime/contracts/status.py"
@@ -169,36 +171,36 @@ class ImportBoundaryTests(unittest.TestCase):
         self.assertEqual(errors, [], "\n".join(errors))
 
     def test_rules_catch_each_violation_kind(self):
-        current = {"imports": ["runtime/storage/a.py -> conductor.rooms"], "scriptImports": [], "privateImports": [],
+        current = {"imports": ["runtime/storage/a.py -> owners.rooms"], "scriptImports": [], "privateImports": [],
                    "statusSets": [], "sizes": {"runtime/x.py": 900}}
         errors, _ = compare(current, {"imports": [], "sizes": {}})
-        self.assertIn("new imports violation: runtime/storage/a.py -> conductor.rooms", errors)
+        self.assertIn("new imports violation: runtime/storage/a.py -> owners.rooms", errors)
         self.assertIn("new oversized file: runtime/x.py has 900 lines (limit 800)", errors)
         errors, notes = compare({**current, "imports": [], "sizes": {"runtime/x.py": 850}},
-                                {"imports": ["runtime/storage/a.py -> conductor.rooms"], "sizes": {"runtime/x.py": 900}})
-        self.assertEqual(errors, ["fixed imports entry still recorded (run --update): runtime/storage/a.py -> conductor.rooms"])
+                                {"imports": ["runtime/storage/a.py -> owners.rooms"], "sizes": {"runtime/x.py": 900}})
+        self.assertEqual(errors, ["fixed imports entry still recorded (run --update): runtime/storage/a.py -> owners.rooms"])
         self.assertEqual(len(notes), 1)
         errors, _ = compare({**current, "imports": [], "sizes": {"runtime/x.py": 901}}, {"sizes": {"runtime/x.py": 900}})
         self.assertEqual(errors, ["oversized file grew: runtime/x.py has 901 lines (recorded ceiling 900)"])
 
     def test_layout_rules_catch_each_finding_kind(self):
-        self.assertTrue(known_place("runtime/conductor/queue/store.py"))
+        self.assertTrue(known_place("runtime/owners/queue/store.py"))
         self.assertTrue(known_place("runtime/adapters/codex/transport/rpc.py"))
         self.assertFalse(known_place("runtime/adapters/codex/transport/rpc/frames.py"))
         self.assertFalse(known_place("runtime/widgets/a.py"))
         self.assertFalse(known_place("runtime/a.py"))
-        self.assertFalse(known_place("runtime/conductor/Queue/a.py"))
+        self.assertFalse(known_place("runtime/owners/Queue/a.py"))
         self.assertFalse(known_place("scripts/tools/a.py"))
         self.assertFalse(known_place("skills/tool/run.py"))
-        self.assertFalse(known_place("tests/runtime/conductor/test_a.py"))
+        self.assertFalse(known_place("tests/runtime/owners/test_a.py"))
         modules = [f"runtime/tasks/m{index}.py" for index in range(13)]
-        found = inspect_layout(["runtime/conductor/__init__.py", "runtime/conductor/queue_a.py", "runtime/conductor/queue_b.py",
-                                "runtime/conductor/queue_c.py", "runtime/screen/x/a.py", "tests/runtime/test_queue_a.py",
+        found = inspect_layout(["runtime/owners/__init__.py", "runtime/owners/queue_a.py", "runtime/owners/queue_b.py",
+                                "runtime/owners/queue_c.py", "runtime/screen/x/a.py", "tests/runtime/test_queue_a.py",
                                 "tests/runtime/test_queue_b.py", "tests/runtime/test_queue_c.py", "runtime/tasks/__init__.py",
                                 *modules])
         self.assertEqual(found["strayFiles"], [])
         self.assertEqual(found["missingEntries"], ["runtime/screen/x"])
-        self.assertEqual(found["prefixGroups"], {"runtime/conductor/queue_*": 3})
+        self.assertEqual(found["prefixGroups"], {"runtime/owners/queue_*": 3})
         self.assertEqual(found["crowdedDirs"], {"runtime/tasks": 13})
         errors, _ = compare({"prefixGroups": {"runtime/c/q_*": 3}}, {})
         self.assertEqual(errors, ["new prefixed-sibling group (make it a package): runtime/c/q_* has 3 modules (groups start at 3)"])

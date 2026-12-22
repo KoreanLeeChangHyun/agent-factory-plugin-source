@@ -27,7 +27,7 @@ HOOK_COMMAND = shlex.quote(sys.executable or "python3") + " -S " + shlex.quote(o
 LIMIT = 9000
 SUMMARY_CHARS = 200
 TAG = "agent-factory-messages"
-# Project room entries in fixed forms, named so a conductor tells a claim overlap from an ordinary post.
+# Project room entries in fixed forms, named so an owner tells a claim overlap from an ordinary post.
 FORMS = {"claim": "work claim", "change": "change notice", "conflict": "claim conflict", "signal": "domain boundary signal"}
 
 

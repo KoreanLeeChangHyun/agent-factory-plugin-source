@@ -2307,7 +2307,7 @@
       "type": "string"
      },
      "role": {
-      "description": "Session role (conductor for the owner, the name records keep; work; verification) or Work profile",
+      "description": "Session role (owner, work, verification) or Work profile",
       "type": "string"
      },
      "session_id": {

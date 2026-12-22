@@ -30,7 +30,7 @@ class CandidateResolutionTests(unittest.TestCase):
         # Chat inference rows pass unchanged; they are not delegated roles.
         self.assertEqual(model_candidates.validate({"router": {"model": "gpt-6-luna"}})["router"], {"model": "gpt-6-luna"})
 
-    def test_conductor_choice_keeps_the_candidates_own_effort_and_fast(self):
+    def test_owner_choice_keeps_the_candidates_own_effort_and_fast(self):
         record = model_candidates.resolve(CANDIDATES, "work", explicit={"model": "gpt-6.1-sol"}, reason="small focused change")
         self.assertEqual((record["source"], record["selected"], record["reason"], record["inCandidates"]),
                          ("explicit", {"model": "gpt-6.1-sol", "reasoningEffort": "medium", "fast": True}, "small focused change", True))

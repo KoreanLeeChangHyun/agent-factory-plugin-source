@@ -200,7 +200,7 @@ def planning_phases(state):
 
 
 def chat_mode(state):
-    """The chat's permission mode (design-main-chat 26.3); the conductor keeps its own permissions."""
+    """The chat's permission mode (design-main-chat 26.3); the delegation route keeps its own permissions."""
     options = state.get("executionOptions", {})
     return None if options.get("taskMode") == "orchestrate" else permissions.mode_of(options)
 

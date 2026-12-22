@@ -1,7 +1,7 @@
 """The queue ledger: every chat input waits here until a run takes it (refactoring unit P10: K1, K2, K5, K11, K31, O3).
 
 The rules lived in the extension host's memory (`PrimaryQueue`, `batchBoundary`, `takeQueuedSend`, the start-failure
-judgement and the request ledger). They are kept here, in the project's queue SQLite file (`conductor-queue.sqlite3`,
+judgement and the request ledger). They are kept here, in the project's queue SQLite file (`contracts.former_conductor.LEDGER_FILE`,
 the name older records use), so every window and the CLI read one record: one row per input, addressed to the owner or
 helper whose run will carry it.
 
@@ -40,7 +40,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
-from contracts import actions as contract
+from contracts import actions as contract, former_conductor
 from contracts import status as run_status
 from runs import actions as run_actions
 from storage import paths as runtime_paths
@@ -48,8 +48,8 @@ from storage import screen_changes
 from storage.errors import ContractError
 from storage.files import AGENT_ID
 
-# The ledger file; the name is kept from the removed conductor queue so existing ledgers keep their inputs.
-FILE_NAME = "conductor-queue.sqlite3"
+# The ledger file keeps its earlier name, so existing ledgers keep their inputs.
+FILE_NAME = former_conductor.LEDGER_FILE
 DISPATCH_PREFIX = "dispatch-queue-"
 STATUSES = ("queued", "dispatching", "started", "failed", "withdrawn")
 # Inputs a screen lists: still waiting, or failed and not dismissed.
@@ -96,7 +96,7 @@ def retry_delay(offers: int) -> float:
 
 
 def database_path(project_root, *, runtime_home=None, project_id=None) -> Path:
-    """The project's queue file. Its name is kept from the removed conductor queue, so existing ledgers stay in use."""
+    """The project's queue file. It keeps its earlier name, so existing ledgers stay in use."""
     binding = runtime_paths.resolve(project_root, home=runtime_home, project_id=project_id)
     runtime_paths.require_ready(binding)
     if not binding["registered"]:

@@ -218,7 +218,7 @@ def project_loop(agents_root, loop_path, failure_class=None):
             run, receipt = _bound_run(agents_root, agent, run_id, task_id, workflow.get("id"), role)
             found[role] = {"agentId": agent, "runId": run_id, "run": run, "receipt": receipt}
             if run is not None and run.get("status") in RUN_TERMINAL:
-                # A run-end fact sheet; the conductor's supervision verdict is not recorded yet.
+                # A run-end fact sheet; the owner's supervision verdict is not recorded yet.
                 receipt = receipt or {}
                 addressed = receipt.get("verifiedRequestHash") or receipt.get("requestHash")
                 observations.append({
@@ -259,7 +259,7 @@ def project_loop(agents_root, loop_path, failure_class=None):
                       "writeScopeReason": allocation.get("writeScopeReason"),
                       "documentPaths": copy.deepcopy(task.get("documentPaths"))},
             "route": route, "workProfile": execution.get("workProfile"),
-            "sessions": {"conductor": owner,
+            "sessions": {"owner": owner,
                          **{role: {"agentId": found[role]["agentId"], "runId": found[role]["runId"],
                                    "model": ((found[role]["run"] or {}).get("executionOptions") or {}).get("model")}
                             if found[role]["agentId"] else None for role in found}},

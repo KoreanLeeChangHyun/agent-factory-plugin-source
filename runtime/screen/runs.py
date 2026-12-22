@@ -18,7 +18,7 @@ plugin now prints what it read from them (`screen.py runs`, `screen.py find-runs
   it waits (every session and run state write leaves one, `storage.screen_changes`).
 
 `screen.py find-runs` finds the runs whose requests carry a message reference (`--message`, the queue's older
-identities) or continue a conductor run as its engine report (`--report-parent`), among the Main sessions of one chat
+identities) or continue an owner run as its engine report (`--report-parent`), among the Main sessions of one chat
 (`--main`: the primary and its `-cN` sessions) or of the project.
 
 Reading is read-only apart from publishing the pending marks, as `screen.py refresh` does.

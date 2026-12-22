@@ -2,7 +2,7 @@
 
 Messages, room posts, claims, reservations, memory entries and inbox-read marks an agent wrote into its own run
 directory become project records here. The run worker calls `relay` through its runs host
-(`execution.context.team.Relay`), because these commands belong to the coordination layer (package `conductor`) (unit P5; before, P6 left this
+(`execution.context.team.Relay`), because these commands belong to the coordination layer (package `owners`) (unit P5; before, P6 left this
 in `execution/team_context.py`).
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from conductor import reservations, rooms
+from owners import reservations, rooms
 from storage import shared_memory, team_messages
 from storage.errors import ContractError
 from storage.files import atomic_write_json, file_lock, safe_read_json

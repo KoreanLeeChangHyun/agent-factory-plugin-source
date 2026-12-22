@@ -1,5 +1,5 @@
 {
-  "conductors": [
+  "workingOwners": [
     {
       "active": true,
       "agentId": "main-one",

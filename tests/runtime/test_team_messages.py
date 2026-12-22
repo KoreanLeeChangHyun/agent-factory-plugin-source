@@ -20,8 +20,8 @@ from unittest import mock
 import memory as memory_cli
 import messages as messages_cli
 import progress as progress_cli
-from conductor import rooms
-from conductor.performers import outbox as outbox_relay
+from owners import rooms
+from owners import outbox as outbox_relay
 from execution import team_context
 from execution.prompts import PromptParts
 from hooks import team_inbox
@@ -33,7 +33,7 @@ from system import watch as file_watch
 class Runtime:
     runtime_paths = runtime_paths
     # The runs host serves the conductor layer to execution (unit P5).
-    conductor_rooms = rooms
+    owner_rooms = rooms
     performer_outbox = outbox_relay
 
 

@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """The queue ledger: every chat input of an owner or helper waits here until a run takes it.
 
-The conductor commands (routing, the held `#N` target, owner designation and transitions, and the conductor's own
-queue store) were removed with the conductor (사용자님 2026-12-20, message 98f90619). The script keeps its name, which
-the extension calls, and the ledger keeps its file.
+The ledger is `owners.queue.sends`; its file keeps the name earlier versions gave it.
 """
 from __future__ import annotations
 
@@ -15,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 from execution.cli import JsonArgumentParser, add_project_argument
 from storage.errors import ContractError
 from storage.files import emit, error_document
-from conductor.queue import sends as queue_sends
+from owners.queue import sends as queue_sends
 from runs import actions as run_actions
 from storage import paths as runtime_paths
 
@@ -35,7 +33,7 @@ LEDGER_COMMANDS = {
 
 
 def build_parser():
-    parser = JsonArgumentParser(prog="conductor_queue.py", description=__doc__)
+    parser = JsonArgumentParser(prog="chat_queue.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in LEDGER_COMMANDS.items():
         p = commands.add_parser(name, help=text)
@@ -124,7 +122,7 @@ def main(argv=None):
         emit(error_document(error.code, error.message))
         return 2
     except (OSError, ValueError, KeyError, TypeError) as error:
-        emit(error_document("conductor_queue_input_invalid", str(error)))
+        emit(error_document("chat_queue_input_invalid", str(error)))
         return 1
 
 

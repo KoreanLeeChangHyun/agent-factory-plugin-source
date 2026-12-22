@@ -1,5 +1,5 @@
 """Owner rooms, the working owners' project room and the owners' direct rooms: membership, claims, change notices,
-status, direct messages and the Human's `@이름` mentions.
+status, direct messages and the Human's `@S003` mentions.
 
 Work-area domains, domain rooms and the common agent were removed (Human decision 2026-11-05, message 67c80d43); the
 conductor, its owners' rooms and owner numbers were removed (사용자님 2026-12-20, message 98f90619).
@@ -18,8 +18,9 @@ from pathlib import Path
 from unittest import mock
 
 import messages as messages_cli
-from conductor import owners, rooms
-from conductor.performers import outbox as outbox_relay
+import owners
+from owners import rooms
+from owners import outbox as outbox_relay
 from execution import team_context
 from execution.prompts import PromptParts
 from storage import paths as runtime_paths
@@ -29,8 +30,8 @@ from storage.errors import ContractError
 
 class Runtime:
     runtime_paths = runtime_paths
-    # The runs host serves the coordination layer (package `conductor`) to execution (unit P5).
-    conductor_rooms = rooms
+    # The runs host serves the coordination layer (package `owners`) to execution (unit P5).
+    owner_rooms = rooms
     performer_outbox = outbox_relay
 
 
@@ -93,9 +94,9 @@ class TeamRoomTests(unittest.TestCase):
         self.assertTrue(any(value.get("cc") and value["ccTo"] == "work-ui2" for value in self.inbox("main-ui")))
 
     def test_the_human_mentions_another_owner_from_an_owners_chat(self):
-        # 사용자님 2026-12-20 (messages 480306c6, e613610a): `@이름` in an owner's composer names that owner and does only
+        # 사용자님 2026-12-20 (messages 480306c6, e613610a): `@S003` in an owner's composer names that owner and does only
         # that. The mention is kept in both owners' direct conversation and waits as the named owner's next input.
-        from conductor.queue import sends
+        from owners.queue import sends
         mention_id = "msg-20261220T010203000000Z-0a1b2c3d"
         sent = self.cli("mention", "--agent", "main-ui", "--to", "main-plugin", "--message", "프로토콜 변경 먼저 해 주세요",
                         "--message-id", mention_id, "--actor", "human")
@@ -143,7 +144,7 @@ class TeamRoomTests(unittest.TestCase):
 
     def test_an_owner_reserves_its_own_later_start_within_a_hard_maximum(self):
         # Human 2026-11-10 (messages bb9c0aa1, 9621b2e8): one-time reservations only, with a hard maximum.
-        from conductor import reservations
+        from owners import reservations
         lane = self.agent("main-ui-c1", "main", "claude")
         room = owners.owners_room("main-ui")
         for minutes, importance in ((5, "high"), (10, "normal"), (15, "low")):

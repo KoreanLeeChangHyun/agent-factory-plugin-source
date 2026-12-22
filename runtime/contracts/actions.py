@@ -17,7 +17,7 @@ from storage.errors import ContractError
 
 NAMES = ("canAnswer", "canApprove", "canCancel", "canStop", "canDelete", "canWithdraw", "canEdit", "canFork",
          "canReset", "canCompact", "canGoal", "canRename", "canAddOwner", "canHandoff",
-         # Unit P13: closing an owner session of a conductor chat; helper-ux HP: closing an orphaned task question.
+         # Unit P13: closing an owner session; helper-ux HP: closing an orphaned task question.
          "canClose",
          # helper-ux HP (L17): starting a failed task again (`loop.py restart`).
          "canRestart")
@@ -59,7 +59,7 @@ REASONS = {
     "worker_command_unsupported": "the worker has no recorded task to take its settings from",
     "worker_rework_busy": "the worker is running another task",
     "worker_rework_scope": "the task does not belong to this worker",
-    # The owner set of the conductor chats (unit P13)
+    # The recorded owner set (unit P13)
     "owner_limit_reached": "the open owners already reach the project's owner limit",
     "owner_primary": "the chat's primary session stays open",
     "owner_closed": "the owner is already closed",

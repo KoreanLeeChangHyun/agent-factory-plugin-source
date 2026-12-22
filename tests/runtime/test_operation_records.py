@@ -80,7 +80,7 @@ class QueryTests(unittest.TestCase):
         result = records.query(self.agents, task_id="task-one", failure_class=cli.failure_class)
         [task] = result["tasks"]
         self.assertEqual(task["status"]["state"], "waiting-decision")
-        self.assertEqual(task["sessions"]["conductor"], {"agentId": "main-one", "runId": "run-main"})
+        self.assertEqual(task["sessions"]["owner"], {"agentId": "main-one", "runId": "run-main"})
         self.assertEqual(task["sessions"]["work"], {"agentId": "work-one", "runId": "run-work", "model": "model-a"})
         self.assertEqual([(item["id"], item["decided"]) for item in result["decisions"]], [("decision-one", False)])
         self.assertEqual({key: result["decisions"][0][key] for key in ("target", "reason", "impact", "alternatives")},

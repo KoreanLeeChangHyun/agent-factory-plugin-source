@@ -19,7 +19,7 @@ Every subcommand with options also accepts: `--project-root PROJECT_ROOT`, `--ru
 - `--task-id TASK_ID`
 - `--session-id SESSION_ID`: Agent ID of an owner (Main), Work or Verification session
 - `--state {assigned,running,waiting-external,waiting-decision,blocked,execution-ended,work-completed,check-passed,unknown}`
-- `--role ROLE`: Session role (conductor for the owner, the name records keep; work; verification) or Work profile
+- `--role ROLE`: Session role (owner, work, verification) or Work profile
 - `--model MODEL`: Exact model ID recorded on the run
 - `--since SINCE`: ISO-8601 date or time lower bound (UTC when no zone)
 - `--until UNTIL`: ISO-8601 date or time upper bound (UTC when no zone)

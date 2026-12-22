@@ -1,6 +1,6 @@
 """The queue ledger (refactoring unit P10: K1, K2, K5, K11, K31, O3).
 
-Every chat input waits in the plugin's queue ledger (`conductor.queue.sends`) until a run takes it. These tests pin the
+Every chat input waits in the plugin's queue ledger (`owners.queue.sends`) until a run takes it. These tests pin the
 extension behaviour the ledger takes over, so E11 can reduce `chat-queue` to display and input delivery:
 
 - E1 queue (characterization-single-chat "E1 queue"): inputs sent during a run wait in order, a withdrawal removes
@@ -27,10 +27,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-import conductor_queue as queue_cli
+import chat_queue as queue_cli
 import fork as fork_cli
 import rewind as rewind_cli
-from conductor.queue import sends
+from owners.queue import sends
 from runs import actions
 from runs import submit as run_submit
 from screen import agent as agent_screen

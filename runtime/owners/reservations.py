@@ -1,5 +1,5 @@
 """Owner reservations: an owner session reserves one later start of itself (Human 2026-11-10, messages bb9c0aa1 and
-9621b2e8). They are kept in the room folder `owners-<primary>` (`conductor.owners.owners_room`), as earlier ones are.
+9621b2e8). They are kept in the room folder `owners-<primary>` (`owners.owners_room`), as earlier ones are.
 
 A reservation is one-time; repeating schedules are a different feature. Every owner has a hard maximum of pending
 reservations, and a reservation lies between one minute and one day ahead. `start_due` (unit P12, K19; run by
@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from conductor.owners import owners_room
-from conductor import rooms
+from owners import owners_room
+from owners import rooms
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import atomic_write_json, ensure_directory, find_project_anchor, safe_read_json

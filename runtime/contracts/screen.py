@@ -58,7 +58,7 @@ REQUIRED = {
     "agent": ("agentId", "runs", "decisions", "latestRun", "eventCursor"),
     "events": ("agentId", "runId"),
     "history": ("agentId", "entries", "page"),
-    "project": ("conductors", "workflows"),
+    "project": ("workingOwners", "workflows"),
     "catalog": ("providers",),
     "tasks": ("briefs", "origins"),
 }

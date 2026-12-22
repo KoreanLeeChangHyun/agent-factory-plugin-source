@@ -34,8 +34,7 @@
 - This section is the single definition of the Human-facing names for managed roles.
   Human decisions (2026-11-10, messages `117a5866-0c83-4524-b52b-895e9202304c`,
   `eabc2758-77f9-40d9-8fb2-9f8b8ecca43b`, `3c46e0ec-9991-4e0b-81e9-1fd788c601fc` and
-  `f8809aaa-f5c5-4909-a6cf-334fc1eb0948`); the conductor was removed and the single and
-  owner merged into one Owner (2026-12-20, messages `98f90619` and `1fbbb16b`).
+  `f8809aaa-f5c5-4909-a6cf-334fc1eb0948`); every chat became an Owner (2026-12-20, messages `98f90619` and `1fbbb16b`).
 
 - Describe every chat as owner–helper (담당자–보조자). An owner works itself, may run
   helpers and talks to other owners directly.

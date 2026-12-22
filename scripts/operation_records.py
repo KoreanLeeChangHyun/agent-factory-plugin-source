@@ -37,7 +37,7 @@ def build_parser():
     search.add_argument("--session-id", help="Agent ID of an owner (Main), Work or Verification session")
     search.add_argument("--loop-id")
     search.add_argument("--state", choices=operation_records.STATES)
-    search.add_argument("--role", help="Session role (conductor for the owner, the name records keep; work; verification) or Work profile")
+    search.add_argument("--role", help="Session role (owner, work, verification) or Work profile")
     search.add_argument("--model", help="Exact model ID recorded on the run")
     search.add_argument("--since", help="ISO-8601 date or time lower bound (UTC when no zone)")
     search.add_argument("--until", help="ISO-8601 date or time upper bound (UTC when no zone)")

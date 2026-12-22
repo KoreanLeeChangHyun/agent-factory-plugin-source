@@ -87,7 +87,7 @@ def edited_message(args) -> dict | None:
 
 def queue_edit(args, project_root: Path, message: dict) -> dict:
     """Put the edited message in the agent's queue ledger; the same edit id finds the first record."""
-    from conductor.queue import sends as queue_sends  # noqa: E402  The ledger is needed only for an edit.
+    from owners.queue import sends as queue_sends  # noqa: E402  The ledger is needed only for an edit.
     ledger = queue_sends.Ledger.for_project(project_root, runtime_home=args.runtime_home, project_id=args.project_id)
     try:
         return ledger.enqueue(args.agent, {**message, "dispatchId": f"dispatch-edit-{args.edit_id}"})

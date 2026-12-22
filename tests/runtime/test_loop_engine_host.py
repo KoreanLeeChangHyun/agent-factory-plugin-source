@@ -19,14 +19,14 @@ class LoopEngineHostTests(unittest.TestCase):
     def test_standalone_hosts_bind_the_engine_to_their_own_namespace(self):
         from runs import host as run_host
         from tasks.loop import host as loop_host
-        from conductor import team
+        from owners import team
         runs = run_host.create()
-        engine = loop_host.create(runs=runs, services={"team": team, "control_center": "conductor.control_center"})
+        engine = loop_host.create(runs=runs, services={"team": team, "control_center": "owners.control_center"})
         self.assertIs(engine.runs, runs)
         self.assertEqual(runs.SCRIPT_PATH, PLUGIN / "scripts" / "exec.py")
         self.assertEqual(engine.LOOP_SCRIPT, PLUGIN / "scripts" / "loop.py")
         self.assertIs(engine.team, team)
-        self.assertEqual(engine.control_center.__name__, "conductor.control_center")
+        self.assertEqual(engine.control_center.__name__, "owners.control_center")
         self.assertEqual(runs.task_modes.__name__, "tasks.modes")  # LAZY_MODULES through the host
         self.assertEqual(engine.failure_class({"code": "receipt_missing"}), "contract")
         with self.assertRaises(AttributeError):

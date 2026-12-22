@@ -665,7 +665,7 @@ def records(location: store.Location, runs: Iterable[tuple[str, str]], selection
 # -------------------------------------------------------------------------------------------------------- requests
 
 def requests(location: store.Location, reference: str) -> dict[str, Any]:
-    """The runs whose request records `Message reference: <reference>;` (a chat message's conductor run)."""
+    """The runs whose request records `Message reference: <reference>;` (a chat message's owner run)."""
     if not MANAGED_ID.match(reference):
         raise ValueError("invalid message reference")
     _checked_root(location)

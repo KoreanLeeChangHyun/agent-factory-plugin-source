@@ -162,15 +162,47 @@ class RunTraceTests(unittest.TestCase):
         self.assertEqual(trace.redact(["cmd", "--token", "private", "visible"]),
                          ["cmd", "--token", "[REDACTED]", "visible"])
 
+    def test_question_options_naming_a_credential_are_kept_as_written(self):
+        # Observed 2026-12-21: "X-API-Key (Recommended)" was recorded and shown as "X-API-Key [REDACTED]", and
+        # "Authorization: Bearer" of the same question as "Authorization: [REDACTED]".
+        labels = ["X-API-Key (Recommended)", "X-API-Key (권장)", "X-API-Key header", "Authorization: Bearer",
+                  "Authorization: Bearer (Recommended)", "Authorization: Bearer <key>", "Bearer token (Recommended)",
+                  "Use --api-key (Recommended)", "Refresh-token rotation (Recommended)", "Cookie: (Recommended)",
+                  "api_key query parameter"]
+        event = {"type": "permission.requested", "request": {"kind": "question", "questions": [
+            {"id": "1", "text": "Which header carries the key?", "options": [{"label": label} for label in labels]}]}}
+        self.assertEqual(json.loads(trace.redact(json.dumps(event, ensure_ascii=False) + "\n")), event)
+        answer = 'The user answered: "Which header?"="X-API-Key (Recommended)"'
+        self.assertEqual(trace.redact(answer), answer)
+
+    def test_credentials_in_the_same_places_stay_masked(self):
+        for text, secret in (
+                ("--api-key private-flag", "private-flag"), ("-token private", "private"),
+                ("--db-password (hunter2)", "hunter2"), ("--proxy-authorization private", "private"),
+                ("X-API-Key: private-value", "private-value"), ("X-API-Key 8f3a9b7c6d5e4f3a2b1c", "8f3a9b7c6d5e4f3a2b1c"),
+                ('X-Auth-Token "8f3a9b7c6d5e4f3a2b1c"', "8f3a9b7c6d5e4f3a2b1c"),
+                ("Authorization: Bearer abc.def", "abc.def"), ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+                ("Authorization: private", "private"), ("Bearer token123abc", "token123abc"),
+                ("Bearer token.with.dots", "with.dots"), ("password: (hunter2)", "hunter2")):
+            with self.subTest(text=text):
+                self.assertNotIn(secret, trace.redact(text))
+                self.assertIn("[REDACTED]", trace.redact(text))
+                self.assertNotIn(secret, trace.redact(json.dumps({"text": text})))
+
     def test_linear_text_masking_matches_the_reference_patterns(self):
         import random
         pieces = ["password", "PassWord", "passwd", "secret", "api_key", "api-key", "apikey", "access_token", "refresh-token",
                   "token", "authorization", "Cookie", "apiKey", "ſecret", "my", "x9", "é", "한", "-", "--", "_",
-                  " ", "\t", "\n", "\r", '"', "'", ":", "=", ",", ";", "}", "/", "@", ".", "+", "https", "a.b-c", "://", "u:p@"]
+                  " ", "\t", "\n", "\r", '"', "'", ":", "=", ",", ";", "}", "/", "@", ".", "+", "https", "a.b-c", "://", "u:p@",
+                  "(", ")", "(word)", "<key>", "Bearer", "basic", "abcdefgh12345678"]
         generator = random.Random(20261020)
         stages = ((trace.URL_PASSWORD, r"\1[REDACTED]\2", trace._url_passwords),
                   (trace.SECRET_ARGUMENT, r"\1[REDACTED]",
                    lambda value: trace._keyed_values(value, trace._ARGUMENT_KEY, trace._ARGUMENT_VALUE, trace._argument_start)),
+                  (trace.SECRET_NAMED, r"\1[REDACTED]",
+                   lambda value: trace._keyed_values(value, trace._ARGUMENT_KEY, trace._NAMED_VALUE, trace._named_start)),
+                  (trace.SECRET_AUTHORIZATION, r"\1[REDACTED]",
+                   lambda value: trace._keyed_values(value, trace._AUTHORIZATION_KEY, trace._AUTHORIZATION_VALUE, trace._authorization_start)),
                   (trace.SECRET_TEXT, r"\1[REDACTED]",
                    lambda value: trace._keyed_values(value, trace._TEXT_KEY, trace._TEXT_VALUE, trace._text_start)))
         for _ in range(20000):

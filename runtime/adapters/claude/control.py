@@ -149,7 +149,7 @@ def mode_for(state, phase):
     """The chat's permission mode for this launch, or None for the former non-interactive launch."""
     options = state.get("executionOptions", {})
     if phase is not None or options.get("taskMode") == "orchestrate":
-        return None  # Agent Factory plan/execute phases and the conductor keep their own permissions.
+        return None  # Agent Factory plan/execute phases and the delegation route keep their own permissions.
     return permissions.mode_of(options)
 
 

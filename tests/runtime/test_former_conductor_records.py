@@ -18,10 +18,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import conductor_queue as queue_cli
+import chat_queue as queue_cli
 import messages as messages_cli
-from conductor import records
-from conductor.queue import sends
+from owners import former_conductor as records
+from owners.queue import sends
 from screen import project as project_snapshot
 from screen import store
 from storage import paths as runtime_paths
@@ -101,7 +101,7 @@ class ConductorRecordTests(unittest.TestCase):
     def test_the_owner_set_and_designation_load_read_only_through_the_snapshot_and_the_cli(self):
         before = self.recorded()
         body, _ = project_snapshot.build(store.locate(self.project))
-        owners, conductor = body["owners"], body["conductor"]
+        owners, conductor = body["owners"], body["formerConductor"]
         self.assertTrue(owners["readOnly"])
         self.assertEqual(owners["limit"], {"count": 3, "recorded": True})
         chats = {chat["room"]: chat for chat in owners["chats"]}
@@ -160,7 +160,7 @@ class ConductorRecordTests(unittest.TestCase):
         self.assertIsNone(records.designation(self.runtime_root, self.agents))
         body, _ = project_snapshot.build(store.locate(self.project))
         self.assertNotIn("owners", body)
-        self.assertNotIn("conductor", body)
+        self.assertNotIn("formerConductor", body)
 
     def test_a_malformed_record_reads_as_empty(self):
         (self.runtime_root / "owners.json").write_text("{not json")

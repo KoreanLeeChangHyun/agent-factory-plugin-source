@@ -53,7 +53,7 @@ def main(argv=None):
                   **helpers.view(Path(binding["agentsRoot"]), args.agent)})
             return 0
         # The jobs' modules load only for a job: `helpers` is read for every chat (performance N).
-        from conductor import reports
+        from owners import reports
         from screen import publish
         result = reports.run(binding, args.command)
         if result["status"] == "done":

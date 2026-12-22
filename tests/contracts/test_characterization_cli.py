@@ -194,17 +194,17 @@ COMMANDS = {
     # Unit P10: the queue ledger's commands, the agent snapshot's `queue`, an edit refused without its id, and a fork
     # whose new agent id the plugin creates.
     "P10 queue": [
-        ("conductor_queue.py", "enqueue", "--agent", "main-one", "--input-json",
+        ("chat_queue.py", "enqueue", "--agent", "main-one", "--input-json",
          '{{"dispatchId": "dispatch-p10", "messageId": "m-p10", "text": "hello", "execution": {{"model": "m"}}}}'),
-        ("conductor_queue.py", "enqueue", "--agent", "main-one", "--input-json", '{{"dispatchId": "dispatch-queue-x", "text": "x"}}'),
-        ("conductor_queue.py", "queue", "--agent", "main-one"),
+        ("chat_queue.py", "enqueue", "--agent", "main-one", "--input-json", '{{"dispatchId": "dispatch-queue-x", "text": "x"}}'),
+        ("chat_queue.py", "queue", "--agent", "main-one"),
         ("screen.py", "show", "--kind", "agent", "--agent", "main-one"),
-        ("conductor_queue.py", "take", "--agent", "main-one"),
-        ("conductor_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-p10"),
-        ("conductor_queue.py", "requests"),
-        ("conductor_queue.py", "start-failed", "--agent", "main-one", "--dispatch-id", "dispatch-queue-missing",
+        ("chat_queue.py", "take", "--agent", "main-one"),
+        ("chat_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-p10"),
+        ("chat_queue.py", "requests"),
+        ("chat_queue.py", "start-failed", "--agent", "main-one", "--dispatch-id", "dispatch-queue-missing",
          "--code", "provider_unavailable"),
-        ("conductor_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-missing"),
+        ("chat_queue.py", "withdraw", "--agent", "main-one", "--item-id", "m-missing"),
         ("rewind.py", "conversation", "--agent", "main-one", "--to-run", "{completed}", "--send-file", "edit.json"),
         ("fork.py", "create", "--from-agent", "main-one", "--from-run", "{completed}"),
     ],
@@ -241,12 +241,12 @@ COMMANDS = {
         ("background.py", "helpers", "--agent", "main-one"),
         ("screen.py", "show", "--kind", "project"),
     ],
-    # The conductor removal (사용자님 2026-12-20): the old owner set is read-only, the queue CLI keeps only the ledger,
-    # and the Human's @이름 mention names another owner.
-    "conductor removal": [
+    # Former records: the old owner set is read-only, the queue CLI keeps only the ledger,
+    # and the Human's @S003 mention names another owner.
+    "former records": [
         ("messages.py", "owners"),
         ("messages.py", "mention", "--agent", "main-one", "--to", "main-one", "--message", "x", "--actor", "human"),
-        ("conductor_queue.py", "designation"),
+        ("chat_queue.py", "designation"),
         ("screen.py", "show", "--kind", "project"),
     ],
     # Unit P15: the Work Unit rules and the default-branch evidence as plugin commands.
@@ -264,9 +264,9 @@ COMMANDS = {
     ],
     # Unit 30 (finishing, from E11): the queue ledger's enqueue and take in one process.
     "30 finish": [
-        ("conductor_queue.py", "enqueue-take", "--agent", "main-one", "--input-json",
+        ("chat_queue.py", "enqueue-take", "--agent", "main-one", "--input-json",
          '{{"dispatchId": "dispatch-u30", "messageId": "m-u30", "text": "hello"}}'),
-        ("conductor_queue.py", "enqueue-take", "--agent", "main-one", "--input-json", '{{"dispatchId": "bad id", "text": "x"}}'),
+        ("chat_queue.py", "enqueue-take", "--agent", "main-one", "--input-json", '{{"dispatchId": "bad id", "text": "x"}}'),
     ],
 }
 

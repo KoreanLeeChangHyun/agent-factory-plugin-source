@@ -24,8 +24,8 @@ from execution.cli import CommandParsers, JsonArgumentParser, parse_command
 from tasks.loop import host as loop_host
 from tasks.modes import WORK_PROFILES
 
-# Conductor and screen services the engine reaches through the host (`host.team`); the tasks layer may not import them.
-SERVICES = {"team": "conductor.team", "control_center": "conductor.control_center", "screen": "screen.publish"}
+# Owner and screen services the engine reaches through the host (`host.team`); the tasks layer may not import them.
+SERVICES = {"team": "owners.team", "control_center": "owners.control_center", "screen": "screen.publish"}
 # This module's globals become the loop host and `_host` is its live view; LOOP_SCRIPT is this file.
 _host = loop_host.populate(globals(), runs=run_host.create(), services=SERVICES, script=Path(__file__))
 
@@ -158,12 +158,12 @@ def build_parser(only: str | None = None) -> JsonArgumentParser:
 
 
 def team_roster(args):
-    from conductor import team
+    from owners import team
     return team.roster(_host.runs, _host.runs.resolve_project_root(args.project_root))
 
 
 def team_candidates(args):
-    from conductor import team
+    from owners import team
     requirements = {"role": args.role, "provider": args.provider, "model": args.model,
                     "reasoningEffort": args.reasoning_effort, "fast": args.fast, "workProfile": args.work_profile,
                     "humanApprovalPolicy": args.human_approval_policy, "sandbox": args.sandbox}
@@ -172,7 +172,7 @@ def team_candidates(args):
 
 
 def team_history(args):
-    from conductor import team
+    from owners import team
     return team.history(_host.runs, _host.runs.resolve_project_root(args.project_root), args.agent,
                         workflow_id=args.workflow_id, task_id=args.task_id, parent_agent=args.parent_agent)
 

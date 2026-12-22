@@ -6,30 +6,30 @@ Human-facing responses support the language the Human uses or explicitly selects
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Agent Factory is a Codex plugin for Human-directed software delivery. One conductor
-talks with you, hands bounded work to performers, checks every report against what you
-asked for, and keeps the project's documents, contracts and lessons.
+Agent Factory is a Codex plugin for Human-directed software delivery. The owner
+of each chat talks with you, works itself or hands parts to helpers, checks every helper
+report against what you asked for, and keeps the project's documents, contracts and lessons.
 
 ## How it works
 
-![You talk only to the Conductor. It writes a work request; performers carry it out and write a work report; the Conductor compares the report with the Done criteria before it answers you. A Verifier checks the work only when you ask.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
+![You talk to an owner. For delegated work it writes a work request; helpers carry it out and write a work report; the owner compares the report with the Done criteria before it answers you. A verification helper checks the work only when you ask.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-conductor.png)
 
-- **Conductor (Main).** Converses, plans, interviews and routes. By default
-  (orchestrator mode) it delegates every change and research task; in direct mode it
-  implements itself.
-- **Performers (Work profiles).** **Expert** (`work`) for open-ended changes, **Worker**
-  (`workLight`) for bounded, already-decided changes, **Explorer** (`explore`) for
-  read-only research, **Scribe** (`scribe`) for documents and **Designer** (`designer`) for
+- **Owners (Main).** Every chat is an owner. It converses, plans, interviews, does small
+  work itself and hands larger parts to helpers. In delegation mode it hands over every
+  change and broader research; in direct mode it may do all of the work itself.
+- **Helpers (Work profiles).** **Build** (`work`) for open-ended changes, **Fix**
+  (`workLight`) for bounded, already-decided changes, **Explore** (`explore`) for
+  read-only research, **Docs** (`scribe`) for documents and **Image** (`designer`) for
   generated images, on OpenAI or Google models only.
 - **Work request and work report.** The request (goal, scope, Done criteria) is the
-  only handoff to a performer; the report returns the result, changed paths and the
-  performer's own checks.
-- **Result alignment.** Before reporting, the conductor compares each report with its
+  only handoff to a helper; the report returns the result, changed paths and the
+  helper's own checks.
+- **Result alignment.** Before reporting, the owner compares each report with its
   Done criteria and sends a mismatch back to the same task.
 - **Verification on request.** A separate Verification agent checks the work only when
   the selected route calls for it; findings return to Work until it passes.
-- **Domains.** Every performer belongs to a named work area; follow-up work in a domain
-  goes to its performers (`domains.py`).
+- **Owner to owner.** Owners talk to each other directly; mention one by its session
+  number, such as `@S003`.
 
 ## Core features
 
@@ -50,10 +50,10 @@ asked for, and keeps the project's documents, contracts and lessons.
 
 ### 2. Contracts → Work–Verification loop
 
-![Contract and loop: the Conductor returns a versioned contract; the Expert works and reports; a Verifier checks against Done and findings go back to the Expert until it passes; the Conductor reports with the contract record.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-loop.png)
+![Contract and loop: the owner returns a versioned contract; a helper works and reports; a verification helper checks against Done and findings go back until it passes; the owner reports with the contract record.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-loop.png)
 
 - Turn a conversation into a work contract with six sections: contract information,
-  hired workers and their IDs, task goals with assigned worker IDs and completion criteria,
+  helpers and their IDs, task goals with assigned helper IDs and completion criteria,
   important constraints including task dependencies, a file tree showing each change
   operation and file-specific goal beside its task ID, and a task-level order diagram.
 - Each contract version at `docs/progress/<contract-id>/contract-v<N>.md` also holds
@@ -91,7 +91,7 @@ asked for, and keeps the project's documents, contracts and lessons.
 
 ## VS Code extension
 
-![The Agent Factory VS Code extension: the Control Center shows performers by domain and the work report of one execution.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-control-center.png)
+![The Agent Factory VS Code extension: the owner window shows each owner by number with its request and its helpers.](https://raw.githubusercontent.com/KoreanLeeChangHyun/agent-factory-vscode-extension/main/static/images/readme-control-center.png)
 
 - This plugin is fully installable and usable on its own; the VS Code extension is optional.
 - The Agent Factory VS Code extension requires this plugin to be installed and

@@ -21,7 +21,7 @@ from execution.providers import policy as provider_policy
 from storage.errors import ContractError
 
 
-# Dispatch ids `conductor_queue.py take` gives a queue-ledger batch (conductor.queue.sends.DISPATCH_PREFIX).
+# Dispatch ids `chat_queue.py take` gives a queue-ledger batch (owners.queue.sends.DISPATCH_PREFIX).
 QUEUE_DISPATCH_PREFIX = "dispatch-queue-"
 
 

@@ -1,9 +1,9 @@
 """Automatic provider switch and provider handoff policy (P11: K12, K20, K2; decision Q1).
 
-Human decision 2026-10-18 (message 73404444): when a provider's usage limit runs out, every role, the conductor
+Human decision 2026-10-18 (message 73404444): when a provider's usage limit runs out, every role, the owner
 included, moves to the same role's model on a provider with quota left, and the Human is told about each switch.
 Q1 (2026-12-01, message 04983be7) moved the rule into the plugin so it applies to every send (extension UI, MCP, CLI,
-conductor queue) and leaves a switch notice off-screen as well: the accepted run's ack carries `providerSwitch`, and
+queue ledger) and leaves a switch notice off-screen as well: the accepted run's ack carries `providerSwitch`, and
 `<runtimeRoot>/provider-switches.jsonl` keeps every applied switch.
 
 The rule and the tables are the plugin's; the inputs come from the catalog (`adapters.catalog`: model→provider and the

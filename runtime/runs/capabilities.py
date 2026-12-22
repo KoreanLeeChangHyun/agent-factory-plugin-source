@@ -26,12 +26,12 @@ def describe(runtime, args: argparse.Namespace) -> dict[str, Any]:
     # `domainMembership` are no longer advertised, so hosts send no domain guidance.
     # `modelRecommendation`: allocation `taskType` plus loop start --model-catalog-file records a detected-model recommendation.
     # `providerHandoff`: loop.py handoff moves the current Work task to a new linked session on another provider/model.
-    # `conductorGuidance`: the orchestrate route instruction is the complete conductor-mode guidance; hosts add only
-    # Human-selected settings (models, permissions, Work isolation) and no conductor rules of their own.
+    # `delegationGuidance`: the orchestrate route instruction is the complete delegation-mode guidance; hosts add only
+    # Human-selected settings (models, permissions, Work isolation) and no delegation rules of their own.
     for operation in ("submit", "send"):
         capabilities[operation] = {**capabilities[operation], "workProfile": True, "restrictedWorkProfiles": True, "designerWorkProfile": True, "roleDirectExceptions": True,
                                    "taskAllocation": True, "failureClass": True,
-                                   "modelRecommendation": True, "providerHandoff": True, "conductorGuidance": True,
+                                   "modelRecommendation": True, "providerHandoff": True, "delegationGuidance": True,
                                    # `providerMigration`: exec.py migrate moves an idle Main conversation to another provider.
                                    "providerMigration": True,
                                    "pendingLessons": True, "documentContext": True,

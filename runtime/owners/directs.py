@@ -1,19 +1,19 @@
 """One-to-one conversations between owner sessions (사용자님 2026-12-05, message 54b69f92; 2026-12-20, 435c57af).
 
 Owners talk to each other directly. Their direct messages are the team messages `messages.py send` already records,
-kept in the pair's direct room (`conductor.rooms.direct_room`, `dm-<hash>`), which the two agent ids alone name. The
-Human's `@이름` mention in an owner's composer (2026-12-20, messages 480306c6 and e613610a: `@이름` names an owner and
-does only that) is `mention`: it is kept in the same direct room, so both owners' conversations show it, and it waits
-on the named owner's queue ledger as that owner's next input. This module lists a session's conversations, reads one
-of them and records a mention.
+kept in the pair's direct room (`owners.rooms.direct_room`, `dm-<hash>`), which the two agent ids alone name. The
+Human's `@S003` mention in an owner's composer (2026-12-20, messages 480306c6 and e613610a: a mention names an owner
+and does only that; by session number since 2026-12-22) is `mention`: it is kept in the same direct room, so both
+owners' conversations show it, and it waits on the named owner's queue ledger as that owner's next input. This module
+lists a session's conversations, reads one of them and records a mention.
 """
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from conductor import rooms
-from conductor.queue import sends as queue_sends
+from owners import rooms
+from owners.queue import sends as queue_sends
 from storage import team_messages as messages
 from storage.errors import ContractError
 from storage.files import AGENT_ID, reject_symlink
@@ -92,10 +92,10 @@ def _owner(agents_root: Path, agent: str | None, flag: str) -> str:
 
 def mention(runtime_root: Path, agents_root: Path, chat: str, to: str, text: str, *, mention_id: str | None = None,
             attachments: list[Any] | None = None, execution: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Record the Human's `@이름` mention written in owner `chat`'s composer and queue it as owner `to`'s next input.
+    """Record the Human's `@S003` mention written in owner `chat`'s composer and queue it as owner `to`'s next input.
 
     The entry goes to the pair's direct room (both conversations read it with `dm`); the input waits on `to`'s queue
-    ledger under `dispatch-mention-<id>` until `to`'s chat takes it (`conductor_queue.py take --agent <to>`). The same
+    ledger under `dispatch-mention-<id>` until `to`'s chat takes it (`chat_queue.py take --agent <to>`). The same
     `mention_id` records and queues it once."""
     chat, to = _owner(agents_root, chat, "--agent"), _owner(agents_root, to, "--to")
     if chat == to:

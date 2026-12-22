@@ -2,7 +2,7 @@
 
 The rules (refactoring unit P15, K32 and K33) are the plugin's one place for a Work Unit's branch name, its
 check, the merge targets and preview, and the default-branch evidence. `exec.py worktree` reaches them through
-the runs host (`runtime.work_units`), because execution may not import conductor; the extension only shows them.
+the runs host (`runtime.work_units`), because execution may not import owners; the extension only shows them.
 
 No automatic commit, integration or cleanup. Those effects require an explicit
 operator action and exact delegation; failures preserve the state and workspace.

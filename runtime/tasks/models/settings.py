@@ -7,7 +7,7 @@
   Fast choices those settings carried.
 - `sessions`: the model one conversation runs on, chosen for it (`sessionModels`), with its helper models.
 - `execution`: the project's Work isolation default and per-agent choices (K30, read by `execution.requests`).
-- `hire`: the role-pool hiring defaults the removed conductor used when a hire named no settings (K22); kept as
+- `hire`: the role-pool hiring defaults an earlier version used when a hire named no settings (K22); kept as
   recorded data, nothing reads it now.
 - `observedModels`: the models the host observed its providers offer (provider CLIs stay the host's, Q4).
 
@@ -121,7 +121,7 @@ def _hire(profile: str, value: Any) -> dict[str, Any]:
     if profile not in HIRE_PROFILES:
         _invalid("hire profiles are " + ", ".join(HIRE_PROFILES))
     setting = _model_setting(value, "hire " + profile, extra=("provider", "sandbox", "approvalPolicy"))
-    # A recorded hiring default keeps the rule the removed conductor role pool applied; nothing reads it now.
+    # A recorded hiring default keeps the rule the earlier role pool applied; nothing reads it now.
     if not setting.get("model") or setting.get("provider") not in catalog.PROVIDERS \
             or setting.get("sandbox") not in SANDBOXES or setting.get("approvalPolicy") not in ("bypass", "required"):
         _invalid("hire " + profile + " needs model, provider, sandbox and approvalPolicy")

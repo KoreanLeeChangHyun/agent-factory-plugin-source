@@ -1,4 +1,4 @@
-"""Read-only conductor view over accepted tasks and existing execution records.
+"""Read-only owner view over accepted tasks and existing execution records.
 
 This is a projection, never a scheduler or receipt validator. A run's reported
 completion and the loop's processed outcome are deliberately separate facts.
@@ -51,7 +51,7 @@ def snapshot(state, read_run):
                             or bound.get("taskId") != task["id"]
                             or (owner and (run.get("parentAgentId"), run.get("parentRunId"))
                                 != (owner["agentId"], owner["runId"]))):
-                        raise ContractError("control_center_run_binding", "Run does not belong to this task and conductor")
+                        raise ContractError("control_center_run_binding", "Run does not belong to this task and owner")
                     stage.update(observation="recorded", runStatus=run.get("status"),
                                  observedAt=run.get("updatedAt", run.get("acceptedAt")),
                                  statePath=run.get("statePath"),
@@ -84,7 +84,7 @@ def snapshot(state, read_run):
     return {"schemaVersion": 1, "kind": "control-center", "source": "runtime-records",
             "consistency": "sequential-observations", "loopId": state["loopId"],
             "statePath": state.get("statePath"), "stateRevision": state.get("stateRevision", 0),
-            "observedAt": state.get("updatedAt"), "conductor": owner,
+            "observedAt": state.get("updatedAt"), "owner": owner,
             "goal": {"workflowId": workflow.get("id"), "title": workflow.get("title"),
                      "requestPath": state.get("originalRequestPath"),
                      "requestHash": state.get("originalRequestHash")},

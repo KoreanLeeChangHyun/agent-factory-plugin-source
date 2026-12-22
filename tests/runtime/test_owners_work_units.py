@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from conductor import work_units
+from owners import work_units
 from storage.errors import ContractError
 
 

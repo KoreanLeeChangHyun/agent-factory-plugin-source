@@ -401,7 +401,7 @@ class ScreenContractTests(unittest.TestCase):
         from runs import host as run_host
         from tasks.loop import host as loop_host
         engine = loop_host.create(runs=run_host.create(), services={
-            "team": "conductor.team", "control_center": "conductor.control_center", "screen": "screen.publish"})
+            "team": "owners.team", "control_center": "owners.control_center", "screen": "screen.publish"})
         path = location.agents_root / "work-one" / "loops" / "loop-one" / "state.json"
         state = json.loads(path.read_text())
         engine.save_loop_state(path, {**state, "status": "active", "statePath": str(path)})

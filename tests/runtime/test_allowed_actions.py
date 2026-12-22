@@ -418,7 +418,7 @@ class TaskCommandTests(Fixture):
 
     def host(self):
         from tasks.loop import host
-        created = host.create(services={"team": "conductor.team", "control_center": "conductor.control_center"})
+        created = host.create(services={"team": "owners.team", "control_center": "owners.control_center"})
         created.public_state = lambda state, *rest: state  # The bare fixture loops lack the full public view.
         return created
 

@@ -4,11 +4,10 @@ The extension found a Main's children by reading its shell commands (`child-agen
 in its own memory (`modules/chat/helper-numbers.ts`). The plugin answers both from the run and loop records:
 
 - children: the runs whose state names the owner as `parentAgentId`, latest run per child agent.
-- numbers: helpers are named after the owner session that called them: A04's first helper is A04-1, its second A04-2
-  (Human decision 2026-11-10, proposal "보조자 호출 표시"). An owner's helpers are counted in the order of their first
-  dispatch, so a number is never reused, and every screen that reads the same loops shows the same name. Within one
-  dispatch the Work helper comes before its verifier. An unrecorded time sorts after every recorded one; ties break
-  by role and then helper ID in plain code-unit order. The owner's own number (A04) is added by each screen.
+- numbers: helpers are named by their number among their owner's helpers (보조자 1, 보조자 2). They are counted in the
+  order of their first dispatch, so a number is never reused, and every screen that reads the same loops shows the same
+  name. Within one dispatch the Work helper comes before its verifier. An unrecorded time sorts after every recorded
+  one; ties break by role and then helper ID in plain code-unit order.
 """
 from __future__ import annotations
 
@@ -24,7 +23,7 @@ from storage.errors import ContractError
 from storage.files import AGENT_ID, atomic_write, reject_symlink, safe_read_json
 from tasks.loop import maintenance
 
-# The `background.py helpers` document's version: the background documents' `conductor.reports.SCHEMA_VERSION`, kept
+# The `background.py helpers` document's version: the background documents' `owners.reports.SCHEMA_VERSION`, kept
 # here so the read does not load the jobs' modules.
 SCHEMA_VERSION = 1
 CHILD_FIELDS = ("agentId", "runId", "status", "role", "taskMode", "workProfile", "parentAgentId", "parentRunId",

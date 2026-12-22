@@ -1,8 +1,8 @@
-"""Conductor projections consume records without executing or accepting work."""
+"""Owner projections consume records without executing or accepting work."""
 import copy
 import unittest
 
-from conductor.control_center import snapshot
+from owners.control_center import snapshot
 
 
 class ControlCenterTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class ControlCenterTests(unittest.TestCase):
         self.state.pop("workflow")
         self.state.pop("parentStatePath")
         self.assertEqual(self.view()["tasks"], [])
-        self.assertIsNone(self.view()["conductor"])
+        self.assertIsNone(self.view()["owner"])
 
 
 if __name__ == "__main__":

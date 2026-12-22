@@ -51,7 +51,7 @@ RELAY = ("Relay, do not intervene: pass the Human's original message, attachment
 RESULT_RELAY = ("Report the performer's result exactly as reported (outcome, changed paths, checks, evidence, limitations, open questions) "
                 "with a link to it. Do not compare it with criteria of your own, review implementation, rerun checks or revise the task on your "
                 "own initiative; a revision goes to the performer only when the Human asks, carrying the Human's words. ")
-# The conductor owns a delegated request until it is finished (Human decision 2026-11-01, message 05cc11d6): it analyzes intent,
+# In delegation mode the owner session owns a delegated request until it is finished (Human decision 2026-11-01, message 05cc11d6): it analyzes intent,
 # plans steps across performers and continues the plan on each result. Relay still governs what it passes on.
 # Agent prompt/main.md#plan-and-follow-through and #evidence-answers are the full rule.
 EVIDENCE_ANSWERS = ("A question whose answer needs evidence the conversation lacks (a cause, the current state, why something failed) gets a "
@@ -75,8 +75,7 @@ ORCHESTRATE_RESULT = ("Report the performer's result exactly as reported (outcom
                       "failure of the same step. Relaying a performer's failure is your success: return status completed, not failed. Report progress against the plan; the request "
                       "is finished only when its plan is. ")
 # A single session works by itself and may run helpers (보조자) in parallel, like sub-agents, then checks and integrates
-# their results itself (Human decisions 2026-11-10, messages 117a5866, eabc2758, 3c46e0ec and f8809aaa: conductor - owner
-# sessions - helpers, single - helpers). The orchestrate route's relay rules do not apply to these helpers. prompt/main.md#direct-helpers
+# their results itself (Human decisions 2026-11-10, messages 117a5866, eabc2758, 3c46e0ec and f8809aaa). The orchestrate route's relay rules do not apply to these helpers. prompt/main.md#direct-helpers
 # and execution-modes.md#direct are the full rule. Simple work stays with the session; after its interview and plan/design spec,
 # the main implementation goes to helpers (Human decision 2026-11-14, message 64286cb3).
 HELPERS = ("Do simple work yourself: a small, already-decided change to one or two files, a lookup or a quick check. For larger work "

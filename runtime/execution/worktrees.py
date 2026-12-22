@@ -224,7 +224,7 @@ def create(runtime, root, session, args):
             raise ContractError("worktree_dirty", "Choose whether to keep changes in the workspace or copy them into the worktree")
         unit_branch = None
         if getattr(args, "name", None):
-            # The branch rule lives in conductor/work_units.py (P15); without --branch the plugin names it.
+            # The branch rule lives in owners/work_units.py (P15); without --branch the plugin names it.
             unit_branch = args.branch or (runtime.work_units.unit_branch(args.name) if args.name.strip() else None)
             runtime.work_units.check_branch(root, args.name, unit_branch)
             git(root, "rev-parse", "--verify", "refs/heads/" + target)

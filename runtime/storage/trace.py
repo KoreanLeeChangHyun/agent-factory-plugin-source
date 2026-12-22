@@ -25,25 +25,44 @@ from system.transport import EventLogWriter
 
 
 SECRET_KEY = re.compile(r"(?i)(?:password|passwd|secret|authorization|cookie|api[-_]?key|access[-_]?token|refresh[-_]?token|credential)")
+# Prose where a value would stand, such as the "(Recommended)" of a question option or a "<your key>" placeholder; no shell
+# argument can be written that way without quotes. Observed 2026-12-21: the option "X-API-Key (Recommended)" was recorded,
+# shown and answered as "X-API-Key [REDACTED]", and "Authorization: Bearer" as "Authorization: [REDACTED]".
+_NOT_PROSE = r"(?!\([^\W\d_]{1,40}\)|<[^<>\r\n]{1,40}>)"
+_LINE_VALUE = r"(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}]+)"
+_SCHEME = r"(?:Bearer|Basic|Digest|Negotiate|Token|ApiKey)"
 SECRET_TEXT = re.compile(
-    r"(?i)(\b(?:[\w-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)|authorization|cookie)"
-    r"[\"']?\s*[:=]\s*)(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}]+)"
+    r"(?i)(\b(?:[\w-]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)|cookie)"
+    r"[\"']?\s*[:=]\s*)" + _NOT_PROSE + _LINE_VALUE
 )
-BEARER = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*")
+# The scheme name is not the credential: it stays, and what follows it is masked.
+_AUTHORIZATION_SEPARATOR = r"[\"']?\s*[:=]\s*(?:" + _SCHEME + r"[ \t]+|(?!" + _SCHEME + r"(?![\w.~+/=-])))"
+SECRET_AUTHORIZATION = re.compile(r"(?i)(\bauthorization" + _AUTHORIZATION_SEPARATOR + r")" + _NOT_PROSE + _LINE_VALUE)
+BEARER = re.compile(r"(?i)\b(Bearer\s+)(?!(?:tokens?|auth|authentication|authorization|headers?|scheme|prefix|keys?)(?![\w.~+/=-]))"
+                    r"[A-Za-z0-9._~+/-]+=*")
 PRIVATE_KEY = re.compile(r"-----BEGIN [^-]*PRIVATE KEY-----.*?-----END [^-]*PRIVATE KEY-----", re.S)
 KNOWN_TOKEN = re.compile(r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})\b")
 SECRET_FLAG = re.compile(r"(?i)^--?(?:[\w-]*(?:password|passwd|secret|api[-_]?key|token)|authorization)$")
 URL_PASSWORD = re.compile(r"(\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/@:]+:)[^\s/@]+(@)")
-SECRET_ARGUMENT = re.compile(r"(?i)(--?(?:[\w-]*(?:password|passwd|secret|api[-_]?key|token)|authorization)\s+)(?:\"[^\"]*\"|'[^']*'|\S+)")
-# SECRET_TEXT, SECRET_ARGUMENT and URL_PASSWORD define what is masked; redact() applies them as linear
-# scans. Their key or scheme must end right before a separator outside its own character run, so each
+_ARGUMENT_NAME = r"(?:password|passwd|secret|api[-_]?key|token|authorization)"
+_ANY_VALUE = r"(?:\"[^\"]*\"|'[^']*'|\S+)"
+# A flag's dash starts its word; the dash inside a name such as X-API-Key does not make the next word its value.
+SECRET_ARGUMENT = re.compile(r"(?i)((?<![\w-])-[\w-]*" + _ARGUMENT_NAME + r"\s+)" + _NOT_PROSE + _ANY_VALUE)
+# After such a name only text that looks like a credential is one: 16 or more token characters including a digit.
+_CREDENTIAL = r"(?=[A-Za-z0-9._~+/=-]*[0-9])[A-Za-z0-9._~+/=-]{16,}"
+SECRET_NAMED = re.compile(r"(?i)((?<![\w-])\w+-[\w-]*" + _ARGUMENT_NAME + r"\s+[\"']?)" + _CREDENTIAL)
+# SECRET_TEXT, SECRET_AUTHORIZATION, SECRET_ARGUMENT, SECRET_NAMED and URL_PASSWORD define what is masked; redact() applies
+# them as linear scans. Their key or scheme must end right before a separator outside its own character run, so each
 # run is examined once instead of once per start position (quadratic on long hyphenated or base64url text).
 _BOUNDARY = re.compile(r"\b")
 _KEY_CHAR = re.compile(r"[\w-]")
-_TEXT_KEY = re.compile(r"(?i)(?:(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)|authorization|cookie)(?![\w-])")
-_TEXT_VALUE = re.compile(r"[\"']?\s*[:=]\s*(\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;}]+)")
-_ARGUMENT_KEY = re.compile(r"(?i)(?:(password|passwd|secret|api[-_]?key|token)|authorization)(?![\w-])")
-_ARGUMENT_VALUE = re.compile(r"\s+(\"[^\"]*\"|'[^']*'|\S+)")
+_TEXT_KEY = re.compile(r"(?i)(?:(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)|cookie)(?![\w-])")
+_TEXT_VALUE = re.compile(r"[\"']?\s*[:=]\s*" + _NOT_PROSE + "(" + _LINE_VALUE + ")")
+_AUTHORIZATION_KEY = re.compile(r"(?i)authorization(?![\w-])")
+_AUTHORIZATION_VALUE = re.compile(r"(?i)" + _AUTHORIZATION_SEPARATOR + _NOT_PROSE + "(" + _LINE_VALUE + ")")
+_ARGUMENT_KEY = re.compile(r"(?i)" + _ARGUMENT_NAME + r"(?![\w-])")
+_ARGUMENT_VALUE = re.compile(r"\s+" + _NOT_PROSE + "(" + _ANY_VALUE + ")")
+_NAMED_VALUE = re.compile(r"(?i)\s+[\"']?(" + _CREDENTIAL + ")")
 _URL_SCHEME = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
 _URL_PASSWORD = re.compile(r"://[^\s/@:]+:([^\s/@]+)@")
 OPAQUE_KEYS = {"encrypted_content", "encryptedcontent", "signature", "token", "sessiontoken"}
@@ -75,6 +94,8 @@ def redact(value):
         value = BEARER.sub(r"\1[REDACTED]", value)
         value = _mask(value, _url_passwords(value))
         value = _mask(value, _keyed_values(value, _ARGUMENT_KEY, _ARGUMENT_VALUE, _argument_start))
+        value = _mask(value, _keyed_values(value, _ARGUMENT_KEY, _NAMED_VALUE, _named_start))
+        value = _mask(value, _keyed_values(value, _AUTHORIZATION_KEY, _AUTHORIZATION_VALUE, _authorization_start))
         return _mask(value, _keyed_values(value, _TEXT_KEY, _TEXT_VALUE, _text_start))
     return value
 
@@ -89,7 +110,7 @@ def _mask(value, spans):
 
 
 def _text_start(value, floor, key):
-    # `\b[\w-]*key` may start at any boundary of the key's run up to the key; a bare authorization/cookie needs one at the key.
+    # `\b[\w-]*key` may start at any boundary of the key's run up to the key; a bare cookie needs one at the key.
     index = key.start()
     if key.group(1) is None:
         return _BOUNDARY.match(value, index) is not None
@@ -100,16 +121,28 @@ def _text_start(value, floor, key):
     return True
 
 
-def _argument_start(value, floor, key):
-    # `--?[\w-]*key` starts at a dash of the key's run before the key; a bare authorization needs it immediately before.
+def _authorization_start(value, floor, key):
+    return _BOUNDARY.match(value, key.start()) is not None
+
+
+def _run_start(value, key):
+    """The start of the word-and-dash run that ends with the key."""
     index = key.start()
-    if key.group(1) is None:
-        return index > floor and value[index - 1] == "-"
-    while index > floor and _KEY_CHAR.match(value, index - 1):
+    while index and _KEY_CHAR.match(value, index - 1):
         index -= 1
-        if value[index] == "-":
-            return True
-    return False
+    return index
+
+
+def _argument_start(value, floor, key):
+    # `-[\w-]*key`: the key's whole run is a flag, so its first character is the dash.
+    start = _run_start(value, key)
+    return floor <= start < key.start() and value[start] == "-"
+
+
+def _named_start(value, floor, key):
+    # `\w+-[\w-]*key`: a hyphenated name that is not a flag.
+    start = _run_start(value, key)
+    return floor <= start and value.find("-", start, key.start()) > start
 
 
 def _keyed_values(value, key_pattern, value_pattern, start_allowed):
