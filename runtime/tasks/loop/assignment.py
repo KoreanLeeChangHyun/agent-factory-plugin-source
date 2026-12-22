@@ -42,6 +42,16 @@ def validate_assignments(host, tasks, root, work_agent, verification_agent):
                 raise host.runs.ContractError("agent_identity_conflict", "An assigned session has a different role")
 
 
+INHERITED_OPTION_KEYS = ("permissionMode", "outputStyle")
+
+
+def inherited_options(host, state: dict[str, Any]) -> dict[str, Any]:
+    """The parent chat's options exec gives a helper run (execution/requests.py `requested_execution`)."""
+    options = (host.runs.safe_read_json(Path(state["parentStatePath"])).get("executionOptions", {})
+               if state.get("parentStatePath") else {})
+    return {key: options[key] for key in INHERITED_OPTION_KEYS if options.get(key) is not None}
+
+
 def prepare_dispatch(
     host,
     state: dict[str, Any], path: Path, *, role: str, request_file: Path,
@@ -142,6 +152,8 @@ def prepare_dispatch(
         "trigger": trigger if role == "work" else "verification",
         "context": context,
         "requestRevision": workflow["tasks"][workflow["index"]].get("requestRevision") if workflow else None,
+        # The single's permission mode and output style exec will bind, as the parent holds them now.
+        "inheritedOptions": inherited_options(host, state),
     }
     if state.get("userRevisionPending"):
         state["pendingDispatch"]["userRevisionId"] = state.pop("userRevisionPending")
@@ -229,12 +241,16 @@ def complete_pending_dispatch(
     if model_options:
         expected_tuple["executionOptions"] = model_options
     # exec gives a helper its single's permission mode and output style (design-main-chat 26.6, 31.2),
-    # read from the parent state the loop passes on; the intent binds the same values.
-    parent_options = (host.runs.safe_read_json(Path(state["parentStatePath"])).get("executionOptions", {})
-                      if state.get("parentStatePath") else {})
-    for key in ("permissionMode", "outputStyle"):
-        if parent_options.get(key) is not None:
-            expected_tuple.setdefault("executionOptions", {})[key] = parent_options[key]
+    # read from the parent state when it accepts the run. The Human may switch the chat's mode between the
+    # intent and this check (a recovered dispatch is checked later), so the value captured with the intent
+    # and the parent's current value both bind; any other value does not.
+    parent_options = inherited_options(host, state)
+    captured = pending.get("inheritedOptions") or {}
+    accepted = (run.get("dispatchTuple") or {}).get("executionOptions") or {}
+    for key in INHERITED_OPTION_KEYS:
+        value = accepted.get(key) if accepted.get(key) in (parent_options.get(key), captured.get(key)) else parent_options.get(key)
+        if value is not None:
+            expected_tuple.setdefault("executionOptions", {})[key] = value
     if pending["role"] == "work" and state["execution"].get("taskMode"):
         expected_tuple.setdefault("executionOptions", {})["taskMode"] = state["execution"]["taskMode"]
     if pending.get("capabilityBindingHash") is not None:

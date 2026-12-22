@@ -5,8 +5,9 @@ and kept its own copy of `DRIVER_ONLY_ERRORS`. The plugin now owns the choice; t
 `background.py heal` or `background.py sweep`. Each loop's final judgement stays with `loop.py heal|sweep`
 (`tasks.loop.driver`), which rechecks it under the loop lock.
 
-- heal: a loop that may advance while only its driver can be missing (`driverless`), at most once per
-  `HEAL_INTERVAL_SECONDS` per loop (the extension's `LOOP_HEAL_INTERVAL_MS`).
+- heal: a loop that may advance while only its driver can be missing (`driverless`), or a stopped loop whose
+  child run may have ended on its own (`failures.settleable`), at most once per `HEAL_INTERVAL_SECONDS` per loop
+  (the extension's `LOOP_HEAL_INTERVAL_MS`).
 - sweep: an `active` loop with a current child and no unconfirmed dispatch (`sweepable`); the caller's timer runs it
   every `SWEEP_INTERVAL_SECONDS` (the extension's `STALE_LOOP_SWEEP_MS`, Human decision 2026-11-15).
 
@@ -25,7 +26,7 @@ from typing import Any, Callable, Iterator, Mapping
 
 from storage.errors import ContractError
 from storage.files import AGENT_ID, safe_read_json
-from tasks.loop.failures import DRIVER_ONLY_ERRORS
+from tasks.loop.failures import DRIVER_ONLY_ERRORS, settleable
 
 __all__ = ["DRIVER_ONLY_ERRORS", "HEAL_INTERVAL_SECONDS", "SWEEP_INTERVAL_SECONDS", "driverless", "sweepable",
            "folders", "record_files", "loop_files", "loops", "heal_targets", "sweep_targets", "environment", "run_loop_command"]
@@ -107,7 +108,7 @@ def heal_targets(agents_root: Path, last: Mapping[str, float], now: float) -> li
     found = []
     for agent_id, loop_id, _path, state in loops(agents_root):
         key = f"{agent_id}/{loop_id}"
-        if driverless(state) and now - float(last.get(key, 0)) >= HEAL_INTERVAL_SECONDS:
+        if (driverless(state) or settleable(state)) and now - float(last.get(key, 0)) >= HEAL_INTERVAL_SECONDS:
             found.append({"key": key, "workAgentId": agent_id, "loopId": loop_id, "status": state.get("status"),
                           "state": state})
     return found

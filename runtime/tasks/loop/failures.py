@@ -61,6 +61,29 @@ PRESERVED_INTEGRATION_ERRORS = {
 
 # Codes the runtime no longer raises; loops stopped by them before keep their class.
 RETIRED_FAILURE_CODES = {"lesson_recording_incomplete": "contract"}
+# Control-plane stops whose child run may still have ended on its own. `heal` reads that run once per stop and
+# shows its real outcome: a cancelled run ends the loop as cancelled, a completed one resumes the same graph,
+# which checks the run again (observed 2026-12-20/22: nine helpers whose runs completed or were cancelled stayed
+# `runtime-error`). Only stops of the loop's own control plane qualify; a stop the child reported, a failed run, a
+# Human decision and a contract error keep their stop.
+SETTLEABLE_ERRORS = {"driver_error", "dispatch_binding_invalid", run_status.CANCELLED}
+
+
+def settle_key(state: Any) -> str | None:
+    """The stop `heal` reads the child of once: its code and the child run or dispatch, or None when unsettleable."""
+    error = state.get("controlPlaneError") if isinstance(state, dict) else None
+    if state.get("status") != run_status.RUNTIME_ERROR or not isinstance(error, dict) or error.get("code") not in SETTLEABLE_ERRORS:
+        return None
+    child = state.get("currentChild") if isinstance(state.get("currentChild"), dict) else {}
+    pending = state.get("pendingDispatch") if isinstance(state.get("pendingDispatch"), dict) else {}
+    target = child.get("runId") or pending.get("dispatchId")
+    return f"{error['code']}:{target}" if isinstance(target, str) else None
+
+
+def settleable(state: Any) -> bool:
+    """A stopped loop whose child `heal` has not read since this stop."""
+    key = settle_key(state)
+    return key is not None and (state.get("settled") or {}).get("key") != key
 
 
 def failure_class(error: Any) -> str | None:

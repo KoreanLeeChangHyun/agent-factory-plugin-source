@@ -481,6 +481,9 @@ def reconcile_loop(host, args: argparse.Namespace) -> dict[str, Any]:
                 and state.get("execution", {}).get("workIsolation") is True):
             # Work isolation never waits for a Human on conflicts; the unmerged branch stays for inspection.
             return host.preserve_integration(state, path, "task_conflict_unresolved", "Work could not resolve the integration conflict")
+        if child["status"] == run_status.CANCELLED:
+            # Someone cancelled the run itself (an owner's cancel): the task ends cancelled, not as an error.
+            return host.end_cancelled_child(state, path, current, child)
         if child["status"] != "completed":
             if state.get("lifecycleVersion") and child["status"] == "needs-human-decision":
                 from tasks import decisions
@@ -580,3 +583,22 @@ def reconcile_loop(host, args: argparse.Namespace) -> dict[str, Any]:
         state["revisionCount"] = state.get("revisionCount", 0) + 1
         host.dispatch(state, path, runtime, role="work", request_file=request)
         return host.public_state(state, state["currentChild"])
+
+
+def end_cancelled_child(host, state: dict[str, Any], path: Path, current: dict[str, Any], child: dict[str, Any]) -> dict[str, Any]:
+    """End the loop as cancelled because its child run was cancelled; the caller holds `.loop.lock`.
+
+    The same shape as a Human's `stop-task`, with the run named as the reason. The dispatch records stay.
+    """
+    role = current.get("role", "work")
+    workflow = state.get("workflow")
+    if workflow:
+        for index, task in enumerate(workflow["tasks"][workflow["index"]:]):
+            for key in ("workStatus", "verificationStatus"):
+                if task.get(key) not in run_status.OUTCOMES | {None} or (index == 0 and key == ("workStatus" if role == "work" else "verificationStatus")):
+                    task[key] = run_status.CANCELLED
+    state.update(status=run_status.CANCELLED, phase="ended", controlPlaneError=None, updatedAt=host.now(), terminalReason={
+        "code": "child-cancelled", "message": "The " + role + " run was cancelled",
+        "agentId": current.get("agentId"), "runId": child.get("runId") or current.get("runId"), "recordedAt": host.now()})
+    host.save_loop_state(path, state)
+    return host.public_state(state, child)

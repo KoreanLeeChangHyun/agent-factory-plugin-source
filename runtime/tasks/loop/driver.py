@@ -244,6 +244,8 @@ def heal_loop(host, args):
     """
     root = host.runs.resolve_project_root(args.project_root)
     path, state = host.read_state(root, args.work_agent, args.loop_id)
+    if host.settleable(state) and not host.driver_running(path):
+        state = host.settle_ended_child(args, path)
     if host.driverless(state) and not host.driver_running(path):
         with host.runs.file_lock(path.parent / ".loop.lock"):
             state = host.runs.safe_read_json(path)
@@ -264,6 +266,48 @@ def heal_loop(host, args):
                 host.settle_stale_child(root, result)
                 host.ensure_driver(args, result)
     return host.status_loop(args)
+
+
+def settle_ended_child(host, args, path: Path) -> dict[str, Any]:
+    """Show the real outcome of a stopped loop whose child run ended on its own (`failures.settleable`).
+
+    Reads the child once per stop and records what it saw in `settled`; nothing else of the stop is rewritten.
+    A cancelled run ends the loop as cancelled. A completed run makes the loop `active` again with the stop kept in
+    `recovery`, so `heal` advances the same graph: a pending dispatch is checked against the accepted run again
+    and the run's receipt is validated as usual, so a real mismatch or a bad receipt stops the loop again.
+    Returns the loop state after the step.
+    """
+    root = host.runs.resolve_project_root(args.project_root)
+    with host.runs.file_lock(path.parent / ".loop.lock"):
+        state = host.runs.safe_read_json(path)
+        key = host.settle_key(state)
+        if key is None or not host.settleable(state):
+            return state
+        error = state["controlPlaneError"]
+        current, pending = state.get("currentChild"), state.get("pendingDispatch")
+        runtime = host.AgentRuntime(root, state.get("parentStatePath"))
+        try:
+            if isinstance(current, dict) and current.get("runId"):
+                child = runtime.status(current["agentId"], current["runId"])
+            else:
+                child = runtime.status_dispatch(pending["agentId"], pending["dispatchId"])
+                current = {"agentId": pending["agentId"], "role": pending["role"], "runId": child.get("runId")}
+        except (host.runs.ContractError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            child = None
+        status = (child or {}).get("status")
+        outcome = {host.run_status.CANCELLED: "cancelled", host.run_status.COMPLETED: "resumed"}.get(status, "unchanged")
+        state["settled"] = {"key": key, "code": error.get("code"), "message": error.get("message"),
+                            "phase": state.get("phase"), "childStatus": status, "outcome": outcome, "observedAt": host.now()}
+        if outcome == "cancelled":
+            host.end_cancelled_child(state, path, current, child)
+            return state
+        if outcome == "resumed":
+            state["recovery"] = {"code": error.get("code"), "message": error.get("message"),
+                                 "attempts": (state.get("recovery") or {}).get("attempts", 0) + 1, "observedAt": host.now(),
+                                 "nextAction": "Advance the same durable graph from the ended child run"}
+            state.update(status="active", controlPlaneError=None, updatedAt=host.now())
+        host.save_loop_state(path, state)
+        return state
 
 
 def sweep_loop(host, args):
@@ -333,6 +377,12 @@ def driver_command(args, loop_id: str, script: Path) -> list[str]:
     return arguments
 
 
+def unit_alive(host, unit_name: str) -> bool:
+    """Whether the user systemd unit `unit_name` is running or starting."""
+    state = host.runs._systemd_command(("systemctl", "--user", "is-active", unit_name))
+    return (state.stdout or "").strip() in {"active", "activating", "reloading"}
+
+
 def launch_driver(host, args, result):
     arguments = host.driver_command(args, result["loopId"], host.installed_script(host.LOOP_SCRIPT))
     log_path = Path(result["statePath"]).parent / "driver.log"
@@ -356,6 +406,11 @@ def launch_driver(host, args, result):
                 f"--property=StandardError=append:{log_path}",
                 f"--working-directory={args.project_root}", "--", *arguments,
             ))
+            if launched.returncode != 0 and unit_alive(host, unit_name):
+                # The unit name is per loop, so a live unit is this loop's driver, launched by a concurrent
+                # `heal`/`sweep` (observed 2026-12-22: start then marked the loop driver_launch_failed and
+                # the running driver left because the loop was no longer active).
+                return "systemd-existing"
         except host.runs.ContractError as error:
             raise OSError(str(error)) from error
         if launched.returncode != 0:

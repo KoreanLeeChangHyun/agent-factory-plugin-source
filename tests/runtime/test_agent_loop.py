@@ -14,6 +14,7 @@ import threading
 import unittest
 from pathlib import Path
 from unittest import mock
+from tasks.loop import maintenance as loop_maintenance  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -557,6 +558,28 @@ class AgentLoopContractTests(unittest.TestCase):
         if os.name == "posix":
             self.assertEqual(environment.stat().st_mode & 0o777, 0o600)
 
+    def test_linux_driver_already_launched_for_the_loop_is_not_a_launch_failure(self):
+        # Observed 2026-12-22: a concurrent heal launched the loop's unit first, start's own launch hit
+        # "already loaded" and stopped the loop as driver_launch_failed while its driver was running.
+        args = self.agent_loop.build_parser().parse_args([
+            "drive", "--project-root", str(self.root), "--work-agent", "work-agent", "--loop-id", "loop-test"])
+        directory = self.agent_loop.loop_directory(self.root, "work-agent", "loop-test", create=True)
+        result = {"loopId": "loop-test", "statePath": str(directory / "state.json")}
+        collided = mock.Mock(returncode=1, stdout="", stderr="Failed to start transient service unit: Unit x.service was already loaded")
+        for unit_state, expected in (("active\n", "systemd-existing"), ("activating\n", "systemd-existing"), ("inactive\n", None)):
+            with self.subTest(unit_state=unit_state), \
+                 mock.patch.object(self.agent_loop.sys, "platform", "linux"), \
+                 mock.patch.object(self.agent_exec, "systemd_manager_usable", return_value=True), \
+                 mock.patch.object(self.agent_exec, "_systemd_command",
+                                   side_effect=[collided, mock.Mock(returncode=0, stdout=unit_state)]) as command:
+                if expected is None:
+                    with self.assertRaisesRegex(OSError, "already loaded"):
+                        self.agent_loop.launch_driver(args, result)
+                else:
+                    self.assertEqual(self.agent_loop.launch_driver(args, result), expected)
+                query = command.call_args_list[1].args[0]
+                self.assertEqual(query[:4], ("systemctl", "--user", "is-active", command.call_args_list[0].args[0][2][len("--unit="):]))
+
     def test_linux_driver_falls_back_to_a_detached_session_without_user_service(self):
         # Observed 2026-10-28: failing closed left every loop started from a stripped environment driverless.
         args = self.agent_loop.build_parser().parse_args([
@@ -898,6 +921,35 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual(reconciled['phase'], 'work-running')
         self.assertEqual(len(self.runtime.dispatches), 1)
 
+    def test_mode_switched_after_acceptance_still_binds_the_accepted_run(self):
+        # 2026-12-22: the binding re-read the parent's current mode, so a recovered dispatch whose single
+        # switched mode after exec accepted the run was shown as dispatch_binding_invalid.
+        parent = self.root / 'parent-state.json'
+        parent.write_text(json.dumps({'executionOptions': {'permissionMode': 'acceptEdits'}}))
+        self.runtime.lose_ack = True
+        with self.assertRaises(self.agent_exec.ContractError):
+            self.start(['--task-mode', 'work'])
+        directory = next((self.agent_exec.agent_root(self.root) / 'work-agent' / 'loops').iterdir())
+        state = self.agent_exec.safe_read_json(directory / 'state.json')
+        state['parentStatePath'] = str(parent)
+        state['pendingDispatch']['inheritedOptions'] = {'permissionMode': 'acceptEdits'}
+        self.agent_exec.atomic_write_json(directory / 'state.json', state)
+        pending = state['pendingDispatch']
+        run = self.runtime.status_dispatch(pending['agentId'], pending['dispatchId'])
+        run['dispatchTuple']['executionOptions'].update(permissionMode='acceptEdits')
+        parent.write_text(json.dumps({'executionOptions': {'permissionMode': 'plan'}}))
+        run['dispatchTuple']['executionOptions'].update(permissionMode='bypassPermissions')
+        with self.assertRaises(self.agent_exec.ContractError) as error:
+            self.reconcile({'loopId': state['loopId']})
+        self.assertEqual(error.exception.code, 'dispatch_binding_invalid', 'A mode neither captured nor current does not bind')
+        state = self.agent_exec.safe_read_json(directory / 'state.json')
+        state.update(status='active', controlPlaneError=None)
+        self.agent_exec.atomic_write_json(directory / 'state.json', state)
+        run['dispatchTuple']['executionOptions'].update(permissionMode='acceptEdits')
+        reconciled = self.reconcile({'loopId': state['loopId']})
+        self.assertEqual(reconciled['phase'], 'work-running')
+        self.assertEqual(len(self.runtime.dispatches), 1)
+
     def test_normalized_goal_text_is_rejected_even_when_request_hash_matches(self):
         content = '원문 요청\r\n다음 줄\r\n'.encode('utf-8')
         self.request.write_bytes(content)
@@ -1158,7 +1210,8 @@ class AgentLoopContractTests(unittest.TestCase):
                 started = self.start(["--task-mode", "plan-work"])
                 self.runtime.runs[("work-agent", started["latestWorkRunId"])]["status"] = status
                 ended = self.reconcile(started)
-                self.assertEqual(ended["status"], "needs-human-decision" if status == "needs-human-decision" else "runtime-error")
+                # A cancelled run ends the task cancelled (2026-12-22); it is never shown as completed.
+                self.assertEqual(ended["status"], {"needs-human-decision": "needs-human-decision", "cancelled": "cancelled"}.get(status, "runtime-error"))
                 self.assertIsNone(ended["latestVerificationRunId"])
                 self.assertTrue(all(item["role"] == "work" for item in self.runtime.dispatches))
 
@@ -1817,6 +1870,61 @@ class AgentLoopContractTests(unittest.TestCase):
         self.assertEqual((healed["status"], healed["controlPlaneError"]["code"]), ("runtime-error", "receipt_invalid"))
         self.assertEqual(self.agent_exec.safe_read_json(path)["workflow"]["tasks"][0]["workStatus"], "blocked")
         launch.assert_not_called()
+
+    def test_heal_shows_a_completed_child_of_a_control_plane_stop_as_completed(self) -> None:
+        # Observed 2026-12-20: helpers whose runs completed stayed runtime-error (driver_error, dispatch_binding_invalid).
+        for code in ("driver_error", "dispatch_binding_invalid"):
+            with self.subTest(code=code):
+                started = self.start(["--task-mode", "work"])
+                path = self.lose_driver(started, code)
+                before = len(self.runtime.dispatches)
+                self.assertIn({"workAgentId": "work-agent", "loopId": started["loopId"]},
+                              [{key: item[key] for key in ("workAgentId", "loopId")}
+                               for item in loop_maintenance.heal_targets(self.agent_exec.agent_root(self.root), {}, 1e9)])
+                self.runtime.complete_work("work-agent", started["latestWorkRunId"])
+                with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+                    healed = self.loop_main("heal", started["loopId"])
+                self.assertEqual(healed["status"], "completed")
+                self.assertEqual(healed["workflow"]["tasks"][0]["workStatus"], "completed")
+                stored = self.agent_exec.safe_read_json(path)
+                self.assertEqual((stored["settled"]["code"], stored["settled"]["outcome"]), (code, "resumed"))
+                self.assertEqual(stored["recovery"]["code"], code)
+                self.assertEqual(len(self.runtime.dispatches), before)
+                launch.assert_not_called()
+
+    def test_heal_shows_a_cancelled_child_as_cancelled_and_reads_it_once(self) -> None:
+        started = self.start(["--task-mode", "work"])
+        path = self.lose_driver(started, "dispatch_binding_invalid")
+        self.runtime.runs[("work-agent", started["latestWorkRunId"])]["status"] = "cancelled"
+        with mock.patch.object(self.agent_loop, "launch_driver") as launch:
+            healed = self.loop_main("heal", started["loopId"])
+        self.assertEqual((healed["status"], healed["workflow"]["tasks"][0]["workStatus"]), ("cancelled", "cancelled"))
+        stored = self.agent_exec.safe_read_json(path)
+        self.assertEqual(stored["terminalReason"]["code"], "child-cancelled")
+        self.assertEqual(stored["settled"]["childStatus"], "cancelled")
+        self.assertEqual(stored["dispatchHistory"][0]["runId"], started["latestWorkRunId"])
+        launch.assert_not_called()
+        # A stop whose child is still running or failed is read once and kept.
+        for status in ("failed", "running"):
+            with self.subTest(status=status):
+                started = self.start(["--task-mode", "work"])
+                path = self.lose_driver(started, "driver_error")
+                self.runtime.runs[("work-agent", started["latestWorkRunId"])]["status"] = status
+                with mock.patch.object(self.agent_loop, "launch_driver"):
+                    healed = self.loop_main("heal", started["loopId"])
+                self.assertEqual((healed["status"], healed["controlPlaneError"]["code"]), ("runtime-error", "driver_error"))
+                stored = self.agent_exec.safe_read_json(path)
+                self.assertEqual(stored["settled"]["outcome"], "unchanged")
+                self.assertFalse(loop_maintenance.settleable(stored))
+
+    def test_owner_cancelling_the_run_ends_the_loop_cancelled(self) -> None:
+        # Observed 2026-12-20: an owner's cancel of a helper run left the loop runtime-error "managed child did not complete".
+        started = self.start(["--task-mode", "work"])
+        self.runtime.runs[("work-agent", started["latestWorkRunId"])]["status"] = "cancelled"
+        reconciled = self.reconcile(started)
+        self.assertEqual((reconciled["status"], reconciled["phase"]), ("cancelled", "ended"))
+        self.assertIsNone(reconciled["controlPlaneError"])
+        self.assertEqual(reconciled["workflow"]["tasks"][0]["workStatus"], "cancelled")
 
     def test_driver_removes_its_environment_file_when_the_loop_stops(self) -> None:
         started = self.start()

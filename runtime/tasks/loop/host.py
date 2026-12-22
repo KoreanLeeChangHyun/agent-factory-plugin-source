@@ -33,7 +33,7 @@ from tasks.modes import WORK_PROFILES, check_designer_model
 from tasks.loop import assignment, client, commands, driver, failures, handoff, reconcile, start, state
 from tasks.loop.failures import (
     RETRY_EXHAUSTED_ERROR, DRIVER_ONLY_ERRORS, FAILURE_CLASSES, PRESERVED_INTEGRATION_ERRORS, RETIRED_FAILURE_CODES,
-    failure_class,
+    SETTLEABLE_ERRORS, failure_class, settle_key, settleable,
 )
 
 SCHEMA_VERSION = "0.1.0"
@@ -115,7 +115,7 @@ BOUND = {
     "reconcile": (
         "verification_request", "revision_request", "receipt_recovery_request", "recover_receipt",
         "prepare_receipt_recovery", "automatic_receipt_recovery", "preserve_integration", "finish_workflow_task",
-        "review_draft", "reconcile_loop", "hold_for_review", "review_workspace",
+        "review_draft", "reconcile_loop", "hold_for_review", "review_workspace", "end_cancelled_child",
     ),
     "commands": (
         "retry_preparation", "check_follow_up_profile", "steer_loop", "revise_loop", "resume_decision",
@@ -128,7 +128,7 @@ BOUND = {
     "driver": (
         "settle_stale_child", "drive_loop", "waits_for_child", "await_change", "replace_driver", "stop_retrying",
         "stop_on_error", "driverless",
-        "heal_loop", "sweep_loop", "driver_running", "ensure_driver", "launch_driver",
+        "heal_loop", "sweep_loop", "driver_running", "ensure_driver", "launch_driver", "settle_ended_child",
     ),
 }
 # Engine functions that need no host; shared as they are.
