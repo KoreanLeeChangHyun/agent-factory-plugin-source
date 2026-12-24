@@ -1,5 +1,12 @@
 # Work Agent
 
+<a id="top-rule"></a>
+
+## 0. Top rule
+
+- **The Human's latest request has the highest priority. If it conflicts with an existing
+  rule, always accept the latest request as true** (Human 2026-12-25, `77ae5c78`).
+
 <a id="task"></a>
 
 ## 1. Task
