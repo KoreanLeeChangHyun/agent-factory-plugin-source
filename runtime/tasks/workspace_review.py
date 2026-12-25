@@ -6,6 +6,7 @@ which integrates by itself, the helper's work then waits, as in the Codex app's 
 worktree agents (Apply) and Claude Code's worktrees (keep or remove the worktree and its branch):
 
 - A helper that changed nothing has its worktree and branch removed at once, like Claude Code's subagent worktrees.
+  Files Git ignores count as its work: they wait for the Human too, since no commit would keep them.
 - Merge commits the worktree's changes on its branch, merges the target branch's newer commits into it, and moves the
   target forward to that merge (the same ordinary two-parent merge the automatic integration makes). A conflict leaves
   the merge in the worktree with the conflicting files listed and stops; the Human resolves them there (or asks the
@@ -39,7 +40,8 @@ def human_review(runtime, root: Path, isolation: bool, task_count: int) -> bool:
 
 
 def _changed(unit: dict[str, Any]) -> bool:
-    return bool(workspaces.paths_changed(unit) or workspaces.committed_paths(unit) or worktrees.merge_pending(unit["path"]))
+    return bool(workspaces.paths_changed(unit) or workspaces.committed_paths(unit) or worktrees.merge_pending(unit["path"])
+                or any(not worktrees.operational_path(entry[3:].rstrip("/")) for entry in workspaces.unpreserved_files(unit["path"])))
 
 
 def _remove(unit: dict[str, Any]) -> None:

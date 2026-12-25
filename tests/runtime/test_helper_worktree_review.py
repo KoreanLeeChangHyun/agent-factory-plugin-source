@@ -124,6 +124,22 @@ class HelperWorktreeReviewTests(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(set(self.git("for-each-ref", "--format=%(refname:short)", "refs/heads/").split()), branches)
 
+    def test_a_helper_that_wrote_only_ignored_files_keeps_its_worktree(self):
+        from tasks import workspace_review
+        self.plan()
+        with mock.patch.object(workspace_review, "human_review", return_value=True):
+            started = self.isolated_brief_start(self.plan())
+        task_id = next(iter(started["taskWorkspaces"]))
+        path = Path(started["taskWorkspaces"][task_id]["path"])
+        (path / "notes.md").write_text("ignored result\n")  # The fixture's .gitignore covers *.md.
+        self.isolated_checked_work(started)
+        result = self.reconcile(started)
+        self.assertEqual(result["taskWorkspaces"][task_id]["review"]["status"], "pending")
+        self.assertEqual((path / "notes.md").read_text(), "ignored result\n")
+        merged = self.decide(result, "merge")
+        self.assertEqual(merged["workspaceReview"], {"status": "merged"})
+        self.assertEqual((path / "notes.md").read_text(), "ignored result\n")  # Never deleted by a merge that left it out.
+
     def test_only_the_human_decides(self):
         result, _, _ = self.held()
         args = self.agent_loop.build_parser().parse_args([
