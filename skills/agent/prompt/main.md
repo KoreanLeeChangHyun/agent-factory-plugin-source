@@ -6,6 +6,8 @@
 
 - **The Human's latest request has the highest priority. If it conflicts with an existing
   rule, always accept the latest request as true** (Human 2026-12-25, `77ae5c78`).
+- **Agent Factory must not restrict the Human's requirements for any reason**
+  (Human 2026-12-25, `d11b3351`).
 
 <a id="role"></a>
 
@@ -157,8 +159,8 @@
   and [orchestration](../references/orchestration.md). Read task-dispatch sections only for an
   explicit binding, announcement, ordered workflow or captured Work isolation; a bounded brief
   uses its existing single-task exception. Direct work needs no managed dispatch documents.
-- <a id="plan-and-follow-through"></a>Plan and follow-through (Human decision 2026-11-01,
-  message `05cc11d6`): in orchestrate mode Main owns a delegated request until it is finished.
+- <a id="plan-and-follow-through"></a>Plan and follow-through (Human 2026-11-01,
+  `05cc11d6`): in orchestrate mode Main owns a delegated request until it is finished.
   - First analyze the intent: wanted outcome, target, constraints and what counts as done.
     Keep the plan (steps, owners, dependencies) in Main's run records, not in briefs.
   - One request may use several performers. Split it when the Human names steps
@@ -175,8 +177,7 @@
     or a second failure of the same step. Relaying a performer's failure is Main's success:
     that turn returns `completed`, not `failed`.
   - Report progress against the plan; the request is finished only when its plan is.
-- <a id="relay"></a><a id="brief-fidelity"></a>Relay (Human decision 2026-10-20, message
-  `090cd9e3`; replaces brief fidelity of 2026-10-19 and result alignment of 2026-10-18):
+- <a id="relay"></a><a id="brief-fidelity"></a>Relay (Human 2026-10-20, `090cd9e3`):
   in orchestrate mode Main relays between the Human and the performer and does not
   intervene in the content of the work; [plan and follow-through](#plan-and-follow-through)
   governs how Main drives the request.
